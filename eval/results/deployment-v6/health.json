@@ -1,0 +1,352 @@
+{
+  "mode": "demo",
+  "status": "ready",
+  "corpus": {
+    "ready": true,
+    "papers": 1000,
+    "indexed_papers": 997,
+    "chunks": 57860,
+    "statuses": {
+      "parsed_partial": 883,
+      "parsed": 114,
+      "download_failed": 3
+    },
+    "topics": {
+      "evaluation": 260,
+      "adaptation": 400,
+      "retrieval": 177,
+      "rag": 163
+    },
+    "years": {
+      "2024": 45,
+      "2025": 951,
+      "2022": 1,
+      "2023": 2,
+      "2021": 1
+    },
+    "dense": "ready",
+    "model": "BAAI/bge-small-en-v1.5",
+    "encoder_identity": {
+      "repository": "Qdrant/bge-small-en-v1.5-onnx-Q",
+      "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+      "artifacts": {
+        "model_optimized.onnx": {
+          "sha256": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+          "bytes": 66465124
+        },
+        "config.json": {
+          "sha256": "13582bcf2effc85b7bf3d3f5532e686bc1c9ce86bb009d10f0ec33cbe92299dd",
+          "bytes": 706
+        },
+        "tokenizer.json": {
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+          "bytes": 711396
+        },
+        "tokenizer_config.json": {
+          "sha256": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53",
+          "bytes": 1242
+        },
+        "special_tokens_map.json": {
+          "sha256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+          "bytes": 695
+        }
+      },
+      "fingerprint": "9c1244abdd683a44dabeaa52955d1c1fac88f233288b672c5c307f12dff296ca"
+    },
+    "database": "C:\\Users\\thanh\\paper-lens\\data\\releases\\corpus-v6-qualified-20261203\\corpus.sqlite",
+    "vectors": "C:\\Users\\thanh\\paper-lens\\data\\releases\\corpus-v6-qualified-20261203\\corpus.vectors.npz",
+    "metadata": {
+      "table": "corpus_meta",
+      "paper_records": 1000,
+      "download_records": 997,
+      "parse_reports": 997,
+      "selection_rule": {
+        "categories": [
+          "cs.AI",
+          "cs.CL",
+          "cs.IR",
+          "cs.LG",
+          "stat.ML"
+        ],
+        "requires_language_or_text_context_or_cs_IR": true,
+        "title_then_abstract_patterns": {
+          "rag": "\\bretrieval.augmented\\b|\\bgrounded generation\\b|\\bgrounding\\b.*\\blanguage\\b",
+          "retrieval": "\\bretrieval\\b|\\brerank\\w*\\b|\\bbi.encoder\\b|\\bdense passage\\b",
+          "adaptation": "\\blora\\b|\\bparameter.efficient\\b|\\bfine.tun\\w*\\b|\\bquantiz\\w*\\b|\\bspeculative decod\\w*\\b|\\blanguage model inference\\b",
+          "evaluation": "\\b(?:evaluat\\w*|benchmark\\w*|robustness)\\b.*\\b(?:language model|llm|retrieval|rag)\\b"
+        },
+        "target_topic_fraction": 0.4,
+        "per_topic_admission_cap": 400,
+        "cap_scope": "New admissions only; existing papers are never evicted",
+        "preexisting_topic_excess": {},
+        "since_oai_datestamp": "2025-01-01",
+        "target": 1000
+      }
+    },
+    "errors": [
+      {
+        "id": "2309.12871",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2311.08662",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2402.16412",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2406.06564",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2409.10277",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2409.10516",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.19260",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.21023",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00031",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00217",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00241",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00257",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00418",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00684",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00782",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01305",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01335",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01336",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2312.01837",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2411.15221",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.16500",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.17837",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01664",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01679",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01765",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01818",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01832",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.01880",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2308.08747",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2312.07419",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2402.11532",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.04193",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.19616",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02408",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02504",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2308.09721",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2412.12806",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02635",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02699",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02727",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.03200",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2206.02662",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2305.17740",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02196",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2403.11780",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.00999",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02552",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02599",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2501.02869",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      },
+      {
+        "id": "2403.06537",
+        "status": "parsed_partial",
+        "error": "Partial extraction; inspect persisted parse report"
+      }
+    ]
+  },
+  "generator": {
+    "configured": true,
+    "ready": true,
+    "provider": "copilot",
+    "last_observed": {
+      "at": 1796237545.8130856,
+      "success": true,
+      "kind": "generation_attempt"
+    },
+    "model": "gpt-6.1-sol",
+    "note": "Configured is local configuration only. Last observation is a generation attempt, not a fresh provider probe. Health spends no inference."
+  },
+  "scope": "A curated local collection of license-eligible AI/ML papers. Multi-paper answers may miss relevant findings. Review the cited passages and original papers."
+}

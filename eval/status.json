@@ -1,5 +1,5 @@
 {
-  "status": "hardening_validation_in_progress",
+  "status": "qualified_local_demo",
   "application_url": "http://127.0.0.1:8090",
   "current": {
     "default_mode": "dense",
@@ -12,10 +12,39 @@
     "actual_https_checks_passed": 61,
     "human_cases": 120,
     "human_derived_scientific_cases": 20,
-    "test_status": "frozen_not_yet_measured",
+    "test_status": "measured_once_per_frozen_condition",
     "protocol": "protocol-v3.json",
     "release": "corpus-v6-qualified-20261203",
-    "activation_rollback": "Verified on both real releases; original active pointer restored"
+    "activation_rollback": "Verified on both real releases; qualified 997-paper release now active",
+    "implementation_commit": "6befe9672ee8c9243448c9bd7d4d01fc7b775d1a",
+    "independent_ci": "https://github.com/ntnguyen-so/paper-lens/actions/runs/46939193017",
+    "heldout_attempts": 160,
+    "heldout_observed_inference_calls": 367,
+    "heldout_cleanup_errors": 0,
+    "human_test": {
+      "cases_per_condition": 70,
+      "flat_completed": 69,
+      "adaptive_completed": 70,
+      "flat_answer_f1": 0.34973573474838443,
+      "adaptive_answer_f1": 0.37145982936515354,
+      "flat_evidence_recall_at_8": 0.7766666666666667,
+      "adaptive_evidence_recall_at_8": 0.8016666666666666,
+      "correct_unanswerable_abstentions_per_condition": "5/10",
+      "comparison": "results/human-test-comparison-v6.json"
+    },
+    "scientific_test": {
+      "cases_per_condition": 10,
+      "flat_completed": 10,
+      "adaptive_completed": 9,
+      "flat_answer_f1": 0.26467016984090436,
+      "adaptive_answer_f1": 0.2904194123368547,
+      "flat_evidence_recall_at_16": 0.41500000000000004,
+      "adaptive_evidence_recall_at_16": 0.7166666666666667,
+      "flat_complete_sources": "3/10",
+      "adaptive_complete_sources": "7/10",
+      "comparison": "results/scientific-test-comparison-v6.json"
+    },
+    "deployment_evidence": "results/deployment-v6/qualification.json"
   },
   "historical_completed": [
     "1000 eligible metadata records; 995 indexed papers and 56866 passages",
@@ -56,10 +85,14 @@
     "blocked_library_replaced_or_bypassed": false,
     "resolution": "User completed the native workstation step. Fresh Python imports of numpy.linalg, mypy.main and pymupdf now succeed."
   },
-  "pending": [
-    "Frozen original-human and scientific held-out flat/adaptive comparisons",
-    "Final independent cross-platform CI, package and deployed loopback checks",
-    "Publish final results and activate the verified release"
+  "pending": [],
+  "remaining_limits": [
+    "Both held-out answer-F1 bootstrap intervals include zero",
+    "Both workflows answered five of ten human-labeled unanswerable questions",
+    "Scientific comparisons remain experimental; original human facts are programmatically paired",
+    "Two retained held-out failures: strict JSON and exact-witness validation",
+    "883 papers have explicit partial-extraction qualifications",
+    "Fresh expert review and operator-owned public hosting remain separate requirements"
   ],
   "retained_observations": {
     "oracle_judge_errors": 2,

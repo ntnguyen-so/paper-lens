@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "git_commit": "6befe9672ee8c9243448c9bd7d4d01fc7b775d1a",
+  "wheel": "dist\\paper_lens-0.1.0-py3-none-any.whl",
+  "sha256": "0c059e1afee77a201848bcedfd4a33801e06434d15c0dfbb227c9a0ab8a51f46",
+  "files": 29,
+  "required_assets_present": [
+    "paper_lens/context.py",
+    "paper_lens/grounding.py",
+    "paper_lens/inference/copilot.py",
+    "paper_lens/operations.py",
+    "paper_lens/releases.py",
+    "paper_lens/service_provider.py",
+    "paper_lens/web/app.js",
+    "paper_lens/web/favicon.svg",
+    "paper_lens/web/index.html",
+    "paper_lens/web/styles.css"
+  ],
+  "platform_lock_fix_present": true,
+  "initial_inspection_error": "The first inspection expected style.css; the real packaged asset is styles.css. No asset was missing."
+}

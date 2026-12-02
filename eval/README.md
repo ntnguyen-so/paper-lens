@@ -37,6 +37,21 @@ answerability and lexical answer-F1 denominators. Completed-only scores are
 published separately. Exact witness validity measures literal support text;
 semantic correctness remains a separate assessment.
 
+Compare complete, matched flat/adaptive runs separately for each cohort:
+
+```powershell
+uv run python tools\compare-quality.py `
+  --control eval\results\human-test-flat-v6 `
+  --candidate eval\results\human-test-adaptive-v6 `
+  --output runtime\eval\human-test-comparison.json
+```
+
+The tool checks cases, corpus identity, code hashes, models and the actual
+passage cutoff before computing 10,000 case-paired bootstrap samples, stratified
+by dataset with seed 2026. Failed attempts score zero. The descriptive intervals
+cover the fixed sampled cases; provider variance and expert semantic judgments
+remain outside this comparison.
+
 `replay-dev-v1.json` is a deterministic offline regression gate over 20 real
 HotpotQA development cases. It rebuilds SQLite FTS and replays previously observed
 gold-free plans. Its 95% evidence and complete-source floors detect regressions

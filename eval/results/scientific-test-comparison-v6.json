@@ -1,0 +1,430 @@
+{
+  "control": {
+    "path": "eval\\results\\scientific-test-flat-v6",
+    "summary": {
+      "attempted": 10,
+      "completed": 10,
+      "errors": 0,
+      "answered": 10,
+      "abstained": 0,
+      "metrics_completed_only": {
+        "all_evidence_coverage_at_16": {
+          "sum": 2.0,
+          "count": 10,
+          "mean": 0.2
+        },
+        "all_required_sources_at_16": {
+          "sum": 3.0,
+          "count": 10,
+          "mean": 0.3
+        },
+        "answer_exact_match": {
+          "sum": 0.0,
+          "count": 10,
+          "mean": 0.0
+        },
+        "answer_token_f1": {
+          "sum": 2.6467016984090437,
+          "count": 10,
+          "mean": 0.26467016984090436
+        },
+        "answer_token_precision": {
+          "sum": 2.2311019643577783,
+          "count": 10,
+          "mean": 0.22311019643577784
+        },
+        "answer_token_recall": {
+          "sum": 3.5172930380113168,
+          "count": 10,
+          "mean": 0.35172930380113165
+        },
+        "answerable": {
+          "sum": 10.0,
+          "count": 10,
+          "mean": 1.0
+        },
+        "citation_references": {
+          "sum": 28.0,
+          "count": 10,
+          "mean": 2.8
+        },
+        "cited_human_evidence_recall": {
+          "sum": 3.2666666666666666,
+          "count": 10,
+          "mean": 0.32666666666666666
+        },
+        "claims": {
+          "sum": 23.0,
+          "count": 10,
+          "mean": 2.3
+        },
+        "claims_with_citations": {
+          "sum": 23.0,
+          "count": 10,
+          "mean": 2.3
+        },
+        "evidence_found": {
+          "sum": 15.0,
+          "count": 10,
+          "mean": 1.5
+        },
+        "evidence_recall_at_16": {
+          "sum": 4.15,
+          "count": 10,
+          "mean": 0.41500000000000004
+        },
+        "evidence_total": {
+          "sum": 41.0,
+          "count": 10,
+          "mean": 4.1
+        },
+        "mrr_at_16": {
+          "sum": 1.653113553113553,
+          "count": 10,
+          "mean": 0.1653113553113553
+        },
+        "ndcg_at_16": {
+          "sum": 2.154244755013155,
+          "count": 10,
+          "mean": 0.2154244755013155
+        },
+        "predicted_answerable": {
+          "sum": 10.0,
+          "count": 10,
+          "mean": 1.0
+        },
+        "resolved_citation_references": {
+          "sum": 28.0,
+          "count": 10,
+          "mean": 2.8
+        }
+      },
+      "metrics_all_attempts": {
+        "attempted": 10,
+        "completed": 10,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_16": {
+          "numerator": 2,
+          "denominator": 10,
+          "value": 0.2
+        },
+        "all_required_sources_at_16": {
+          "numerator": 3,
+          "denominator": 10,
+          "value": 0.3
+        },
+        "evidence_recall_at_16": {
+          "numerator": 4.15,
+          "denominator": 10,
+          "value": 0.41500000000000004
+        },
+        "mrr_at_16": {
+          "numerator": 1.653113553113553,
+          "denominator": 10,
+          "value": 0.1653113553113553
+        },
+        "ndcg_at_16": {
+          "numerator": 2.154244755013155,
+          "denominator": 10,
+          "value": 0.2154244755013155
+        },
+        "evidence_recall_micro_at_16": {
+          "numerator": 15,
+          "denominator": 41,
+          "value": 0.36585365853658536
+        },
+        "latency_seconds": {
+          "count": 10,
+          "p50": 22.09109040000476,
+          "p95": 30.268070319941025,
+          "includes_errors": true
+        },
+        "answerability": {
+          "tp": 10,
+          "tn": 0,
+          "fp": 0,
+          "fn": 0,
+          "failed_answerable": 0,
+          "failed_unanswerable": 0,
+          "answer_precision": {
+            "numerator": 10,
+            "denominator": 10,
+            "value": 1.0
+          },
+          "answer_recall": {
+            "numerator": 10,
+            "denominator": 10,
+            "value": 1.0
+          },
+          "abstention_precision": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "abstention_recall": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        },
+        "mechanical_citation_resolution": {
+          "numerator": 28,
+          "denominator": 28,
+          "value": 1.0
+        }
+      },
+      "answer_f1_all_attempts_errors_zero": 0.26467016984090436,
+      "latency_seconds": {
+        "p50": 22.09109040000476,
+        "p95": 30.268070319941025
+      },
+      "provider_generate_attempts": 20,
+      "inference_calls_known_sum": 20,
+      "inference_count_unknown_attempts": 0
+    }
+  },
+  "candidate": {
+    "path": "eval\\results\\scientific-test-adaptive-v6",
+    "summary": {
+      "attempted": 10,
+      "completed": 9,
+      "errors": 1,
+      "answered": 9,
+      "abstained": 0,
+      "metrics_completed_only": {
+        "all_evidence_coverage_at_16": {
+          "sum": 5.0,
+          "count": 9,
+          "mean": 0.5555555555555556
+        },
+        "all_required_sources_at_16": {
+          "sum": 7.0,
+          "count": 9,
+          "mean": 0.7777777777777778
+        },
+        "answer_exact_match": {
+          "sum": 0.0,
+          "count": 9,
+          "mean": 0.0
+        },
+        "answer_token_f1": {
+          "sum": 2.904194123368547,
+          "count": 9,
+          "mean": 0.32268823592983853
+        },
+        "answer_token_precision": {
+          "sum": 2.423108796279528,
+          "count": 9,
+          "mean": 0.26923431069772535
+        },
+        "answer_token_recall": {
+          "sum": 4.077730376306672,
+          "count": 9,
+          "mean": 0.4530811529229635
+        },
+        "answerable": {
+          "sum": 9.0,
+          "count": 9,
+          "mean": 1.0
+        },
+        "citation_references": {
+          "sum": 42.0,
+          "count": 9,
+          "mean": 4.666666666666667
+        },
+        "cited_human_evidence_recall": {
+          "sum": 6.583333333333333,
+          "count": 9,
+          "mean": 0.7314814814814814
+        },
+        "claims": {
+          "sum": 24.0,
+          "count": 9,
+          "mean": 2.6666666666666665
+        },
+        "claims_with_citations": {
+          "sum": 24.0,
+          "count": 9,
+          "mean": 2.6666666666666665
+        },
+        "evidence_found": {
+          "sum": 22.0,
+          "count": 9,
+          "mean": 2.4444444444444446
+        },
+        "evidence_recall_at_16": {
+          "sum": 7.166666666666667,
+          "count": 9,
+          "mean": 0.7962962962962963
+        },
+        "evidence_total": {
+          "sum": 31.0,
+          "count": 9,
+          "mean": 3.4444444444444446
+        },
+        "mrr_at_16": {
+          "sum": 5.0777777777777775,
+          "count": 9,
+          "mean": 0.5641975308641975
+        },
+        "ndcg_at_16": {
+          "sum": 4.708476058641906,
+          "count": 9,
+          "mean": 0.5231640065157673
+        },
+        "predicted_answerable": {
+          "sum": 9.0,
+          "count": 9,
+          "mean": 1.0
+        },
+        "resolved_citation_references": {
+          "sum": 42.0,
+          "count": 9,
+          "mean": 4.666666666666667
+        }
+      },
+      "metrics_all_attempts": {
+        "attempted": 10,
+        "completed": 9,
+        "errors": 1,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_16": {
+          "numerator": 5,
+          "denominator": 10,
+          "value": 0.5
+        },
+        "all_required_sources_at_16": {
+          "numerator": 7,
+          "denominator": 10,
+          "value": 0.7
+        },
+        "evidence_recall_at_16": {
+          "numerator": 7.166666666666667,
+          "denominator": 10,
+          "value": 0.7166666666666667
+        },
+        "mrr_at_16": {
+          "numerator": 5.0777777777777775,
+          "denominator": 10,
+          "value": 0.5077777777777778
+        },
+        "ndcg_at_16": {
+          "numerator": 4.708476058641906,
+          "denominator": 10,
+          "value": 0.47084760586419055
+        },
+        "evidence_recall_micro_at_16": {
+          "numerator": 22,
+          "denominator": 34,
+          "value": 0.6470588235294118
+        },
+        "latency_seconds": {
+          "count": 10,
+          "p50": 29.01454389997525,
+          "p95": 47.56696453000185,
+          "includes_errors": true
+        },
+        "answerability": {
+          "tp": 9,
+          "tn": 0,
+          "fp": 0,
+          "fn": 0,
+          "failed_answerable": 1,
+          "failed_unanswerable": 0,
+          "answer_precision": {
+            "numerator": 9,
+            "denominator": 9,
+            "value": 1.0
+          },
+          "answer_recall": {
+            "numerator": 9,
+            "denominator": 10,
+            "value": 0.9
+          },
+          "abstention_precision": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "abstention_recall": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        },
+        "mechanical_citation_resolution": {
+          "numerator": 42,
+          "denominator": 42,
+          "value": 1.0
+        }
+      },
+      "answer_f1_all_attempts_errors_zero": 0.2904194123368547,
+      "latency_seconds": {
+        "p50": 29.01454389997525,
+        "p95": 47.56696453000185
+      },
+      "provider_generate_attempts": 31,
+      "inference_calls_known_sum": 31,
+      "inference_count_unknown_attempts": 0
+    }
+  },
+  "source_hashes": {
+    "control": {
+      "manifest.json": "b73c322e068b97396cac3aba59e57b7bb22935a5fe35a989c6093b9aa66c88f5",
+      "results.jsonl": "873f8631ebddf9fb0ce75b6c8045620505ffa88a4315790d6305c0c16343b4f2"
+    },
+    "candidate": {
+      "manifest.json": "22123805fea6c106c5f0c1d4ea3f76d452eae8d37ea88dbaad65edae6950eda0",
+      "results.jsonl": "7bcda2890e3a31866f5fa1a233ce20c5ab81059c1292734199b71858b6a1d7da"
+    }
+  },
+  "metrics": {
+    "answer_token_f1": {
+      "cases": 10,
+      "control_mean": 0.26467016984090436,
+      "candidate_mean": 0.2904194123368547,
+      "candidate_minus_control": 0.025749242495950325,
+      "paired_bootstrap_95_percentile_interval": [
+        -0.0803261253323446,
+        0.11587085281760233
+      ]
+    },
+    "evidence_recall_at_16": {
+      "cases": 10,
+      "control_mean": 0.41500000000000004,
+      "candidate_mean": 0.7166666666666667,
+      "candidate_minus_control": 0.30166666666666664,
+      "paired_bootstrap_95_percentile_interval": [
+        0.019999999999999997,
+        0.5933333333333334
+      ]
+    },
+    "all_required_sources_at_16": {
+      "cases": 10,
+      "control_mean": 0.3,
+      "candidate_mean": 0.7,
+      "candidate_minus_control": 0.4,
+      "paired_bootstrap_95_percentile_interval": [
+        0.1,
+        0.7
+      ]
+    },
+    "cited_human_evidence_recall": {
+      "cases": 10,
+      "control_mean": 0.32666666666666666,
+      "candidate_mean": 0.6583333333333333,
+      "candidate_minus_control": 0.33166666666666667,
+      "paired_bootstrap_95_percentile_interval": [
+        0.039999999999999994,
+        0.6333333333333334
+      ]
+    }
+  },
+  "bootstrap": {
+    "repetitions": 10000,
+    "seed": 2026,
+    "unit": "paired case, sampled within dataset",
+    "scope": "Single observations on fixed public cohorts; no provider/model variance or fresh expert judgment is estimated. Intervals are descriptive."
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "created_utc": "2026-12-02T18:42:43Z",
+  "config": {
+    "task": "independent_human_generation",
+    "split": "test",
+    "pipeline": "flat",
+    "mode": "dense",
+    "model": "gpt-6.1-sol",
+    "review_model": "claude-haiku-5.5",
+    "case_ids": [
+      "test-qasper-pair-01",
+      "test-qasper-pair-02",
+      "test-qasper-pair-03",
+      "test-qasper-pair-04",
+      "test-qasper-pair-05",
+      "test-qasper-pair-06",
+      "test-qasper-pair-07",
+      "test-qasper-pair-08",
+      "test-qasper-pair-09",
+      "test-qasper-pair-10"
+    ],
+    "count_limit": null,
+    "context_policy": "8 per selected paper, at most 24; otherwise 8; 32000 bytes"
+  },
+  "database": "C:\\Users\\thanh\\paper-lens\\runtime\\human-cross\\corpus.sqlite",
+  "database_bytes": 4534272,
+  "cases_sha256": "4d0e8eda07bc02d08731c5b9ee4b4419524dcebb21903e528ee0d06077ffa4d6",
+  "git_commit": "6befe9672ee8c9243448c9bd7d4d01fc7b775d1a",
+  "git_dirty": true,
+  "evaluator_sha256": "a5a2f67008d0676656cf7742997210f009046bbbd2c94826622b6045aafd9248",
+  "retrieval_sha256": "7f00b408c0184995b45c60a498c87dd2503e3d236e63af201119ad43c254659b",
+  "answering_sha256": "3d9190ced946f4b9b35bc5ef4abbb310b12a34d3e5030ba3689ae70637f08c18",
+  "hardware": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+    "logical_cpus": 14,
+    "python": "3.12.13 (main, Mar 24 2026, 22:57:53) [MSC v.1944 64 bit (AMD64)]",
+    "packages": {
+      "paper-lens": "0.1.0",
+      "numpy": "2.5.5",
+      "fastembed": "0.9.1",
+      "github-copilot-sdk": "1.0.35",
+      "pymupdf": "2.2"
+    }
+  },
+  "runtime": {
+    "concurrency": 1,
+    "cache_policy": "sequential; no warmup or cache reset",
+    "thread_env": {
+      "OMP_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": null
+    }
+  },
+  "cost_usd": null,
+  "cost_note": "Unknown; retain provider usage/credit receipts, not USD estimates.",
+  "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence.",
+  "sources": {
+    "context.py": "5f8b2ede9fabe8fbc6b64611f61d6af27f3815755d9a2ddedd896940b5d38a80",
+    "grounding.py": "e6894cda0c68bfcc48d1c41ff3d21cacb194482fc7b41df1521a89fdd40cb67f",
+    "quality.py": "5f8d0c96febafa6df86b7b8d43c8272776b30234073c6f8c655aa2733688b5c9",
+    "benchmarks.py": "4802ef5fa3257f78705a4edbb64a04598a4b749a8d311568446b5b045103e453",
+    "models.py": "d06c79d3ee777cec43e08cf76a959480535d9b4ae1986c4fdac090fb38155bd8",
+    "copilot_transport": "e2ca4471cc8054cb12af8e50c65dedd4a5ff36e1cb8553d7dcd55ca18dd8016b"
+  },
+  "corpus": {
+    "export_sha256": "f1c67f4efb9b763c3b92256ed40e06c55fa96502b7c191c1d837f174592da38b",
+    "signature": "bb059d0ee8228dc9ba8919e2c227decb52c420a897d04cd1e17bf3d5bdd92ce5",
+    "vectors_sha256": "ba11b10690a4d9c7c389267115e27a9bfbef00e45ce4e8e0376c8df68b1e560c",
+    "papers": 40,
+    "chunks": 1943
+  }
+}

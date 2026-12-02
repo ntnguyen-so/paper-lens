@@ -109,6 +109,14 @@ cases**, split into 50 development and 70 test cases by source family. A separat
 compound questions are programmatic and have no new human review. Historical
 AI-authored cases remain a disclosed regression set.
 
+On the frozen original-human test, adaptive answering reached **80.17% evidence
+recall and 0.3715 token F1**, against 77.67% and 0.3497 for flat answering.
+Scientific pairs improved complete-source coverage from **3/10 to 7/10**.
+Both answer-F1 intervals include zero, and both workflows correctly abstained on
+only 5/10 human-labeled unanswerable questions. Scientific comparisons remain
+experimental. [Full results](eval/RESULTS.md) retain failures, denominators,
+latency, usage and the separate benchmark/deployment corpora.
+
 Flat and adaptive answering use the same answer/review contract and evidence
 budget. Failed requests stay in the all-attempt denominator. Retrieval evidence,
 human-reference token F1, citation validity and semantic correctness are separate

@@ -1,0 +1,12 @@
+{
+  "status": "passed",
+  "browser": "isolated headless Chrome",
+  "url": "http://127.0.0.1:8090",
+  "mocked_routes": 0,
+  "default_mode": "dense",
+  "indexed_papers_visible": 997,
+  "actual_search_hits": 8,
+  "mobile_horizontal_overflow": false,
+  "console_page_and_request_errors": [],
+  "additional_inference_requests": 0
+}

@@ -40,6 +40,14 @@ provider failures, quota accounting and restart persistence. The service test
 uses a synthetic lexical fixture and an unreachable provider; it makes no
 answer-quality claim.
 
+[Independent Windows and Linux CI](results/ci-v6.json) passed against
+`6befe96`, including the browser suite and a fresh
+[61-check HTTPS container qualification](results/service-qualification-v6-ci/qualification.json).
+An earlier Ubuntu typing failure exposed a platform-specific lock-module import.
+The corrected import follows the existing dynamic Unix-lock import; the failed
+[run](https://github.com/ntnguyen-so/paper-lens/actions/runs/46938523581)
+remains available.
+
 Separate [model-backed Linux checks](results/container-retrieval-v3)
 exercised actual dense and cross-encoder search against the original 995-paper
 release, without inference. On a two-CPU container, one persistent process took
@@ -111,6 +119,98 @@ the combined development evidence; hybrid retains a scientific evidence-coverage
 advantage in this small sample. Neither result supports a claim of strong
 scientific comparison accuracy. The website and product scope keep that
 limitation visible.
+
+### Frozen held-out comparison
+
+The implementation was committed before test execution. Each flat/adaptive
+condition ran once against all 70 original-human test cases and all ten
+scientific pairs. Errors remain in the denominator with zero credit; no failed
+test attempt was replaced. Both conditions use dense retrieval and the frozen
+answer/review models.
+
+These runs use the independent frozen benchmark corpora: 557 sources and 4,200
+passages for the original-human cohort, and 40 papers with 1,943 passages for the
+scientific cohort. They measure answering over those corpora, separately from
+extraction qualification and the full arXiv deployment.
+
+Original-human test, eight-passage context:
+
+| Condition | Completed | Answer token F1 | Evidence recall | Complete HotpotQA sources | Cited evidence recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Flat](results/human-test-flat-v6) | 69/70 | 0.3497 | 77.67% | 29/30 | 70.44% |
+| [Adaptive](results/human-test-adaptive-v6) | 70/70 | 0.3715 | 80.17% | 30/30 | 75.44% |
+
+Evidence and cited-evidence recall have 60 answerable cases. Both conditions
+correctly abstained on only **5/10 human-labeled unanswerable questions** and
+answered the other five. Separate review and literal quotation checks therefore
+leave a substantial answerability gap. Flat additionally abstained on four
+answerable cases and failed one request; adaptive abstained on three answerable
+cases.
+
+Scientific human-derived test, sixteen-passage context:
+
+| Condition | Completed | Answer token F1 | Evidence recall | Complete sources | Cited evidence recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Flat](results/scientific-test-flat-v6) | 10/10 | 0.2647 | 41.50% | 3/10 | 32.67% |
+| [Adaptive](results/scientific-test-adaptive-v6) | 9/10 | 0.2904 | 71.67% | 7/10 | 65.83% |
+
+The [original-human comparison](results/human-test-comparison-v6.json) estimates
+an adaptive-minus-flat F1 difference of +0.0217, with a descriptive paired
+95% interval of **[-0.0085, 0.0610]**. The
+[scientific comparison](results/scientific-test-comparison-v6.json) gives
++0.0257 **[-0.0803, 0.1159]**. Both F1 intervals include zero. Scientific
+evidence recall improved by 0.3017 [0.0200, 0.5933] in this small, programmatically
+paired sample. These intervals use 10,000 dataset-stratified paired bootstrap
+samples, seed 2026; they estimate neither provider variance nor expert correctness.
+
+One flat original-human request exhausted strict-JSON validation/repair. One
+adaptive scientific request exhausted exact-witness validation. Their raw
+responses, receipts and zero-credit outcomes remain recorded. Across all
+**160 case attempts and 367 observed inference calls**, every call acknowledged
+session disconnect and deletion; no cleanup error or unknown inference count
+was observed. [Deduplicated accounting](results/heldout-accounting-v6.json)
+retains the reported usage, with dollar cost unknown.
+
+Observed flat/adaptive p50 was 11.65/14.89 seconds on the original-human cohort,
+and 22.09/29.01 seconds on scientific pairs. Corresponding p95 was
+23.18/24.89 and 30.27/47.57 seconds, including failures. Two independent
+sequential condition streams shared the workstation. These are observations,
+rather than a service-level latency promise.
+
+The adaptive workflow improves observed evidence coverage, with additional
+latency and calls. Its answer-quality advantage remains uncertain. Scientific
+comparisons and answerability remain experimental; exact quotations and a
+successful review do not establish that an answer is correct or complete.
+
+### Activated local release
+
+The persistent [loopback deployment](http://127.0.0.1:8090) now serves the
+verified 997-paper release with dense retrieval by default.
+[Live qualification](results/deployment-v6/qualification.json) obtained a real
+Copilot answer, validated its witness quotation and resolved citations from both
+the current and archived releases. The
+[unmocked browser check](results/deployment-v6/browser.json) verified the corpus
+count, semantic search and mobile layout with zero browser errors and no
+additional inference requests.
+
+The [wheel inspection](results/wheel-v6.json) verified packaged browser assets
+and runtime modules. Public hosting still needs operator-owned provider
+credentials, trusted TLS and deployment routing.
+
+### Seen-corpus regression
+
+The qualified 997-paper release also ran the original 160 AI-authored questions
+through BM25 and dense retrieval: **320 attempts, zero execution errors**.
+The [development](results/corpus-v6-ai-regression-dev) and
+[seen test](results/corpus-v6-ai-regression-test) observations retain the original
+annotations against the re-extracted corpus. On the 87 eligible seen-test
+questions, evidence recall@8 was 65.61% for BM25 and 64.18% for dense; complete
+cross-paper sources were 2/25 and 3/25.
+
+These are seen, AI-authored regression checks over changed passage boundaries.
+They provide neither a fresh holdout nor a controlled before/after estimate.
+They do not change the development-selected method or establish scientific
+comparison quality.
 
 ## Historical AI-authored qualification
 

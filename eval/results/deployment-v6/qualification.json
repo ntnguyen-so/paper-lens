@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "git_commit": "6befe9672ee8c9243448c9bd7d4d01fc7b775d1a",
+  "url": "http://127.0.0.1:8090",
+  "release_id": "corpus-v6-qualified-20261203",
+  "request_mode": "default; not overridden",
+  "elapsed_seconds": 25.698913399945013,
+  "answer_status": "answered",
+  "short_answer": "AnglE addresses vanishing gradients caused by saturation zones in cosine-based text-embedding objectives, using angle optimization in complex space.",
+  "claims": 1,
+  "exact_witnesses": 1,
+  "archived_citations": [
+    {
+      "release_id": "corpus-original-7e023f7",
+      "chunk_id": "cd3e952d557a346072eabdb4",
+      "http_status": 200
+    },
+    {
+      "release_id": "corpus-v6-qualified-20261203",
+      "chunk_id": "0000871707fe53671b74b599",
+      "http_status": 200
+    }
+  ],
+  "ready": {
+    "ready": true,
+    "provider_probe": "not_performed",
+    "last_observed": {
+      "at": 1796237545.8130856,
+      "success": true,
+      "kind": "generation_attempt"
+    }
+  },
+  "receipt_keys": [
+    "calls",
+    "citation_validation",
+    "context",
+    "evidence_dropped",
+    "grounding",
+    "grounding_limit",
+    "pipeline",
+    "resolved_query",
+    "retrieval",
+    "review"
+  ],
+  "startup_note": "The first probe preceded socket binding; a bounded cold-start readiness wait then succeeded."
+}
