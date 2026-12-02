@@ -96,6 +96,11 @@ class Index:
     def get_chunk(self, identifier):
         return next((h.chunk for h in self.hits if h.chunk.id == identifier), None)
 
+    def retrieve(self, question, **options):
+        from paper_lens.models import RetrievalResult
+
+        return RetrievalResult(hits=self.search(question, **options))
+
 
 @pytest.fixture
 def paths():

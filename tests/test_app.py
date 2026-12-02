@@ -112,6 +112,25 @@ def test_brand_icon_is_linked_served_and_available_at_legacy_url(client):
     assert legacy.headers["location"] == icon_link.group(1)
 
 
+def test_answer_request_passes_selected_mode_and_rejects_unknown_mode():
+    class Service:
+        def __init__(self):
+            self.modes = []
+
+        async def answer(self, question, history=None, paper_ids=None, mode=None):
+            self.modes.append(mode)
+            return RESULT
+
+    service = Service()
+    with TestClient(create_app(index=FakeIndex(), service=service)) as client:
+        for mode in ("bm25", "dense", "hybrid", "rerank"):
+            assert (
+                client.post("/api/ask", json={"question": "What?", "mode": mode}).status_code == 200
+            )
+        assert client.post("/api/ask", json={"question": "What?", "mode": "bad"}).status_code == 422
+    assert service.modes == ["bm25", "dense", "hybrid", "rerank"]
+
+
 @pytest.mark.parametrize("mode", [None, "bm25", "dense", "hybrid", "rerank"])
 def test_search_default_and_explicit_modes_reach_index(client, monkeypatch, mode):
     calls = []

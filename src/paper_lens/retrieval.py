@@ -7,6 +7,7 @@ import json
 import re
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
@@ -17,7 +18,7 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from paper_lens.models import Chunk, Paper, SearchHit
+from paper_lens.models import Chunk, Paper, RetrievalResult, SearchHit
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -35,6 +36,15 @@ ENCODER_FILES = (
 )
 SNAPSHOT_VERSION = 2
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+RERANKER = "Xenova/ms-marco-MiniLM-L-6-v2"
+RERANKER_REVISION = "a09144355adeed5f58c8ed011d209bf8ee5a1fec"
+RERANKER_FILES = (
+    "onnx/model.onnx",
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+)
 
 
 class IndexUnavailable(RuntimeError):
@@ -109,21 +119,18 @@ class _PinnedEncoder:
         return self._backend.embed(texts, **kwargs)
 
 
-def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
-    from fastembed import TextEmbedding
+def _model_directory(repository: str, revision: str, files: tuple[str, ...]) -> Path:
     from huggingface_hub import snapshot_download
     from huggingface_hub.errors import LocalEntryNotFoundError
 
-    if model != MODEL:
-        raise IndexUnavailable(f"No pinned artifact definition for {model}")
     cache = Path("data") / "index" / "models"
 
     def resolve(*, local_only: bool) -> str:
         path = snapshot_download(
-            repo_id=ENCODER_REPOSITORY,
-            revision=ENCODER_REVISION,
+            repo_id=repository,
+            revision=revision,
             cache_dir=str(cache),
-            allow_patterns=list(ENCODER_FILES),
+            allow_patterns=list(files),
             max_workers=1,
             local_files_only=local_only,
         )
@@ -136,29 +143,38 @@ def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
     except LocalEntryNotFoundError:
         directory = resolve(local_only=False)
     root = Path(directory)
-    if not all((root / name).is_file() for name in ENCODER_FILES):
+    if not all((root / name).is_file() for name in files):
         root = Path(resolve(local_only=False))
-    encoder = TextEmbedding(
-        model_name=model,
-        threads=threads,
-        cache_dir=str(cache),
-        specific_model_path=str(root),
-        local_files_only=True,
-    )
-    _tokenizer(encoder).no_truncation()
+    return root
+
+
+def _artifact_identity(root: Path, repository: str, revision: str, files: tuple[str, ...]) -> dict:
     artifacts = {}
-    for name in ENCODER_FILES:
+    for name in files:
         path = root / name
         digest = hashlib.sha256()
         with path.open("rb") as stream:
             for block in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(block)
         artifacts[name] = {"sha256": digest.hexdigest(), "bytes": path.stat().st_size}
-    identity = {
-        "repository": ENCODER_REPOSITORY,
-        "revision": ENCODER_REVISION,
-        "artifacts": artifacts,
-    }
+    return {"repository": repository, "revision": revision, "artifacts": artifacts}
+
+
+def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
+    from fastembed import TextEmbedding
+
+    if model != MODEL:
+        raise IndexUnavailable(f"No pinned artifact definition for {model}")
+    root = _model_directory(ENCODER_REPOSITORY, ENCODER_REVISION, ENCODER_FILES)
+    encoder = TextEmbedding(
+        model_name=model,
+        threads=threads,
+        cache_dir=str(Path("data") / "index" / "models"),
+        specific_model_path=str(root),
+        local_files_only=True,
+    )
+    _tokenizer(encoder).no_truncation()
+    identity = _artifact_identity(root, ENCODER_REPOSITORY, ENCODER_REVISION, ENCODER_FILES)
     return _PinnedEncoder(encoder, identity)
 
 
@@ -290,12 +306,17 @@ class RetrievalIndex:
         encoder: Any = None,
         reranker: Any = None,
         threads: int = 2,
+        candidate_limit: int = 50,
     ):
+        if not 1 <= candidate_limit <= 200:
+            raise ValueError("Candidate limit must be between 1 and 200")
         self.database = Path(database)
         self.model = model
         self._encoder = encoder
         self._reranker = reranker
         self.threads = threads
+        self.candidate_limit = candidate_limit
+        self._reranker_identity: dict | None = None
         self._lock = threading.RLock()
         self._vectors: np.ndarray | None = None
         self._manifest: dict = {}
@@ -317,6 +338,7 @@ class RetrievalIndex:
             self._encoder = None
             self._encoder_identity = None
             self._reranker = None
+            self._reranker_identity = None
 
     def _generation(self) -> tuple[int, int, int]:
         # This one index-owned connection is accessed only while holding self._lock.
@@ -503,14 +525,26 @@ class RetrievalIndex:
         limit: int = 8,
         paper_ids: list[str] | None = None,
     ) -> list[SearchHit]:
+        return self.retrieve(query, mode=mode, limit=limit, paper_ids=paper_ids).hits
+
+    def retrieve(
+        self,
+        query: str,
+        *,
+        mode: str = "bm25",
+        limit: int = 8,
+        paper_ids: list[str] | None = None,
+    ) -> RetrievalResult:
+        started = time.perf_counter()
         if mode == "lexical":
             mode = "bm25"
         if mode not in {"bm25", "dense", "hybrid", "rerank"}:
             raise ValueError(f"Unknown retrieval mode: {mode}")
         if not query.strip() or limit <= 0:
-            return []
-        limit = min(limit, 30)
-        candidates = min(30, max(limit, limit * 3))
+            return RetrievalResult(hits=[])
+        limit = min(limit, 50)
+        candidates = max(limit, self.candidate_limit)
+        timings: dict[str, float] = {}
         corpus = self._corpus()
         chunks = corpus.chunks
         allowed = set(paper_ids) if paper_ids is not None else None
@@ -521,6 +555,7 @@ class RetrievalIndex:
         )
         lists: list[tuple[str, list[tuple[str, float]]]] = []
         if mode != "dense":
+            before = time.perf_counter()
             # Quote each alphanumeric token, never pass user FTS operators or punctuation.
             tokens = re.findall(r"[^\W_]+", query, flags=re.UNICODE)[:64]
             expression = " OR ".join(f'"{token}"' for token in tokens)
@@ -541,7 +576,9 @@ class RetrievalIndex:
                     lexical = [(row[0], -float(row[1])) for row in rows]
             self._assert_generation(corpus)
             lists.append(("bm25", lexical))
+            timings["bm25_seconds"] = time.perf_counter() - before
         if mode != "bm25":
+            before = time.perf_counter()
             matrix = self._load_vectors(chunks, signature=corpus.signature)
             with self._lock:
                 if self._encoder is None:
@@ -575,6 +612,8 @@ class RetrievalIndex:
                 range(len(indices)), key=lambda i: (-float(scores[i]), chunks[indices[i]].id)
             )[:candidates]
             lists.append(("dense", [(chunks[indices[i]].id, float(scores[i])) for i in order]))
+            timings["dense_seconds"] = time.perf_counter() - before
+        before = time.perf_counter()
         merged: dict[str, SearchHit] = {}
         for name, ranking in lists:
             for rank, (chunk_id, score) in enumerate(ranking, 1):
@@ -585,19 +624,29 @@ class RetrievalIndex:
                 )
                 hit.scores[name] = score
                 hit.score += 1 / (60 + rank) if len(lists) > 1 else score
-        result = sorted(merged.values(), key=lambda hit: (-hit.score, hit.chunk.id))[:30]
+        result = sorted(merged.values(), key=lambda hit: (-hit.score, hit.chunk.id))[:candidates]
+        candidate_ids = [hit.chunk.id for hit in result]
+        timings["fusion_seconds"] = time.perf_counter() - before
         if mode == "rerank" and result:
+            before = time.perf_counter()
             with self._lock:
                 if self._reranker is None:
                     try:
                         from fastembed.rerank.cross_encoder import TextCrossEncoder
 
+                        root = _model_directory(RERANKER, RERANKER_REVISION, RERANKER_FILES)
+                        identity = _checked_identity(
+                            _artifact_identity(root, RERANKER, RERANKER_REVISION, RERANKER_FILES)
+                        )
                         reranker = TextCrossEncoder(
-                            model_name="Xenova/ms-marco-MiniLM-L-6-v2",
+                            model_name=RERANKER,
                             threads=self.threads,
                             cache_dir=str(Path("data") / "index" / "models"),
+                            specific_model_path=str(root),
+                            local_files_only=True,
                         )
                         self._reranker = reranker
+                        self._reranker_identity = identity
                     except Exception as error:
                         raise IndexUnavailable(f"Reranker unavailable: {error}") from error
                 documents = [embedding_text(hit.chunk) for hit in result]
@@ -620,4 +669,25 @@ class RetrievalIndex:
                 hit.score = float(score)
                 hit.scores["rerank"] = float(score)
             result.sort(key=lambda hit: (-hit.score, hit.chunk.id))
-        return [hit.model_copy(deep=True) for hit in result[:limit]]
+            timings["rerank_seconds"] = time.perf_counter() - before
+        self._assert_generation(corpus)
+        hits = [hit.model_copy(deep=True) for hit in result[:limit]]
+        timings["total_seconds"] = time.perf_counter() - started
+        return RetrievalResult(
+            hits=hits,
+            trace={
+                "mode": mode,
+                "candidate_limit": candidates,
+                "result_limit": limit,
+                "branch_counts": {name: len(ranking) for name, ranking in lists},
+                "branch_candidate_ids": {
+                    name: [chunk_id for chunk_id, _ in ranking] for name, ranking in lists
+                },
+                "candidate_ids": candidate_ids,
+                "reranked_count": len(candidate_ids) if mode == "rerank" else 0,
+                "reranker_identity": deepcopy(self._reranker_identity)
+                if mode == "rerank"
+                else None,
+                "timings": timings,
+            },
+        )

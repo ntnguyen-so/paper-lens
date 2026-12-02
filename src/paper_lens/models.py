@@ -40,6 +40,11 @@ class SearchHit(BaseModel):
     scores: dict[str, float] = Field(default_factory=dict)
 
 
+class RetrievalResult(BaseModel):
+    hits: list[SearchHit]
+    trace: dict = Field(default_factory=dict)
+
+
 class Claim(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

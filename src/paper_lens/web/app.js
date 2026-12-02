@@ -102,6 +102,7 @@ function renderAnswer(result) {
   const requested = call.requested_model || call.model_requested;
   const observed = call.observed_model || call.model_observed || call.model;
   const parts = [
+    receipt.retrieval?.mode ? `Retrieval: ${receipt.retrieval.mode}` : null,
     requested ? `Requested: ${requested}` : null,
     observed ? `Observed: ${observed}` : "Observed model: not reported",
     ...Object.entries(result.timings || {}).filter(([, value]) => typeof value === "number")
@@ -123,7 +124,7 @@ async function run(searchOnly) {
       ? await request(`/api/search?${new URLSearchParams({ q: question, mode: $("mode").value, limit: "8" })}`, { signal: controller.signal })
       : await request("/api/ask", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ question, history: history.slice(-4) })
+        body: JSON.stringify({ question, history: history.slice(-4), mode: $("mode").value })
       });
     if (current !== revision) return;
     $("asked").textContent = question;

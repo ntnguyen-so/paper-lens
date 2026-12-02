@@ -21,7 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from paper_lens.inference.contracts import InferenceError, InferenceRequest, strict_json
-from paper_lens.models import AnswerDraft, AnswerResult, Chunk, SearchHit
+from paper_lens.models import AnswerDraft, AnswerResult, Chunk, RetrievalResult, SearchHit
 
 MODES = ("bm25", "dense", "hybrid", "rerank")
 GENERATION_MODES = (*MODES, "none", "oracle")
@@ -308,6 +308,12 @@ def provenance(database: Path | None, cases_path: Path, config: dict) -> dict:
         "git_commit": git("rev-parse", "HEAD"),
         "git_dirty": bool(dirty) if dirty is not None else None,
         "evaluator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "retrieval_sha256": hashlib.sha256(
+            Path(__file__).with_name("retrieval.py").read_bytes()
+        ).hexdigest(),
+        "answering_sha256": hashlib.sha256(
+            Path(__file__).with_name("answering.py").read_bytes()
+        ).hexdigest(),
         "hardware": {
             "os": platform.platform(),
             "machine": platform.machine(),
@@ -418,6 +424,9 @@ class _FixedEvidenceIndex:
         return [hit for hit in self.hits if paper_ids is None or hit.chunk.paper_id in paper_ids][
             :limit
         ]
+
+    def retrieve(self, query: str, **kwargs: Any) -> RetrievalResult:
+        return RetrievalResult(hits=self.search(query, **kwargs), trace={"condition": "oracle"})
 
 
 async def _condition_answer(
@@ -570,9 +579,11 @@ async def evaluate(
                     if initialization_error:
                         raise initialization_error
                     if task == "retrieval":
-                        hits = index.search(
+                        retrieval = index.retrieve(
                             case.question, mode=mode, limit=limit, paper_ids=case.scope_paper_ids
                         )
+                        hits = retrieval.hits
+                        row["retrieval"] = retrieval.trace
                         row["hits"] = [
                             {
                                 "chunk_id": hit.chunk.id,

@@ -5,7 +5,7 @@ import pytest
 
 from paper_lens.answering import AnswerService
 from paper_lens.inference import InferenceError
-from paper_lens.models import Chunk, SearchHit
+from paper_lens.models import Chunk, RetrievalResult, SearchHit
 
 
 class Index:
@@ -15,6 +15,9 @@ class Index:
     def search(self, query, **kwargs):
         self.queries.append((query, kwargs))
         return self.hits
+
+    def retrieve(self, query, **kwargs):
+        return RetrievalResult(hits=self.search(query, **kwargs), trace={"mode": kwargs["mode"]})
 
 
 class Provider:
@@ -54,6 +57,18 @@ async def test_grounded_answer_passes_only_selected_evidence(hit, options, mode)
     assert "Rank fusion combines ranked results." in provider.requests[0].user
     assert result.receipt["calls"][0]["phase"] == "answer"
     assert result.sources == [hit]
+    assert result.receipt["retrieval"]["mode"] == mode
+
+
+async def test_request_mode_overrides_default_without_mutating_later_requests(hit):
+    index = Index([hit])
+    draft = {"status": "answered", "claims": [{"text": "Ranks.", "citations": ["chunk-1"]}]}
+    service = AnswerService(index, Provider([draft, draft]))
+    await service.answer("Compare methods?", mode="rerank")
+    await service.answer("What is fusion?")
+    assert [options["mode"] for _, options in index.queries] == ["rerank", "bm25"]
+    with pytest.raises(ValueError, match="Unknown retrieval mode"):
+        await service.answer("What?", mode="unknown")
 
 
 @pytest.mark.parametrize(

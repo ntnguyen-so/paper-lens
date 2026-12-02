@@ -52,6 +52,11 @@ class FixtureIndex:
     def search(self, query: str, **kwargs: Any) -> list[SearchHit]:
         return [self.hit]
 
+    def retrieve(self, query: str, **kwargs: Any):
+        from paper_lens.models import RetrievalResult
+
+        return RetrievalResult(hits=self.search(query, **kwargs))
+
 
 class OneCall:
     def __init__(self, provider: Any):

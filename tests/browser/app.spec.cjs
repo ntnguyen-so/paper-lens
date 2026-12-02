@@ -131,7 +131,7 @@ test("fixture answer has keyboard-accessible citations, model receipt, and a 390
   await expect(page.locator("#answer")).toContainText(CLAIM);
   await expect(page.locator("#result-kind")).toHaveText("Citation IDs checked");
   await expect(page.getByText("Citation checks confirm source IDs,", { exact: false })).toBeVisible();
-  expect(asks).toEqual([{ question: QUESTION, history: [] }]);
+  expect(asks).toEqual([{ question: QUESTION, history: [], mode: "bm25" }]);
   await expect(page.locator("#receipt")).toContainText("Requested: fixture-requested-model");
   await expect(page.locator("#receipt")).toContainText("Observed: fixture-observed-model");
   await expect(page.locator("#receipt")).toContainText("retrieval: 12.50ms");
@@ -187,6 +187,17 @@ test("fixture insufficient evidence is explicit and all four search modes need n
   }
   expect(searches).toEqual(modes.map((mode) => ({ q: "rank fusion", mode, limit: "8" })));
   expect(asks).toHaveLength(1);
+});
+
+test("the selected retrieval method also controls answers", async ({ page }) => {
+  const { asks } = await fixtureAPI(page, ({ question, mode }) => ({
+    ...answer(question),
+    receipt: { ...answer(question).receipt, retrieval: { mode } }
+  }));
+  await page.getByRole("combobox", { name: "Search method" }).selectOption("rerank");
+  await ask(page);
+  expect(asks[0].mode).toBe("rerank");
+  await expect(page.locator("#receipt")).toContainText("Retrieval: rerank");
 });
 
 test("recent client history is bounded and reset clears answers, evidence, and follow-up state", async ({

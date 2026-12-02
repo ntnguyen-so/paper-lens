@@ -43,6 +43,7 @@ class AskRequest(BaseModel):
     question: Text
     history: list[Turn] = Field(default_factory=list, max_length=4)
     paper_ids: list[PaperID] | None = Field(default=None, max_length=10)
+    mode: Mode | None = None
 
 
 class RequestBounds:
@@ -296,6 +297,7 @@ def create_app(
                         body.question,
                         history=[turn.model_dump() for turn in body.history],
                         paper_ids=body.paper_ids,
+                        **({"mode": body.mode} if body.mode is not None else {}),
                     ),
                     timeout=120,
                 )

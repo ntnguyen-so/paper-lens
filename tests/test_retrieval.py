@@ -183,6 +183,94 @@ def test_rerank_is_explicit_and_retains_stage_scores(corpus):
     assert len(hits) == 2
 
 
+def test_candidate_pool_is_independent_of_display_limit_and_reaches_late_evidence(corpus):
+    template = RetrievalIndex(corpus).get_chunk("c1")
+    with connect(corpus) as db:
+        for number in range(40):
+            chunk = template.model_copy(
+                update={
+                    "id": f"extra-{number:02}",
+                    "text": "retrieval ranking evidence" + (" needle" if number == 39 else ""),
+                }
+            )
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+    build_embeddings(corpus, encoder=Encoder())
+
+    class Reranker:
+        def rerank(self, query, documents):
+            return [float("needle" in document) for document in documents]
+
+    index = RetrievalIndex(corpus, encoder=Encoder(), reranker=Reranker())
+    small = index.retrieve("retrieval", mode="rerank", limit=1)
+    larger = index.retrieve("retrieval", mode="rerank", limit=8)
+    assert small.hits[0].chunk.id == "extra-39"
+    assert small.hits == larger.hits[:1]
+    assert small.trace["candidate_ids"] == larger.trace["candidate_ids"]
+    assert small.trace["branch_counts"] == {"bm25": 41, "dense": 42}
+    assert small.trace["reranked_count"] == 42
+    for mode in ("bm25", "dense", "hybrid"):
+        assert (
+            index.search("retrieval", mode=mode, limit=1)
+            == index.search("retrieval", mode=mode, limit=8)[:1]
+        )
+
+
+def test_corpus_change_during_reranking_is_rejected(corpus):
+    build_embeddings(corpus, encoder=Encoder())
+
+    class Reranker:
+        def rerank(self, query, documents):
+            with connect(corpus) as db:
+                db.execute("INSERT INTO corpus_meta VALUES ('changed','true')")
+            return [1.0] * len(documents)
+
+    index = RetrievalIndex(corpus, encoder=Encoder(), reranker=Reranker())
+    with pytest.raises(IndexUnavailable, match="Corpus changed during retrieval"):
+        index.search("retrieval", mode="rerank")
+
+
+def test_reranker_loads_pinned_local_artifacts_and_records_identity(corpus, tmp_path, monkeypatch):
+    from paper_lens import retrieval
+
+    build_embeddings(corpus, encoder=Encoder())
+    for name in retrieval.RERANKER_FILES:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture-artifact")
+    resolved, loaded = [], []
+
+    def directory(repository, revision, files):
+        resolved.append((repository, revision, files))
+        return tmp_path
+
+    class Reranker:
+        def __init__(self, **options):
+            loaded.append(options)
+
+        def rerank(self, query, documents):
+            return [1.0] * len(documents)
+
+    monkeypatch.setattr(retrieval, "_model_directory", directory)
+    monkeypatch.setattr("fastembed.rerank.cross_encoder.TextCrossEncoder", Reranker)
+    result = RetrievalIndex(corpus, encoder=Encoder()).retrieve("retrieval", mode="rerank")
+    assert resolved == [(retrieval.RERANKER, retrieval.RERANKER_REVISION, retrieval.RERANKER_FILES)]
+    assert loaded[0]["specific_model_path"] == str(tmp_path)
+    assert loaded[0]["local_files_only"] is True
+    identity = result.trace["reranker_identity"]
+    assert identity["revision"] == retrieval.RERANKER_REVISION
+    assert (
+        identity["artifacts"]["onnx/model.onnx"]["sha256"]
+        == hashlib.sha256(b"fixture-artifact").hexdigest()
+    )
+
+
 def test_truncated_snapshot_and_encoder_failure_are_unavailable(corpus):
     build_embeddings(corpus, encoder=Encoder())
     snapshot_path(corpus).write_bytes(b"PK\x03\x04broken archive")
