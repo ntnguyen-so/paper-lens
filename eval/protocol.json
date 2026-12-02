@@ -1,0 +1,54 @@
+{
+  "status": "declared_before_benchmark_authorship_and_retrieval_measurement",
+  "corpus_target": 1000,
+  "benchmark": {
+    "cases": 160,
+    "dev": 60,
+    "test": 100,
+    "split_unit": "paper_family",
+    "author": "gpt-6.1-sol",
+    "annotation": "AI_source_grounded_draft",
+    "reviewed_by_human": false,
+    "limitations": [
+      "AI authorship does not satisfy the original human-reviewed target.",
+      "Source selection comes from the initial collection, independently of retrieval rankings.",
+      "Query-injection cases do not establish resistance to injected documents.",
+      "The author and answer model belong to the same model family."
+    ]
+  },
+  "retrieval": {
+    "modes": ["bm25", "dense", "hybrid", "rerank"],
+    "application_context_count": 8,
+    "evaluation_limit": 8,
+    "splits": ["dev", "test"],
+    "primary": "evidence_coverage",
+    "secondary": ["all_evidence_coverage", "ranking", "latency"],
+    "selection": "Use dev results only. Among methods within 0.02 absolute mean evidence coverage of the best method meeting warm retrieval p95 <= 2 seconds, choose the simplest in order bm25, dense, hybrid, rerank. If no method meets the latency guardrail, report that failure and choose the best measured quality-latency trade-off explicitly.",
+    "latency": {
+      "timed_requests_per_mode": 100,
+      "warmup_requests_per_mode": 5,
+      "batch_size": 1,
+      "concurrency": 1,
+      "model_downloads": "reported separately from warm timing"
+    }
+  },
+  "generation": {
+    "model": "gpt-6.1-sol",
+    "dev_selected_mode": 60,
+    "test_selected_mode": 100,
+    "test_none_control": 20,
+    "test_oracle_control": 20,
+    "controls": "First 20 cases in frozen test order, paired across conditions. The none condition uses the same evidence-only prompt, so it tests abstention rather than unconstrained model knowledge.",
+    "judge": "Optional same-family AI proxy on paired controls and a disclosed test sample; never expert-verified.",
+    "report": [
+      "answerability",
+      "mechanical citation resolution",
+      "semantic support proxy when executed",
+      "expected-point coverage proxy when executed",
+      "latency",
+      "observed tokens and Copilot accounting",
+      "failures and partial results"
+    ]
+  },
+  "test_policy": "Freeze case and corpus hashes before comparisons. Report every test run. Any test-informed change invalidates an untouched-holdout claim."
+}

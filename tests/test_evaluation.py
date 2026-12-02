@@ -1,0 +1,500 @@
+import json
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from paper_lens.evaluation import (
+    EvalCase,
+    RunWriter,
+    aggregate,
+    evaluate,
+    generation_metrics,
+    judge_answer,
+    load_cases,
+    main,
+    oracle_hits,
+    percentile,
+    retrieval_metrics,
+)
+from paper_lens.inference.contracts import InferenceError
+from paper_lens.models import AnswerDraft, AnswerResult, Chunk, Claim, SearchHit
+
+
+def case(**changes):
+    values = {
+        "id": "q1",
+        "split": "dev",
+        "kind": "comparison",
+        "question": "Compare methods?",
+        "paper_ids": ["p1", "p2"],
+        "answerable": True,
+        "evidence": [
+            {"paper_id": "p1", "quote": "first passage"},
+            {"paper_id": "p2", "quote": "second passage"},
+        ],
+        "expected_points": ["point"],
+        "annotation": {"method": "synthetic_test_fixture", "reviewed_by_human": False},
+    }
+    return EvalCase.model_validate(values | changes)
+
+
+def hit(identifier="c1", paper="p1", text="first passage", **changes):
+    return SearchHit(
+        chunk=Chunk(
+            id=identifier,
+            paper_id=paper,
+            title="Title",
+            text=text,
+            page_start=1,
+            page_end=1,
+            source_url="https://example.org/paper",
+            **changes,
+        ),
+        score=1,
+    )
+
+
+def answer(hits=None, references=None, status="answered", receipt=None):
+    return AnswerResult(
+        answer=AnswerDraft(
+            status=status,
+            claims=[
+                Claim(text="A claim", citations=references if references is not None else ["c1"]),
+            ],
+        ),
+        sources=hits if hits is not None else [hit()],
+        query="Compare methods?",
+        resolved_query="Compare methods?",
+        timings={"generation": 0.1},
+        receipt=receipt
+        or {
+            "requested_model": "explicit",
+            "observed_model": "actual",
+            "credits": 2,
+            "cost_usd": None,
+        },
+    )
+
+
+class Index:
+    def __init__(self, hits=None):
+        self.hits = [hit()] if hits is None else hits
+        self.calls = []
+
+    def stats(self):
+        return {"chunks": 2, "model": "embedding-fixture"}
+
+    def search(self, question, **options):
+        self.calls.append((question, options))
+        if options["mode"] == "dense":
+            raise RuntimeError("snapshot unavailable")
+        return self.hits
+
+    def get_chunk(self, identifier):
+        return next((h.chunk for h in self.hits if h.chunk.id == identifier), None)
+
+
+@pytest.fixture
+def paths():
+    # Keep artifacts in the project rather than system temporary directories.
+    root = Path(__file__).parent / ".evaluation-artifacts"
+    root.mkdir(exist_ok=True)
+    import uuid
+
+    directory = root / uuid.uuid4().hex
+    directory.mkdir()
+    try:
+        yield directory
+    finally:
+        import shutil
+
+        shutil.rmtree(directory)
+        try:
+            root.rmdir()
+        except OSError:
+            pass
+
+
+def write_cases(directory, cases):
+    path = directory / "cases.jsonl"
+    path.write_text("".join(item.model_dump_json() + "\n" for item in cases), encoding="utf-8")
+    return path
+
+
+def test_worked_ranking_example_and_duplicate_chunks():
+    selected = case()
+    hits = [
+        hit("wrong", "p3", "first passage"),
+        hit(),
+        hit("overlap"),
+        hit("c2", "p2", "second passage"),
+    ]
+    metrics = retrieval_metrics(selected, hits)
+    # New evidence at ranks 2 and 4; the overlapping rank 3 is not a second judgment.
+    expected_dcg = 1 / math.log2(3) + 1 / math.log2(5)
+    ideal_dcg = 1 + 1 / math.log2(3)
+    assert metrics["evidence_recall_at_20"] == 1
+    assert metrics["mrr_at_10"] == 0.5
+    assert metrics["ndcg_at_10"] == pytest.approx(expected_dcg / ideal_dcg)
+    assert metrics["all_required_sources_at_10"] == 1
+
+
+def test_duplicate_annotations_and_wrong_source():
+    selected = case(
+        paper_ids=["p1"],
+        evidence=[
+            {"paper_id": "p1", "quote": "first passage"},
+            {"paper_id": "p1", "quote": " first \n passage "},
+        ],
+    )
+    assert retrieval_metrics(selected, [hit()])["evidence_total"] == 1
+    assert retrieval_metrics(selected, [hit(paper="p2")])["evidence_found"] == 0
+    assert retrieval_metrics(selected, [hit()])["ndcg_at_10"] == 1
+    assert retrieval_metrics(selected, [hit()])["all_required_sources_at_10"] is None
+
+
+def test_rank_cutoffs_source_and_page_constraints():
+    selected = case(evidence=[{"paper_id": "p1", "quote": "first passage", "page_start": 2}])
+    assert retrieval_metrics(selected, [hit()])["evidence_found"] == 0
+    selected = case(evidence=[{"paper_id": "p1", "quote": "first passage", "section": "Results"}])
+    assert retrieval_metrics(selected, [hit(section="Methods")])["evidence_found"] == 0
+    misses = [hit(str(i), "other", "irrelevant") for i in range(20)]
+    selected = case(paper_ids=["p1"], evidence=[{"paper_id": "p1", "quote": "first passage"}])
+    metrics = retrieval_metrics(selected, misses[:10] + [hit()])
+    assert metrics["evidence_recall_at_20"] == 1
+    assert metrics["mrr_at_10"] == metrics["ndcg_at_10"] == 0
+    assert retrieval_metrics(selected, misses + [hit()])["evidence_recall_at_20"] == 0
+    full_page = case(evidence=[{"paper_id": "p1", "quote": "first passage plus whole page"}])
+    assert retrieval_metrics(full_page, [hit()])["evidence_found"] == 0
+
+
+@pytest.mark.asyncio
+async def test_protocol_top_eight_names_and_denominators(paths):
+    selected = case()
+    metrics = retrieval_metrics(selected, [hit()], limit=8)
+    assert metrics["evidence_recall_at_8"] == 0.5
+    assert metrics["all_evidence_coverage_at_8"] == 0
+    assert metrics["mrr_at_8"] == 1
+    assert "evidence_recall_at_20" not in metrics
+    cases = write_cases(paths, [selected])
+    index = Index()
+    summary = await evaluate(
+        database="unused",
+        cases_path=cases,
+        output=paths / "top-eight",
+        modes=("bm25",),
+        limit=8,
+        index=index,
+    )
+    assert index.calls[0][1]["limit"] == 8
+    group = summary["by_mode"]["bm25"]
+    assert group["evidence_recall_at_8"]["value"] == 0.5
+    assert group["all_evidence_coverage_at_8"]["denominator"] == 1
+    assert group["evidence_recall_micro_at_8"]["value"] == 0.5
+
+
+@pytest.mark.parametrize("changes", [{"answerable": False}, {"evidence": []}])
+def test_unjudged_and_negative_excluded_from_quality_denominators(changes):
+    metrics = retrieval_metrics(case(**changes), [])
+    assert all(value is None for value in metrics.values())
+
+
+def test_multiple_gold_spans_full_coverage_cannot_reward_delaying_evidence():
+    selected = case(
+        paper_ids=["p1"],
+        evidence=[
+            {"paper_id": "p1", "quote": "first passage"},
+            {"paper_id": "p1", "quote": "second passage"},
+        ],
+    )
+    combined = hit(text="first passage and second passage")
+    metrics = retrieval_metrics(selected, [combined, combined])
+    assert metrics["evidence_recall_at_20"] == 1
+    assert metrics["ndcg_at_10"] == 1
+    delayed = retrieval_metrics(selected, [hit(), combined])
+    assert metrics["ndcg_at_10"] >= delayed["ndcg_at_10"]
+    assert delayed["ndcg_at_10"] == 1
+    # One unjudged result followed by the two-span result projects to [0,1,1].
+    shifted = retrieval_metrics(selected, [hit("wrong", "p3"), combined])
+    assert shifted["ndcg_at_10"] == pytest.approx(
+        (1 / math.log2(3) + 1 / math.log2(4)) / (1 + 1 / math.log2(3))
+    )
+
+
+def test_mechanical_citations_reject_unsafe_and_unsupplied_refs():
+    index = Index()
+    result = answer(references=["c1", "..\\secrets", "https://evil", "nonexistent"])
+    metrics = generation_metrics(case(), result, index)
+    assert metrics["resolved_citation_references"] == 1
+    assert metrics["citation_references"] == 4
+    assert "groundedness" not in metrics
+    assert generation_metrics(case(), answer(), Index([]))["resolved_citation_references"] == 0
+    assert (
+        generation_metrics(case(), answer([hit(text="modified")]), index)[
+            "resolved_citation_references"
+        ]
+        == 0
+    )
+
+
+@pytest.mark.asyncio
+async def test_failure_accounting_retention_and_no_gold_filter(paths):
+    cases = write_cases(paths, [case(), case(id="negative", answerable=False, evidence=[])])
+    index = Index()
+    output = paths / "run"
+    summary = await evaluate(
+        database=paths / "unused.db",
+        cases_path=cases,
+        output=output,
+        modes=("bm25", "dense"),
+        index=index,
+    )
+    assert index.calls[0][1]["paper_ids"] is None
+    dense = summary["by_mode"]["dense"]
+    assert dense["attempted"] == dense["errors"] == 2
+    assert dense["evidence_recall_at_20"] == {"numerator": 0, "denominator": 1, "value": 0}
+    before = (output / "results.jsonl").read_bytes()
+    assert len(before.splitlines()) == 4
+    with pytest.raises(FileExistsError):
+        await evaluate(database=paths / "unused.db", cases_path=cases, output=output, index=index)
+    assert (output / "results.jsonl").read_bytes() == before
+    assert summary["metadata"]["cost_usd"] is None
+    assert summary["metadata"]["config"]["annotations"]["q1"]["reviewed_by_human"] is False
+
+
+@pytest.mark.asyncio
+async def test_missing_database_does_not_create_empty_index_and_exit_nonzero(paths):
+    cases = write_cases(paths, [case()])
+    database = paths / "missing.sqlite"
+    summary = await evaluate(database=database, cases_path=cases, output=paths / "missing")
+    assert summary["by_mode"]["hybrid"]["errors"] == 1
+    assert summary["by_mode"]["hybrid"]["evidence_recall_at_20"]["denominator"] == 1
+    assert not database.exists()
+
+
+def test_cli_returns_nonzero_on_index_failure(paths, capsys):
+    cases = write_cases(paths, [case()])
+    assert (
+        main(
+            [
+                "retrieval",
+                "--database",
+                str(paths / "missing"),
+                "--cases",
+                str(cases),
+                "--output",
+                str(paths / "cli"),
+                "--modes",
+                "bm25",
+            ]
+        )
+        == 1
+    )
+    assert '"errors": 1' in capsys.readouterr().out
+
+
+def test_partial_results_durable_and_protected(paths):
+    writer = RunWriter(paths / "partial", {"started": True})
+    writer.append({"case_id": "retained"})
+    assert json.loads((paths / "partial" / "results.jsonl").read_text())["case_id"] == "retained"
+    writer.stream.close()
+    with pytest.raises(FileExistsError):
+        RunWriter(paths / "partial", {})
+
+
+def test_strict_cases_and_empty_split(paths):
+    path = paths / "cases.jsonl"
+    path.write_text(case().model_dump_json() + "\n" + case().model_dump_json(), encoding="utf-8")
+    with pytest.raises(ValueError, match="Duplicate case"):
+        load_cases(path, "dev")
+    path.write_text(case().model_dump_json(), encoding="utf-8")
+    with pytest.raises(ValueError, match="No cases"):
+        load_cases(path, "test")
+    path.write_text('{"id":"a", "id":"b"}', encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        load_cases(path, "dev")
+
+
+@pytest.mark.asyncio
+async def test_generation_failure_confusion_and_receipts(paths):
+    cases = write_cases(
+        paths,
+        [
+            case(),
+            case(id="unanswerable", answerable=False, evidence=[]),
+            case(id="broken", question="fail"),
+        ],
+    )
+
+    class Service:
+        async def answer(self, question, paper_ids):
+            assert paper_ids is None
+            if question == "fail":
+                raise InferenceError("provider_failed", "failure", receipt={"credits": 3})
+            return answer(status="insufficient_evidence")
+
+    output = paths / "generation"
+    summary = await evaluate(
+        database="unused",
+        cases_path=cases,
+        output=output,
+        index=Index(),
+        service=Service(),
+        model="requested",
+        task="generation",
+        enable_live=True,
+    )
+    group = summary["by_mode"]["hybrid"]
+    assert group["answerability"]["fn"] == 1
+    assert group["answerability"]["tn"] == 1
+    assert group["answerability"]["failed_answerable"] == 1
+    assert group["answerability"]["abstention_precision"]["value"] == 0.5
+    assert group["answerability"]["answer_recall"]["denominator"] == 2
+    rows = [json.loads(line) for line in (output / "results.jsonl").read_text().splitlines()]
+    assert rows[-1]["error"]["receipt"]["credits"] == 3
+    assert rows[0]["result"]["receipt"]["observed_model"] == "actual"
+    assert group["mechanical_citation_resolution"]["value"] == 1
+
+
+@pytest.mark.asyncio
+async def test_generation_requires_enablement_before_creating_output(paths):
+    cases = write_cases(paths, [case()])
+    for model, enabled in [("explicit", False), ("auto", True), (None, True)]:
+        with pytest.raises(ValueError, match="Generation requires"):
+            await evaluate(
+                database="unused",
+                cases_path=cases,
+                output=paths / "denied",
+                task="generation",
+                model=model,
+                enable_live=enabled,
+            )
+    assert not (paths / "denied").exists()
+
+
+def test_percentiles_and_failure_denominators():
+    assert percentile([4, 1, 2, 3], 0.5) == 2.5
+    assert percentile([4, 1, 2, 3], 0.95) == pytest.approx(3.85)
+    assert percentile([float("inf"), float("nan"), -1], 0.95) is None
+    assert aggregate([])["latency_seconds"]["p50"] is None
+
+
+@pytest.mark.asyncio
+async def test_ai_judge_source_binding_schema_and_receipt():
+    class Provider:
+        quote = "first passage"
+
+        async def generate(self, request):
+            assert request.model == "judge-explicit"
+            assert "reference_points" in request.user
+            value = {
+                "claims": [
+                    {"supported": True, "chunk_id": "c1", "quote": self.quote, "reason": "entails"}
+                ],
+                "point_coverage": [True],
+            }
+            return SimpleNamespace(text=json.dumps(value), receipt={"credits": 1})
+
+    provider = Provider()
+    result = await judge_answer(provider, "judge-explicit", case(), answer())
+    assert result["expert_verified"] is False
+    assert result["receipt"]["credits"] == 1
+    provider.quote = "fabricated"
+    with pytest.raises(InferenceError, match="quote does not resolve") as failure:
+        await judge_answer(provider, "judge-explicit", case(), answer())
+    assert failure.value.receipt["credits"] == 1
+
+
+@pytest.mark.asyncio
+async def test_none_forces_call_with_same_prompt_without_gold(paths):
+    from paper_lens.answering import SYSTEM
+
+    cases = write_cases(paths, [case(expected_points=["SECRET_REFERENCE_POINT"])])
+
+    class Provider:
+        calls = 0
+
+        async def generate(self, request):
+            self.calls += 1
+            assert request.system == SYSTEM
+            assert json.loads(request.user)["evidence"] == []
+            assert "SECRET_REFERENCE_POINT" not in request.user
+            draft = AnswerDraft(status="insufficient_evidence", missing_evidence="No sources.")
+            return SimpleNamespace(
+                parsed=draft.model_dump(),
+                text=draft.model_dump_json(),
+                receipt={"observed_model": "actual", "credits": 2},
+            )
+
+    provider = Provider()
+    summary = await evaluate(
+        database="unused",
+        cases_path=cases,
+        output=paths / "none",
+        task="generation",
+        modes=("none",),
+        provider=provider,
+        index=Index(),
+        model="explicit",
+        enable_live=True,
+    )
+    assert provider.calls == 1
+    assert summary["by_mode"]["none"]["completed"] == 1
+    row = json.loads((paths / "none" / "results.jsonl").read_text())
+    assert row["result"]["sources"] == []
+    assert row["result"]["receipt"]["calls"][0]["credits"] == 2
+
+
+@pytest.mark.asyncio
+async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
+    import sqlite3
+    from contextlib import closing
+
+    from paper_lens.answering import SYSTEM
+
+    database = paths / "oracle.sqlite"
+    chunks = [hit(), hit("c2", "p2", "second passage")]
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("CREATE TABLE chunks (id TEXT PRIMARY KEY, payload TEXT)")
+        connection.executemany(
+            "INSERT INTO chunks VALUES (?,?)",
+            [(h.chunk.id, h.chunk.model_dump_json()) for h in chunks],
+        )
+    assert len(oracle_hits(database, case())) == 2
+    with pytest.raises(ValueError, match="cannot be covered"):
+        oracle_hits(database, case(scope_paper_ids=["p1"]))
+    with pytest.raises(ValueError, match="cannot be covered"):
+        oracle_hits(database, case(evidence=[{"paper_id": "p1", "quote": "not in corpus"}]))
+    cases = write_cases(paths, [case(expected_points=["SECRET_REFERENCE_POINT"])])
+
+    class Provider:
+        async def generate(self, request):
+            assert request.system == SYSTEM
+            assert "SECRET_REFERENCE_POINT" not in request.user
+            evidence = json.loads(request.user)["evidence"]
+            assert {item["id"] for item in evidence} == {"c1", "c2"}
+            draft = AnswerDraft(
+                status="answered",
+                claims=[
+                    Claim(text="Supported statement", citations=["c1", "c2"]),
+                ],
+            )
+            return SimpleNamespace(
+                parsed=draft.model_dump(), text=draft.model_dump_json(), receipt={"credits": 1}
+            )
+
+    summary = await evaluate(
+        database=database,
+        cases_path=cases,
+        output=paths / "oracle",
+        task="generation",
+        modes=("oracle",),
+        provider=Provider(),
+        index=Index(chunks),
+        model="explicit",
+        enable_live=True,
+    )
+    assert summary["by_mode"]["oracle"]["completed"] == 1
+    assert summary["by_mode"]["oracle"]["mechanical_citation_resolution"]["value"] == 1

@@ -1,0 +1,410 @@
+"""SQLite lexical retrieval and an explicitly versioned, exact cosine snapshot."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from zipfile import BadZipFile
+
+import numpy as np
+
+from paper_lens.models import Chunk, Paper, SearchHit
+
+if TYPE_CHECKING:
+    from tokenizers import Tokenizer
+
+MODEL = "BAAI/bge-small-en-v1.5"
+SNAPSHOT_VERSION = 1
+QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+
+
+class IndexUnavailable(RuntimeError):
+    """The requested retrieval stage has no valid local artifact."""
+
+
+@contextmanager
+def connect(database: str | Path) -> Iterator[sqlite3.Connection]:
+    connection = sqlite3.connect(str(database), timeout=30)
+    connection.row_factory = sqlite3.Row
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def initialize(database: str | Path) -> None:
+    Path(database).parent.mkdir(parents=True, exist_ok=True)
+    with connect(database) as db:
+        db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS papers (
+                id TEXT PRIMARY KEY, payload TEXT NOT NULL, parse_key TEXT);
+            CREATE TABLE IF NOT EXISTS chunks (
+                id TEXT PRIMARY KEY, paper_id TEXT NOT NULL, payload TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS chunks_paper ON chunks(paper_id);
+            CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts
+                USING fts5(id UNINDEXED, title, section, text, tokenize='unicode61');
+            CREATE TABLE IF NOT EXISTS provenance (
+                chunk_id TEXT PRIMARY KEY, blocks TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS corpus_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        """)
+
+
+def embedding_text(chunk: Chunk) -> str:
+    return f"{chunk.title}\n{chunk.section}\n{chunk.text}".strip()
+
+
+def corpus_signature(chunks: list[Chunk]) -> str:
+    value = "\n".join(chunk.model_dump_json() for chunk in chunks)
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def snapshot_path(database: str | Path) -> Path:
+    return Path(database).with_suffix(".vectors.npz")
+
+
+def _chunks(database: str | Path) -> list[Chunk]:
+    with connect(database) as db:
+        return [
+            Chunk.model_validate_json(row[0])
+            for row in db.execute("SELECT payload FROM chunks ORDER BY id")
+        ]
+
+
+def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
+    os.environ.setdefault("OMP_NUM_THREADS", str(threads))
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", str(threads))
+    from fastembed import TextEmbedding
+
+    encoder = TextEmbedding(
+        model_name=model, threads=threads, cache_dir=str(Path("data") / "index" / "models")
+    )
+    _tokenizer(encoder)
+    return encoder
+
+
+def _tokenizer(encoder: Any) -> Tokenizer:
+    from tokenizers import Tokenizer
+
+    tokenizer = getattr(getattr(encoder, "model", None), "tokenizer", None)
+    if not isinstance(tokenizer, Tokenizer):
+        raise IndexUnavailable("Encoder backend has no supported token-counting interface")
+    tokenizer.no_truncation()
+    return tokenizer
+
+
+def token_count(encoder: Any, text: str) -> int:
+    return len(_tokenizer(encoder).encode(text).ids)
+
+
+def _normalize(matrix: Any) -> np.ndarray:
+    result = np.asarray(matrix, dtype=np.float32)
+    if result.ndim != 2 or not np.isfinite(result).all():
+        raise IndexUnavailable("Embedding matrix must be finite and two-dimensional")
+    norms = np.linalg.norm(result, axis=1, keepdims=True)
+    if np.any(norms <= 0):
+        raise IndexUnavailable("Embedding matrix contains zero vectors")
+    return result / norms
+
+
+def build_embeddings(
+    database: str | Path, *, model: str = MODEL, encoder: Any = None, force: bool = False
+) -> dict:
+    """Publish one atomic NPZ containing vectors, ordered IDs and corpus fingerprint."""
+    chunks = _chunks(database)
+    if not chunks:
+        raise IndexUnavailable("No parsed chunks; parse permitted PDFs first")
+    path = snapshot_path(database)
+    signature = corpus_signature(chunks)
+    if path.exists() and not force:
+        try:
+            index = RetrievalIndex(database, model=model)
+            index._load_vectors(chunks)
+            return {"status": "unchanged", "chunks": len(chunks), "path": str(path)}
+        except (IndexUnavailable, OSError, ValueError):
+            pass
+    encoder = encoder if encoder is not None else load_encoder(model)
+    texts = [embedding_text(chunk) for chunk in chunks]
+    if hasattr(encoder, "model"):
+        if any(token_count(encoder, text) > 512 for text in texts):
+            raise ValueError("Chunk exceeds the encoder's 512-token input limit; reparse")
+    matrix = _normalize(list(encoder.embed(texts, batch_size=32)))
+    if matrix.shape[0] != len(chunks) or matrix.shape[1] < 1:
+        raise IndexUnavailable("Encoder returned an unexpected number or dimension of vectors")
+    manifest = {
+        "version": SNAPSHOT_VERSION,
+        "model": model,
+        "dimension": matrix.shape[1],
+        "signature": signature,
+        "chunk_ids": [chunk.id for chunk in chunks],
+    }
+    temporary = path.with_suffix(".npz.part")
+    try:
+        with temporary.open("wb") as stream:
+            np.savez_compressed(stream, vectors=matrix, manifest=json.dumps(manifest))
+        # Refuse publication if another process changed the corpus during the build.
+        if corpus_signature(_chunks(database)) != signature:
+            raise IndexUnavailable("Corpus changed during embedding; retry the index command")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return {
+        "status": "built",
+        "chunks": len(chunks),
+        "version": SNAPSHOT_VERSION,
+        "model": model,
+        "dimension": matrix.shape[1],
+        "signature": signature,
+        "path": str(path),
+    }
+
+
+class RetrievalIndex:
+    def __init__(
+        self,
+        database: str | Path,
+        *,
+        model: str = MODEL,
+        encoder: Any = None,
+        reranker: Any = None,
+        threads: int = 2,
+    ):
+        self.database = Path(database)
+        self.model = model
+        self._encoder = encoder
+        self._reranker = reranker
+        self.threads = threads
+        self._lock = threading.RLock()
+        self._vectors: np.ndarray | None = None
+        self._manifest: dict = {}
+        self._stamp: tuple | None = None
+
+    def close(self) -> None:
+        # Connections are owned by individual operations, never shared across threads.
+        with self._lock:
+            self._vectors = None
+            self._encoder = None
+            self._reranker = None
+
+    def get_chunk(self, chunk_id: str) -> Chunk | None:
+        with connect(self.database) as db:
+            row = db.execute("SELECT payload FROM chunks WHERE id=?", (chunk_id,)).fetchone()
+        return Chunk.model_validate_json(row[0]) if row else None
+
+    def list_papers(self, limit: int = 50, offset: int = 0) -> list[Paper]:
+        with connect(self.database) as db:
+            rows = db.execute(
+                "SELECT payload FROM papers ORDER BY id LIMIT ? OFFSET ?",
+                (max(0, min(limit, 10000)), max(0, offset)),
+            )
+            return [Paper.model_validate_json(row[0]) for row in rows]
+
+    def list_chunks(
+        self,
+        *,
+        paper_id: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[Chunk]:
+        clause, params = (" WHERE paper_id=?", [paper_id]) if paper_id is not None else ("", [])
+        with connect(self.database) as db:
+            rows = db.execute(
+                "SELECT payload FROM chunks"
+                + clause
+                + " ORDER BY paper_id,json_extract(payload,'$.page_start'),id LIMIT ? OFFSET ?",
+                [*params, max(0, min(limit, 1000)), max(0, offset)],
+            )
+            return [Chunk.model_validate_json(row[0]) for row in rows]
+
+    def stats(self) -> dict:
+        with connect(self.database) as db:
+            count = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+            indexed = db.execute("SELECT count(DISTINCT paper_id) FROM chunks").fetchone()[0]
+            papers = [
+                Paper.model_validate_json(row[0])
+                for row in db.execute("SELECT payload FROM papers")
+            ]
+            extra = dict(db.execute("SELECT key,value FROM corpus_meta"))
+        statuses: dict[str, int] = {}
+        topics: dict[str, int] = {}
+        years: dict[str, int] = {}
+        for paper in papers:
+            statuses[paper.status] = statuses.get(paper.status, 0) + 1
+            topics[paper.topic] = topics.get(paper.topic, 0) + 1
+            years[paper.published[:4]] = years.get(paper.published[:4], 0) + 1
+        try:
+            self._load_vectors(_chunks(self.database))
+            dense = "ready"
+        except (IndexUnavailable, OSError, ValueError) as error:
+            dense = str(error)
+        return {
+            "papers": len(papers),
+            "indexed_papers": indexed,
+            "chunks": count,
+            "statuses": statuses,
+            "topics": topics,
+            "years": years,
+            "dense": dense,
+            "model": self.model,
+            "database": str(self.database),
+            "vectors": str(snapshot_path(self.database)),
+            "metadata": {
+                "table": "corpus_meta",
+                "paper_records": sum(key.startswith("paper:") for key in extra),
+                "download_records": sum(key.startswith("download:") for key in extra),
+                "parse_reports": sum(key.startswith("parse:") for key in extra),
+                "selection_rule": json.loads(extra.get("selection_rule", "{}")),
+            },
+            "errors": [
+                {"id": paper.id, "status": paper.status, "error": paper.error}
+                for paper in papers
+                if paper.error
+            ][:50],
+        }
+
+    def _load_vectors(self, chunks: list[Chunk]) -> np.ndarray:
+        path = snapshot_path(self.database)
+        if not path.exists():
+            raise IndexUnavailable("Dense snapshot missing; run the index command")
+        signature = corpus_signature(chunks)
+        stamp = (path.stat().st_mtime_ns, path.stat().st_size, signature)
+        with self._lock:
+            if self._vectors is not None and stamp == self._stamp:
+                return self._vectors
+            try:
+                with np.load(path, allow_pickle=False) as data:
+                    manifest = json.loads(str(data["manifest"]))
+                    vectors = np.array(data["vectors"], dtype=np.float32)
+                expected = [chunk.id for chunk in chunks]
+                if (
+                    manifest["version"] != SNAPSHOT_VERSION
+                    or manifest["model"] != self.model
+                    or manifest["signature"] != signature
+                    or manifest["chunk_ids"] != expected
+                    or vectors.ndim != 2
+                    or vectors.shape != (len(chunks), manifest["dimension"])
+                    or manifest["dimension"] < 1
+                    or not np.isfinite(vectors).all()
+                    or not np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-4)
+                ):
+                    raise ValueError("manifest or matrix mismatch")
+            except (KeyError, ValueError, OSError, TypeError, EOFError, BadZipFile) as error:
+                raise IndexUnavailable(f"Invalid dense snapshot; rebuild index: {error}") from error
+            self._manifest, self._vectors, self._stamp = manifest, vectors, stamp
+            return vectors
+
+    def search(
+        self,
+        query: str,
+        *,
+        mode: str = "hybrid",
+        limit: int = 8,
+        paper_ids: list[str] | None = None,
+    ) -> list[SearchHit]:
+        if mode == "lexical":
+            mode = "bm25"
+        if mode not in {"bm25", "dense", "hybrid", "rerank"}:
+            raise ValueError(f"Unknown retrieval mode: {mode}")
+        if not query.strip() or limit <= 0:
+            return []
+        limit = min(limit, 30)
+        candidates = min(30, max(limit, limit * 3))
+        chunks = _chunks(self.database)
+        allowed = set(paper_ids) if paper_ids is not None else None
+        selected = {
+            chunk.id: chunk for chunk in chunks if allowed is None or chunk.paper_id in allowed
+        }
+        lists: list[tuple[str, list[tuple[str, float]]]] = []
+        if mode != "dense":
+            # Quote each alphanumeric token, never pass user FTS operators or punctuation.
+            tokens = re.findall(r"[^\W_]+", query, flags=re.UNICODE)[:64]
+            expression = " OR ".join(f'"{token}"' for token in tokens)
+            lexical = []
+            if expression:
+                clause, params = "", [expression]
+                if allowed is not None:
+                    clause = " AND c.paper_id IN (SELECT value FROM json_each(?))"
+                    params.append(json.dumps(sorted(allowed)))
+                with connect(self.database) as db:
+                    rows = db.execute(
+                        "SELECT f.id,bm25(chunks_fts) AS rank FROM chunks_fts f "
+                        "JOIN chunks c ON c.id=f.id WHERE chunks_fts MATCH ?"
+                        + clause
+                        + " ORDER BY rank,f.id LIMIT ?",
+                        [*params, candidates],
+                    )
+                    lexical = [(row[0], -float(row[1])) for row in rows]
+            lists.append(("bm25", lexical))
+        if mode != "bm25":
+            matrix = self._load_vectors(chunks)
+            with self._lock:
+                if self._encoder is None:
+                    try:
+                        self._encoder = load_encoder(self.model, self.threads)
+                    except Exception as error:
+                        raise IndexUnavailable(f"Dense encoder unavailable: {error}") from error
+                text = QUERY_PREFIX + query
+                if hasattr(self._encoder, "model") and token_count(self._encoder, text) > 512:
+                    raise ValueError("Query exceeds the encoder's 512-token input limit")
+                try:
+                    vector = _normalize(list(self._encoder.embed([text])))[0]
+                except Exception as error:
+                    raise IndexUnavailable(f"Dense encoding failed: {error}") from error
+            if vector.shape != (matrix.shape[1],):
+                raise IndexUnavailable("Query embedding dimension differs from snapshot")
+            indices = [i for i, chunk in enumerate(chunks) if chunk.id in selected]
+            # einsum avoids an unbounded threaded BLAS pool for this matrix-vector reduction.
+            scores = np.einsum("ij,j->i", matrix[indices], vector, optimize=False)
+            order = sorted(
+                range(len(indices)), key=lambda i: (-float(scores[i]), chunks[indices[i]].id)
+            )[:candidates]
+            lists.append(("dense", [(chunks[indices[i]].id, float(scores[i])) for i in order]))
+        merged: dict[str, SearchHit] = {}
+        for name, ranking in lists:
+            for rank, (chunk_id, score) in enumerate(ranking, 1):
+                if chunk_id not in selected:
+                    raise IndexUnavailable("Corpus changed during search; retry the request")
+                hit = merged.setdefault(
+                    chunk_id, SearchHit(chunk=selected[chunk_id], score=0, scores={})
+                )
+                hit.scores[name] = score
+                hit.score += 1 / (60 + rank) if len(lists) > 1 else score
+        result = sorted(merged.values(), key=lambda hit: (-hit.score, hit.chunk.id))[:30]
+        if mode == "rerank" and result:
+            with self._lock:
+                if self._reranker is None:
+                    try:
+                        from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+                        self._reranker = TextCrossEncoder(
+                            model_name="Xenova/ms-marco-MiniLM-L-6-v2",
+                            threads=self.threads,
+                            cache_dir=str(Path("data") / "index" / "models"),
+                        )
+                    except Exception as error:
+                        raise IndexUnavailable(f"Reranker unavailable: {error}") from error
+                documents = [embedding_text(hit.chunk) for hit in result]
+                if hasattr(self._reranker, "model"):
+                    tokenizer = _tokenizer(self._reranker)
+                    if any(len(tokenizer.encode(query, text).ids) > 512 for text in documents):
+                        raise ValueError("Query/passage pair exceeds reranker's 512-token limit")
+                try:
+                    scores = list(self._reranker.rerank(query, documents))
+                except Exception as error:
+                    raise IndexUnavailable(f"Reranking failed: {error}") from error
+            if len(scores) != len(result) or not np.isfinite(scores).all():
+                raise IndexUnavailable("Reranker returned invalid scores")
+            for hit, score in zip(result, scores, strict=True):
+                hit.score = float(score)
+                hit.scores["rerank"] = float(score)
+            result.sort(key=lambda hit: (-hit.score, hit.chunk.id))
+        return result[:limit]

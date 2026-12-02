@@ -1,0 +1,117 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from paper_lens.inference import InferenceError, InferenceRequest
+from paper_lens.inference.contracts import strict_json, validate_content
+from paper_lens.inference.copilot import EventAudit, child_environment, session_options
+
+
+def event(kind, **data):
+    return SimpleNamespace(to_dict=lambda: {"type": kind, "data": data})
+
+
+def usage(**values):
+    return event(
+        "assistant.usage",
+        **{
+            "model": "fixture",
+            "isByok": False,
+            "finishReason": "stop",
+            "availableToolCount": 0,
+            **values,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "text", ['{"x":1,"x":2}', '{"x":NaN}', '{"x":1e999}', '```json\n{"x":1}\n```']
+)
+def test_strict_json_rejects_ambiguous_model_output(text):
+    with pytest.raises(ValueError):
+        strict_json(text)
+
+
+def test_reused_contract_accepts_pydantic_local_definitions():
+    from paper_lens.models import AnswerDraft
+
+    _, _, validator = InferenceRequest(
+        model="fixture",
+        system="Ground the answer.",
+        user="Question",
+        response_schema=AnswerDraft.model_json_schema(),
+    ).prepared()
+    value = '{"status":"answered","claims":[{"text":"Fact","citations":["c"]}]}'
+    assert validate_content(value, validator)["claims"][0]["citations"] == ["c"]
+
+
+def test_runtime_boundary_excludes_tools_memory_instructions_and_mcp():
+    options = session_options("Only this system message")
+    assert not options["available_tools"] and not options["tools"]
+    assert options["excluded_tools"] == ["builtin:*", "mcp:*", "custom:*"]
+    assert options["system_message"]["mode"] == "replace"
+    assert options["memory"] == {"enabled": False}
+    assert not options["mcp_servers"]
+    assert options["skip_custom_instructions"]
+
+
+@pytest.mark.parametrize(
+    "unexpected",
+    [
+        event("tool.execution_start", toolName="read_file"),
+        event("assistant.message", toolRequests=[{"name": "read_file"}]),
+        usage(availableToolCount=1),
+        event("session.mcp_servers_loaded", servers=[{"status": "connected"}]),
+        event("system.message", content="Unexpected repository instructions"),
+    ],
+)
+def test_unexpected_runtime_activity_is_rejected(unexpected):
+    audit = EventAudit()
+    audit.observe(usage())
+    audit.observe(unexpected)
+    with pytest.raises(InferenceError):
+        audit.verify("fixture")
+
+
+def test_runtime_requires_one_observed_matching_non_byok_call():
+    for events in [[], [usage(), usage()], [usage(model="other")], [usage(isByok=True)]]:
+        audit = EventAudit()
+        for item in events:
+            audit.observe(item)
+        with pytest.raises(InferenceError):
+            audit.verify("fixture")
+    audit = EventAudit()
+    audit.observe(usage())
+    assert audit.verify("fixture") == "fixture"
+    assert audit.metadata()["usd_cost"] is None
+
+
+def test_azure_credentials_and_tool_approvals_do_not_reach_child(monkeypatch):
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "fixture")
+    monkeypatch.setenv("COPILOT_ALLOW_ALL", "true")
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture")
+    env = child_environment()
+    assert "AZURE_OPENAI_API_KEY" not in env
+    assert "OPENAI_API_KEY" not in env
+    assert "COPILOT_ALLOW_ALL" not in env
+    assert env["COPILOT_TELEMETRY_DISABLED"] == "true"
+
+
+async def test_cleanup_failure_preserves_caller_cancellation():
+    from paper_lens.inference._lifecycle import finish_cleanup
+
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def cleanup():
+        started.set()
+        await release.wait()
+        raise InferenceError("cleanup", "Cleanup failed")
+
+    task = asyncio.create_task(finish_cleanup(cleanup()))
+    await started.wait()
+    task.cancel()
+    await asyncio.sleep(0)
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task

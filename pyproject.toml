@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "paper-lens"
+version = "0.1.0"
+description = "Evidence-grounded research search with measured retrieval and Copilot CLI inference"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.10",
+    "numpy>=2,<3",
+    "fastembed>=0.7,<1",
+    "pymupdf>=1.25",
+    "httpx>=0.28",
+    "github-copilot-sdk==1.0.35",
+    "jsonschema>=4.26",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.25", "ruff>=0.11", "mypy>=1.15"]
+
+[project.scripts]
+paper-lens = "paper_lens.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/paper_lens"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["live: explicitly enabled authenticated Copilot CLI inference"]

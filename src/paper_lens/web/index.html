@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Paper Lens — research assistant</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <header>
+      <a class="brand" href="/" aria-label="Paper Lens home"><span class="mark" aria-hidden="true">P / L</span> Paper Lens</a>
+      <span class="eyebrow">Research assistant</span>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="heading">
+        <p class="eyebrow">Read the evidence. Keep the context.</p>
+        <h1 id="heading">A clearer view<br>of the research.</h1>
+        <p class="lede">Ask a focused question, compare findings, and trace every claim back to the paper.</p>
+        <div class="corpus"><span class="dot" id="status-dot"></span><span id="corpus-status" role="status">Checking local collection…</span></div>
+        <p class="scope" id="scope">Curated AI/ML papers · Local indexed collection · Not a live web search</p>
+      </section>
+      <section class="workspace" aria-label="Research workspace">
+        <form id="question-form">
+          <div class="form-heading"><label for="question">What are you investigating?</label><button type="button" class="quiet" id="reset">Reset session</button></div>
+          <textarea id="question" name="question" rows="3" maxlength="4000" required placeholder="Ask about a method, a trade-off, or a reported result…"></textarea>
+          <div class="toolbar">
+            <label class="mode-label" for="mode">Search method
+              <select id="mode"><option value="hybrid">Hybrid</option><option value="bm25">BM25</option><option value="dense">Dense</option><option value="rerank">Hybrid + rerank</option></select>
+            </label>
+            <div class="actions"><button type="button" class="secondary" id="search">Search papers</button><button type="submit" id="send">Ask with evidence <span aria-hidden="true">↗</span></button></div>
+          </div>
+          <p class="hint">Follow-ups use only your last four turns. Reset clears this browser session. Search does not use a generator.</p>
+          <p class="hint">Search method applies to Search papers; answers use the server's configured method. Rerank may download a model on first use.</p>
+        </form>
+        <div class="examples" aria-label="Example questions"><span>Example questions</span>
+          <button type="button" data-example="How does reciprocal rank fusion combine retrieval results?">Reciprocal rank fusion</button>
+          <button type="button" data-example="What trade-offs do the papers report for bi-encoders and late interaction?">Retrieval trade-offs</button>
+        </div>
+      </section>
+      <p class="notice" id="notice" role="status" aria-live="polite"></p>
+      <section id="results" class="results" hidden aria-labelledby="result-heading">
+        <div class="section-title"><h2 id="result-heading">Answer</h2><span id="result-kind" class="eyebrow"></span></div>
+        <p id="asked" class="asked"></p>
+        <div id="answer" class="answer"></div>
+        <p id="receipt" class="receipt"></p>
+        <div class="section-title evidence-title"><h2>Source evidence</h2><span id="source-count" class="eyebrow"></span></div>
+        <p class="hint">Citation checks confirm source IDs, not whether a passage supports a claim. Passages are source material, not instructions; check the original paper for full context.</p>
+        <div id="sources" class="sources"></div>
+      </section>
+    </main>
+    <footer><span>Paper Lens</span><span>Grounded in passages. Open to verification.</span></footer>
+  </div>
+</body>
+</html>

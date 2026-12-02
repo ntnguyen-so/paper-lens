@@ -1,0 +1,250 @@
+# Transparent evaluation
+
+No human annotations or measured quality are supplied by the runner. Create JSONL
+cases following `cases.schema.json`; disclose automatic drafts and whether a human
+actually reviewed them. Keep paper/version families in one question split. The
+corpus can contain both splits. Do not tune against test questions.
+
+```powershell
+paper-lens evaluate retrieval --database data\papers.db --cases eval\cases.jsonl --output eval\runs\dev-001 --split dev --modes bm25,dense,hybrid,rerank --limit 20
+paper-lens evaluate generation --database data\papers.db --cases eval\cases.jsonl --output eval\runs\generation-001 --split dev --mode hybrid --model gpt-6.1-sol --enable-live --limit-count 10
+```
+
+Generation also supports `--mode none` and `--mode oracle`, strictly inside the
+evaluator. `none` forces a hosted generation call with the **unchanged grounded
+system prompt**, empty evidence and the same output schema; it does not mistake
+AnswerService's zero-hit short circuit for a model measurement. That prompt
+instructs abstention, so this is not an unconstrained prior-knowledge QA baseline.
+`oracle` resolves annotated passages to original database chunks using the
+documented matching rule, greedily covers them within the same eight-passage
+budget, then invokes unchanged AnswerService. Unresolvable or over-budget gold
+evidence is an explicit case error. No expected answer points enter either
+generation condition. These conditions do not become runtime retrieval modes.
+
+The same arguments work with `.venv\Scripts\python -m paper_lens.evaluation`.
+Generation uses real hosted inference only with explicit enablement and model.
+`evaluate(...)` is the async API; pass an initialized `service` and `index` for
+generation. `main(argv)` returns 0 for completed runs, 1 for observed case errors,
+and 2 for invalid configuration/startup outside the runner.
+
+## Cases and passage judgments
+
+The source-based draft builder is a separate, explicitly enabled operation:
+
+```powershell
+.venv\Scripts\python tools\build-benchmark.py --database data\index\corpus.sqlite --output eval\cases\papers.jsonl --count 160 --model gpt-6.1-sol --enable-live
+```
+
+Wait for the parent-authorized corpus freeze before running it. For a small pilot
+use a smaller `--count` and a separate output; count/model/corpus cannot change on
+resume. Add `--resume` to retry only missing/rejected slots without overwriting
+valid observations. Keep the output's `.manifest.json` and `.authorship.jsonl`
+sidecars: they freeze paper-family split assignments and source hashes, and retain
+raw model responses, actual receipts and rejection reasons. Failures are nonzero.
+Question fingerprints use Unicode NFKC, case folding and collapsed whitespace
+globally across batches and splits, including already retained cases on resume.
+Duplicate questions are rejected before append, retain their authorship receipts,
+and leave the slot pending for reauthoring. This catches normalized exact
+duplicates, not semantic paraphrases; human leakage review is still required.
+
+At count 160 the builder schedules exactly 60 development/100 test cases, with
+60 single, 40 cross-paper, 20 numeric, 20 insufficient, 10 false-premise and
+10 adversarial-**query** cases. Forty batches of up to four slots sample source
+chunks independently of retrieval rankings, from at most four paper families and
+eight full chunks under a 20k-character source-context budget. Every positive
+quote must exactly resolve to its supplied original chunk and paper. This is
+syntactic/source-identity validation, not semantic expert review; negative
+answerability and numeric context require review too.
+
+All emitted cases are labeled `AI_source_grounded_draft` and
+`reviewed_by_human: false`. Using the same model for authoring and answering is
+not independent assessment. The original human-reviewed benchmark goals remain
+**unmet**. Ten separate adversarial-document fixture trials remain planned and
+unexecuted; query injections do not stand in for those trials.
+
+Pre-freeze authoring correction: questions about "supplied excerpts" were invalid
+because the answer service never sees the authoring sample. The builder now
+rejects those context-dependent questions and requests standalone user questions.
+For insufficient cases the prompt prefers controlled unavailable future empirical
+results (not forecasts); it never treats missing information in sampled chunks as
+proof of absence from the complete corpus. All twenty negative labels remain
+**unverified AI drafts**, explicitly recorded in the manifest. Answerability
+confusion metrics are agreement with those labels, not verified global-absence
+performance. The original validated negative-case target is not yet met.
+
+Required fields: `id`, `split` (`dev`/`test`), `kind`, `question`, `answerable`,
+`annotation: {method, reviewed_by_human}`. Optional fields: `paper_ids`,
+`scope_paper_ids`, `evidence`, `expected_points`. Evidence contains `paper_id`,
+`quote`, and optional one-based `page_start`, `page_end`, `section`.
+
+`paper_ids` names expected evidence sources, **not search filters**. Only explicit
+`scope_paper_ids` filters search. Reference points never enter the answer service.
+Normal retrieval does not receive gold passages; the evaluator-only oracle
+condition selects original indexed chunks using gold source annotations.
+A quote matches only inside a chunk from the same paper,
+after collapsing whitespace (case and punctuation preserved). Specified page
+ranges must overlap; specified sections must match after whitespace normalization.
+A whole-page quote cannot match a smaller partial passage. Prefer short exact
+source spans with enough context to identify the claim.
+
+Exact duplicate annotations (same source, normalized quote and locators) count
+once. Recall@20 counts unique matching annotated passages, not chunk identities.
+MRR@10 uses the first matching chunk. The historical JSON key `ndcg_at_10`
+reports a **source-passage-expanded nDCG variant, not standard TREC chunk nDCG**.
+Project the first ten chunk hits into passage ranking units: a hit covering
+previously unseen gold spans contributes one binary-relevant unit per new span;
+a hit with no new span contributes one zero-gain unit. Compute DCG over the first
+ten projected units, with gain `1/log2(position+1)` per relevant unit. IDCG is
+`sum(1/log2(i+1), i=1..min(10,unique_gold_span_count))`. Every gold span can
+contribute once; identical/overlapping repeated chunk evidence cannot earn more.
+A single chunk covering two spans projects to `[1,1]`, scoring 1, just like the
+sequence `[first_span,both_spans]`; `[unjudged,both_spans]` projects to `[0,1,1]`.
+This keeps gain and ideal normalization in the same source-passage units.
+
+Pre-baseline grader correction: the original implementation awarded one gain
+for a multi-span hit while consuming every matched span, but counted those spans
+separately in IDCG. That could score complete rank-one coverage below delayed
+coverage. It was corrected before freezing observations; no cases were altered
+to conceal this grader bug. Recall's quote-identity deduplication is unchanged.
+All-required-sources@10 uses the union of expected papers and evidence papers,
+and only cases with at least two required papers enter its denominator.
+
+Unanswerable cases and cases with no gold passages do not enter retrieval-quality
+denominators; their errors still enter reliability. Eligible failed cases receive
+zero retrieval scores. Summaries retain macro numerator/denominator and
+passage-weighted micro recall. Judgments are incomplete: unjudged hits are not
+proven irrelevant. Pool ranked runs for review before drawing quality conclusions.
+
+`--limit 8` is supported for the declared top-eight protocol. Metric names follow
+the actual cutoff: `evidence_recall_at_8`, `all_evidence_coverage_at_8` (all
+annotated spans found), `mrr_at_8`, `ndcg_at_8`, and
+`all_required_sources_at_8` (all required papers). Aggregates also include
+`evidence_recall_micro_at_8`; each metric retains numerator/denominator/value.
+The default limit remains 20, with ranking metrics capped at 10.
+The evaluator does not implement the protocol's separate five-warmup/100-timed
+request latency qualification or automatic dev-mode selection; run that
+separately. Its ordinary case timings explicitly use no warmup.
+
+## Outputs and limits
+
+Each fresh output directory receives exclusive `manifest.json`, append-only,
+flushed/fsynced `results.jsonl`, and finally `summary.json`. Existing observations,
+including interrupted runs, are never overwritten or silently resumed. Choose a
+new directory. Missing/empty indexes and unsupported retrieval stages are errors,
+not empty successful searches. Each attempted case/mode retains an error or ranked
+IDs/scores, metrics, and wall time. Generation retains original structured output,
+sources, stage timings and actual provider receipts, including failures.
+
+Metadata records code commit/dirty state, evaluator and cases hashes, index stats,
+package versions, OS/CPU/thread configuration and sequential/no-warmup cache policy.
+Reported p50/p95 are linear-interpolated finite wall times including failed
+attempts; no observations means null. Requested/observed model names and usage/
+credits remain in receipts; absent USD pricing is **unknown**, never “free.”
+This is not a controlled hardware benchmark or a 100-request latency qualification.
+
+Generation reports answerability TP/TN/FP/FN plus separate failed-case counts.
+Recall denominators include failed cases of the relevant true class; precision
+denominators include only completed predictions. Mechanical citation resolution
+requires membership in supplied context and exact resolution to the indexed chunk;
+it is **not semantic citation precision or groundedness**. Claims with citations
+are a mechanical count, not semantic completeness.
+
+Optional `await judge_answer(provider, model, case, result)` performs a separately
+charged AI rubric call. It checks ordered claim support and reference-point
+coverage, validates source-bound support quotes, and retains the actual receipt.
+It is explicitly an AI proxy, not expert verification. Audit judgments manually;
+an exact quote alone cannot establish that the judge reasoned correctly. The CLI
+does not automatically dispatch judges. No quality targets are asserted here.
+
+## Callable API and generation records
+
+```python
+async def evaluate(
+    *,
+    database: str | Path,
+    cases_path: str | Path,
+    output: str | Path,
+    split: str = "dev",
+    modes: tuple[str, ...] = ("hybrid",),
+    limit: int = 20,
+    service: Any = None,
+    model: str | None = None,
+    limit_count: int | None = None,
+    enable_live: bool = False,
+    task: str = "retrieval",
+    index: Any = None,
+    initialization_error: Exception | None = None,
+    provider: Any = None,
+) -> dict: ...
+
+
+async def judge_answer(
+    provider: Any,
+    model: str,
+    case: EvalCase,
+    result: AnswerResult,
+) -> dict: ...
+
+
+def main(argv: list[str] | None = None) -> int: ...
+```
+
+For regular generation pass `task="generation"`, `modes=("hybrid",)`, the actual
+service/index/model, and `enable_live=True`. For `none`/`oracle`, pass the actual
+provider instead of a service (index remains the real citation-validation index).
+The provider is caller-owned; close it in a `finally` block. `evaluate` returns
+the summary dict; it does not run judges or write judge records automatically.
+
+Each generation `results.jsonl` line has:
+
+```text
+{
+  case_id: str, kind: str, task: "generation", mode: str,
+  annotation: {method: str, reviewed_by_human: bool},
+  elapsed_seconds: finite float, hits: [],
+  error: null | {type: str, message: str, receipt: dict},
+  metrics: {
+    answerable: bool,
+    # Following keys present only after successful mechanical evaluation:
+    predicted_answerable: bool,
+    citation_references: int, resolved_citation_references: int,
+    claims: int, claims_with_citations: int
+  },
+  # Present once generation returns, even if subsequent mechanical checks fail:
+  result?: {
+    answer: {status: "answered" | "insufficient_evidence",
+             claims: [{text: str, citations: [chunk_id]}], missing_evidence: str},
+    sources: [{chunk: Chunk, score: float, scores: {stage: float}}],
+    query: str, resolved_query: str, timings: {stage: float}, receipt: dict
+  }
+}
+```
+
+`manifest.json` is initial provenance; `summary.json` contains
+`{by_mode: {mode: aggregate}, metadata: final_provenance, caveat: str}`.
+Final provenance includes index stats and initialization failures if any. Preserve
+raw `result.receipt` verbatim; its actual phase receipts carry requested/observed
+model and usage, not evaluator assumptions.
+
+The judge returns (or raises `InferenceError` retaining `.receipt` on invalid
+rubrics; provider failures propagate with their receipts):
+
+```text
+{
+  method: "AI_judge_proxy_v1", expert_verified: false, requested_model: str,
+  rubric: {
+    claims: [{supported: bool, chunk_id: str, quote: str, reason: str}],
+    point_coverage: [bool]
+  },
+  receipt: dict
+}
+```
+
+Claim/point arrays follow answer-claim/reference-point order exactly. Supported
+claims require a nonempty exact normalized quote inside the cited actual source.
+Persist parent-owned judge JSONL with case ID, this result or error/receipt, and
+elapsed time using exclusive creation plus flush/fsync. To judge existing
+generation output: load the corresponding `EvalCase`, reconstruct
+`AnswerResult.model_validate(row["result"])`, and call `judge_answer`. This
+function performs a live call; it has no separate enable flag, so the caller
+must gate it explicitly.

@@ -2,9 +2,24 @@
 
 Research date: 2 December 2026.
 
-Status: proposal. This repository contains planning documents. All quality,
-latency and budget figures below are proposed targets or sizing assumptions;
-measurements will be published after implementation.
+Status: accepted implementation plan. The user approved building the application
+and requested Copilot CLI inference by reusing the finding-triage module.
+Targets below remain targets, not observed results.
+
+Implementation decisions:
+
+- Reuse the owner's tool-free Copilot CLI transport; omit Azure entirely.
+- Use FastEmbed's small ONNX models instead of adding a PyTorch installation.
+- Start the parsing pilot with PyMuPDF page/block extraction. Its table, equation
+  and reading-order limitations remain explicit; Docling is an alternative if
+  measured failures justify the heavier dependency.
+- Keep the authenticated application on loopback. A public inference proxy is
+  outside the current account and access-control boundary.
+- AI-authored evaluation drafts are labeled as such. They do not satisfy the
+  human-reviewed benchmark target until a person actually reviews them.
+
+The original design and targets follow. Observed outcomes belong in evaluation
+results, separately from these targets.
 
 ## 1. Product and portfolio goal
 

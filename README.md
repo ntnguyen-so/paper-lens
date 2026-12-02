@@ -1,36 +1,127 @@
 # Paper Lens
 
-I am building a research assistant that helps engineers find, compare and verify
-evidence across a curated collection of AI and machine-learning papers.
+I built Paper Lens to make research answers inspectable: ask a question, read
+the supporting passages and open the original paper at the cited page.
 
-The project will compare lexical, dense and hybrid retrieval, then measure whether
-reranking improves answers enough to justify its latency and cost. Answers will
-link claims to source passages and identify questions the collection cannot answer.
+The application combines lexical and dense retrieval, offers an explicit
+reranking comparison and generates source-linked answers through Copilot CLI.
+It explains missing evidence and preserves the experimental conditions attached
+to reported numbers.
 
-## Project stage
+## Run locally
 
-Research and implementation planning. Application code, downloaded papers and
-evaluation results will follow after the plan is reviewed.
+Requirements: Windows, Python 3.11 or 3.12, `uv`, and an authenticated GitHub
+Copilot account. Corpus acquisition and first-time embedding setup need internet
+access. The browser application runs on your workstation.
 
-[Read the research and delivery plan](docs/PLAN.md).
+```powershell
+uv sync --locked
+pwsh -File tools\setup-copilot.ps1
 
-## Planned demonstration
+# Start small. These commands resume from existing metadata and downloads.
+uv run paper-lens corpus discover --limit 50
+uv run paper-lens corpus download --limit 50
+uv run paper-lens corpus parse --limit 50
+uv run paper-lens corpus index
 
-Ask a question, inspect the retrieved passages, open the cited paper and compare
-the answer with the baseline. The demonstration will include a question requiring
-two papers and a question with insufficient evidence.
+uv run paper-lens serve --port 8090
+```
 
-## Engineering approach
+Open <http://127.0.0.1:8090>. The UI distinguishes indexed papers from metadata
+records, shows live retrieval results and opens citation evidence alongside
+the answer. Search works independently of generation.
 
-Start with one Python application, SQLite and an exact vector-search baseline.
-Add complexity when a measured failure or deployment constraint justifies it.
-Keep retrieval quality, answer quality and operational measurements separate.
+The setup script installs a checksum-verified, project-local Copilot CLI
+compatible with the reused SDK. It leaves the global CLI unchanged.
+[Inference setup and accounting](docs/04_INFERENCE_LIBRARY.md) explains the
+compatibility boundary and optional executable override.
 
-## Data and attribution
+```powershell
+uv run paper-lens stats
+uv run paper-lens search "text embedding cosine saturation" --mode bm25
+uv run paper-lens ask "What problem does AnglE address in text embeddings?"
+```
 
-The public demonstration will use papers with verified redistribution permissions.
-Paper licenses remain separate from this project's code license. Original PDFs,
-local indexes, credentials and generated runtime data stay outside Git.
+Run commands from the repository root. `.env.example` lists supported variables;
+set them in your shell rather than assuming a dotenv file is automatically read.
 
-Research sources and planned evaluation methods are listed in the
-[project plan](docs/PLAN.md#12-research-sources).
+## How it works
+
+```mermaid
+flowchart LR
+    P[Permitted papers] --> I[Page and block extraction]
+    I --> S[SQLite metadata and BM25]
+    I --> V[Exact dense index]
+    Q[Question] --> R[Retrieve and fuse]
+    S --> R
+    V --> R
+    R --> X[Optional cross-encoder]
+    X --> A[Bounded evidence and Copilot CLI]
+    A --> C[Citation-ID checks and source panel]
+```
+
+One Python process serves the API and a small browser client. SQLite FTS5 handles
+lexical retrieval; FastEmbed and NumPy provide the dense baseline. Parsing and
+index construction run through separate commands.
+
+Generation reuses the owner's inference module from
+[inspection-finding-triage](https://github.com/ntnguyen-so/inspection-finding-triage).
+Each inference session has no tools, MCP connections or repository instructions.
+Receipts retain the observed model, usage and cleanup outcome. The project makes
+no Azure calls; Copilot account usage still applies.
+
+The source panel verifies where a citation points. Semantic support is a
+separate evaluation question, assessed against source evidence.
+
+## Evaluation
+
+The evaluator compares `bm25`, `dense`, `hybrid` and `rerank`. Evaluator-only
+no-evidence and annotated-evidence conditions help separate retrieval failures
+from synthesis failures. Runtime answering never reads evaluation labels.
+
+```powershell
+uv run paper-lens evaluate retrieval `
+  --database data\index\corpus.sqlite `
+  --cases eval\cases\papers.jsonl `
+  --output eval\results\retrieval-dev `
+  --split dev --modes bm25,dense,hybrid,rerank
+```
+
+Evaluation commands write a manifest, per-case outputs and a summary. Run
+directories preserve failed and partial observations. Hosted generation requires
+an explicit `--enable-live`.
+
+[Evaluation methods](eval/README.md) explains evidence coverage, ranking,
+answerability, citation-ID checks and AI-judge limits. Human review is recorded
+only when it actually happens. AI-authored drafts remain clearly labeled.
+
+## Checks
+
+```powershell
+pwsh -File tools\check.ps1
+
+# Optional browser behavior checks using installed Chrome:
+npm ci
+pwsh -File tools\check.ps1 -Browser
+```
+
+The normal regression suite uses deterministic fixtures. Browser tests cover
+source navigation, session reset, errors, safe rendering and mobile layout.
+Live model calls stay separate from ordinary CI.
+
+## Corpus and scope
+
+The collection focuses on retrieval, grounded generation, evaluation and
+efficient adaptation. Acquisition records source metadata, permissions, hashes
+and failures; parsing failures remain visible. Original PDFs and generated
+indexes stay outside Git. Source licenses govern paper excerpts independently
+of application code.
+
+PyMuPDF preserves page/block locators. Complex tables, equations and reading
+order require additional scrutiny. Interpret experimental findings in their
+reported setting.
+
+[The research and delivery plan](docs/PLAN.md) records the source research,
+design alternatives and original targets. The current authenticated demo binds
+to loopback; a public deployment needs its own service-authentication and usage
+review.

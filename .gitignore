@@ -9,6 +9,7 @@ __pycache__/
 data/raw/
 data/parsed/
 data/index/
+data/metadata/
 runtime/
 *.sqlite
 *.sqlite3
@@ -18,3 +19,5 @@ runtime/
 *.pdf
 node_modules/
 dist/
+test-results/
+playwright-report/

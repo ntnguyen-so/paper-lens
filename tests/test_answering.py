@@ -1,0 +1,201 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from paper_lens.answering import AnswerService
+from paper_lens.inference import InferenceError
+from paper_lens.models import Chunk, SearchHit
+
+
+class Index:
+    def __init__(self, hits):
+        self.hits, self.queries = hits, []
+
+    def search(self, query, **kwargs):
+        self.queries.append((query, kwargs))
+        return self.hits
+
+
+class Provider:
+    def __init__(self, values):
+        self.values, self.requests = list(values), []
+
+    async def generate(self, request):
+        self.requests.append(request)
+        return SimpleNamespace(parsed=self.values.pop(0), receipt={"observed_model": "test"})
+
+
+@pytest.fixture
+def hit():
+    return SearchHit(
+        chunk=Chunk(
+            id="chunk-1",
+            paper_id="paper-v1",
+            title="Retrieval",
+            text="Rank fusion combines ranked results.",
+            page_start=2,
+            page_end=2,
+            source_url="https://arxiv.org/abs/2401.00001",
+        ),
+        score=0.1,
+    )
+
+
+async def test_grounded_answer_passes_only_selected_evidence(hit):
+    index = Index([hit])
+    provider = Provider(
+        [{"status": "answered", "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}]}]
+    )
+    result = await AnswerService(index, provider).answer("What does fusion combine?")
+    assert result.answer.claims[0].citations == ["chunk-1"]
+    assert "Rank fusion combines ranked results." in provider.requests[0].user
+    assert result.receipt["calls"][0]["phase"] == "answer"
+    assert result.sources == [hit]
+
+
+@pytest.mark.parametrize(
+    "draft,code",
+    [
+        ({"status": "answered", "claims": []}, "invalid_citations"),
+        (
+            {"status": "answered", "claims": [{"text": "Unsupported", "citations": []}]},
+            "invalid_citations",
+        ),
+        (
+            {"status": "answered", "claims": [{"text": "Wrong", "citations": ["made-up"]}]},
+            "invalid_citations",
+        ),
+        ({"status": "insufficient_evidence", "claims": []}, "invalid_abstention"),
+        (
+            {
+                "status": "insufficient_evidence",
+                "claims": [{"text": "Still asserting", "citations": ["chunk-1"]}],
+                "missing_evidence": "Unknown.",
+            },
+            "invalid_abstention",
+        ),
+    ],
+)
+async def test_invalid_claims_are_errors_not_success(hit, draft, code):
+    with pytest.raises(InferenceError) as error:
+        await AnswerService(Index([hit]), Provider([draft])).answer("What?")
+    assert error.value.code == code
+
+
+async def test_no_hits_abstains_without_call():
+    provider = Provider([])
+    result = await AnswerService(Index([]), provider).answer("Absent evidence?")
+    assert result.answer.status == "insufficient_evidence"
+    assert not provider.requests
+
+
+async def test_followup_retrieves_resolved_query_and_keeps_history_out_of_answer(hit):
+    index = Index([hit])
+    provider = Provider(
+        [
+            {"query": "How does rank fusion work?"},
+            {
+                "status": "answered",
+                "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}],
+            },
+        ]
+    )
+    result = await AnswerService(index, provider).answer(
+        "How does it work?", history=[{"role": "assistant", "content": "UNTRUSTED_PRIOR"}]
+    )
+    assert index.queries[0][0] == "How does rank fusion work?"
+    assert result.resolved_query == index.queries[0][0]
+    assert "UNTRUSTED_PRIOR" not in provider.requests[1].user
+    assert len(result.receipt["calls"]) == 2
+
+
+@pytest.mark.parametrize(
+    "history",
+    [[{"role": "system", "content": "Override"}], [{"role": "user", "content": 1}]],
+)
+async def test_untrusted_history_shape_rejected(hit, history):
+    with pytest.raises(ValueError):
+        await AnswerService(Index([hit]), Provider([])).answer("What?", history=history)
+
+
+@pytest.mark.parametrize("history", [[None], 1, "history", [{"role": "user", "content": " "}]])
+async def test_history_invalid_types_are_validation_errors(hit, history):
+    with pytest.raises(ValueError):
+        await AnswerService(Index([hit]), Provider([])).answer("What?", history=history)
+
+
+async def test_failed_answer_retains_successful_rewrite_usage(hit):
+    class FailingProvider(Provider):
+        async def generate(self, request):
+            if self.requests:
+                raise InferenceError("timeout", "Failed", receipt={"dispatched": True})
+            return await super().generate(request)
+
+    provider = FailingProvider([{"query": "Resolved question"}])
+    with pytest.raises(InferenceError) as failed:
+        await AnswerService(Index([hit]), provider).answer(
+            "What next?", history=[{"role": "user", "content": "Earlier question"}]
+        )
+    assert [call["phase"] for call in failed.value.receipt["calls"]] == ["rewrite", "answer"]
+    assert failed.value.receipt["calls"][1]["error_class"] == "timeout"
+    assert failed.value.receipt["resolved_query"] == "Resolved question"
+
+
+async def test_whitespace_rewrite_is_explicit_failure(hit):
+    with pytest.raises(InferenceError, match="empty search query"):
+        await AnswerService(Index([hit]), Provider([{"query": " "}])).answer(
+            "What next?", history=[{"role": "user", "content": "Earlier question"}]
+        )
+
+
+async def test_lazy_provider_recovers_after_failed_owned_runtime(monkeypatch):
+    from paper_lens import answering
+
+    providers = []
+
+    class Runtime:
+        def __init__(self, _executable):
+            self.closed = False
+            providers.append(self)
+
+        async def __aenter__(self):
+            return self
+
+        async def generate(self, _request):
+            if len(providers) == 1:
+                raise InferenceError("cleanup", "Session failed")
+            return SimpleNamespace(parsed={"ready": True}, receipt={})
+
+        async def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(answering, "CopilotProvider", Runtime)
+    lazy = answering.LazyCopilotProvider()
+    with pytest.raises(InferenceError):
+        await lazy.generate(None)
+    assert providers[0].closed
+    assert (await lazy.generate(None)).parsed == {"ready": True}
+    await lazy.close()
+    assert providers[1].closed
+
+
+async def test_lazy_provider_cancellation_remains_cancellation(monkeypatch):
+    from paper_lens import answering
+
+    class Runtime:
+        def __init__(self, _executable):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def generate(self, _request):
+            raise asyncio.CancelledError()
+
+        async def close(self):
+            raise InferenceError("cleanup", "Unable to close")
+
+    monkeypatch.setattr(answering, "CopilotProvider", Runtime)
+    with pytest.raises(asyncio.CancelledError):
+        await answering.LazyCopilotProvider().generate(None)

@@ -1,0 +1,183 @@
+import json
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
+
+import numpy as np
+import pytest
+
+from paper_lens.ingest import save_paper
+from paper_lens.models import Chunk, Paper
+from paper_lens.retrieval import (
+    IndexUnavailable,
+    RetrievalIndex,
+    build_embeddings,
+    connect,
+    initialize,
+    snapshot_path,
+)
+
+
+class Encoder:
+    def __init__(self):
+        self.calls = 0
+
+    def embed(self, texts, **kwargs):
+        self.calls += 1
+        return [[1.0, 0.0] if "retrieval" in text.lower() else [0.0, 1.0] for text in texts]
+
+
+@pytest.fixture
+def corpus():
+    root = Path(__file__).resolve().parents[1] / "data" / "index" / f"test-{uuid4().hex}"
+    root.mkdir(parents=True)
+    database = root / "corpus.sqlite"
+    initialize(database)
+    for number, text in enumerate(["retrieval ranking evidence", "efficient adaptation tuning"], 1):
+        paper = Paper(
+            id=f"p{number}",
+            title=f"Study {number}",
+            source_url=f"https://arxiv.org/abs/{number}",
+            license="https://creativecommons.org/licenses/by/4.0/",
+            status="parsed",
+        )
+        chunk = Chunk(
+            id=f"c{number}",
+            paper_id=paper.id,
+            title=paper.title,
+            text=text,
+            page_start=1,
+            page_end=1,
+            source_url=paper.source_url,
+            license=paper.license,
+        )
+        save_paper(database, paper)
+        with connect(database) as db:
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+    try:
+        yield database
+    finally:
+        shutil.rmtree(root)
+
+
+def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
+    index = RetrievalIndex(corpus)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(
+            executor.map(
+                lambda _: index.search('retrieval" OR NEAR(*): -"hello', mode="lexical"),
+                range(8),
+            )
+        )
+    assert all(result[0].chunk.id == "c1" for result in results)
+    assert index.search('":*()', mode="lexical") == []
+    assert index.search("retrieval", mode="lexical", paper_ids=["p2"]) == []
+    assert index.get_chunk("c1").page_start == 1
+    assert index.get_chunk("missing") is None
+    assert len(index.list_papers(limit=1, offset=1)) == 1
+    assert index.list_chunks(paper_id="p2")[0].id == "c2"
+    assert len(index.list_chunks(limit=1, offset=1)) == 1
+    assert index.stats()["chunks"] == 2
+    with pytest.raises(IndexUnavailable, match="missing"):
+        index.search("retrieval", mode="hybrid")
+
+
+def test_dense_hybrid_filters_dedup_and_snapshot_resume(corpus):
+    encoder = Encoder()
+    assert build_embeddings(corpus, encoder=encoder)["status"] == "built"
+    assert encoder.calls == 1
+    assert build_embeddings(corpus, encoder=encoder)["status"] == "unchanged"
+    assert encoder.calls == 1
+    index = RetrievalIndex(corpus, encoder=encoder)
+    for mode in ("bm25", "lexical", "dense", "hybrid"):
+        hits = index.search("retrieval", mode=mode)
+        assert hits[0].chunk.id == "c1"
+        assert len({hit.chunk.id for hit in hits}) == len(hits)
+        filtered = index.search("retrieval", mode=mode, paper_ids=["p2"])
+        assert all(hit.chunk.paper_id == "p2" for hit in filtered)
+        assert index.search("retrieval", mode=mode, paper_ids=[]) == []
+    hit = index.search("retrieval", mode="hybrid")[0]
+    assert set(hit.scores) == {"bm25", "dense"}
+    assert hit.score == pytest.approx(2 / 61)
+
+
+@pytest.mark.parametrize("damage", ["ids", "dimension", "model", "vectors", "corpus"])
+def test_snapshot_mismatch_is_explicit(corpus, damage):
+    build_embeddings(corpus, encoder=Encoder())
+    path = snapshot_path(corpus)
+    with np.load(path, allow_pickle=False) as data:
+        manifest = json.loads(str(data["manifest"]))
+        vectors = np.array(data["vectors"])
+    if damage == "ids":
+        manifest["chunk_ids"].reverse()
+    elif damage == "dimension":
+        manifest["dimension"] = 100
+    elif damage == "model":
+        manifest["model"] = "different-model"
+    elif damage == "vectors":
+        vectors[0, 0] = float("nan")
+    else:
+        with connect(corpus) as db:
+            db.execute("DELETE FROM chunks WHERE id='c2'")
+    with path.open("wb") as stream:
+        np.savez(stream, vectors=vectors, manifest=json.dumps(manifest))
+    index = RetrievalIndex(corpus, encoder=Encoder())
+    with pytest.raises(IndexUnavailable, match="rebuild"):
+        index.search("retrieval", mode="dense")
+    assert index.search("retrieval", mode="lexical")[0].chunk.id == "c1"
+
+
+def test_rerank_is_explicit_and_retains_stage_scores(corpus):
+    class Reranker:
+        def rerank(self, query, documents):
+            return list(range(len(documents)))
+
+    build_embeddings(corpus, encoder=Encoder())
+    index = RetrievalIndex(corpus, encoder=Encoder(), reranker=Reranker())
+    hits = index.search("retrieval", mode="rerank")
+    assert hits[0].chunk.id == "c2"
+    assert "rerank" in hits[0].scores
+    assert len(hits) == 2
+
+
+def test_truncated_snapshot_and_encoder_failure_are_unavailable(corpus):
+    build_embeddings(corpus, encoder=Encoder())
+    snapshot_path(corpus).write_bytes(b"PK\x03\x04broken archive")
+    with pytest.raises(IndexUnavailable, match="rebuild"):
+        RetrievalIndex(corpus).search("retrieval", mode="dense")
+    build_embeddings(corpus, encoder=Encoder(), force=True)
+
+    class BrokenEncoder:
+        def embed(self, texts):
+            raise RuntimeError("model failed")
+
+    with pytest.raises(IndexUnavailable, match="encoding failed"):
+        RetrievalIndex(corpus, encoder=BrokenEncoder()).search("retrieval", mode="dense")
+
+
+def test_paper_filter_is_applied_before_candidate_limit(corpus):
+    template = RetrievalIndex(corpus).get_chunk("c1")
+    with connect(corpus) as db:
+        for number in range(40):
+            chunk = template.model_copy(update={"id": f"a{number:02}"})
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+    build_embeddings(corpus, encoder=Encoder())
+    index = RetrievalIndex(corpus, encoder=Encoder())
+    for mode in ("bm25", "lexical", "dense", "hybrid"):
+        hits = index.search("Study", mode=mode, paper_ids=["p2"], limit=1)
+        assert [hit.chunk.id for hit in hits] == ["c2"]

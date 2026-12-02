@@ -1,0 +1,724 @@
+"""Conservative, resumable arXiv OAI acquisition and page/block PDF extraction.
+
+PyMuPDF text blocks are not a layout model: tables, equations, figures and complex
+column order require manual review. Failed extraction is never replaced by abstracts.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import re
+import time
+import xml.etree.ElementTree as ET
+from collections import Counter
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from functools import partial
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+from urllib.robotparser import RobotFileParser
+
+import httpx
+
+from paper_lens.models import Chunk, Paper
+from paper_lens.retrieval import (
+    MODEL,
+    RetrievalIndex,
+    build_embeddings,
+    connect,
+    embedding_text,
+    initialize,
+    load_encoder,
+    token_count,
+)
+
+OAI = "https://oaipmh.arxiv.org/oai"
+PARSER_VERSION = "pymupdf-blocks-v3"
+USER_AGENT = "PaperLens/0.1 (research corpus; serial requests; local evidence search)"
+NS = {"o": "http://www.openarchives.org/OAI/2.0/", "a": "http://arxiv.org/OAI/arXiv/"}
+TOPICS = {
+    "rag": r"\bretrieval.augmented\b|\bgrounded generation\b|\bgrounding\b.*\blanguage\b",
+    "retrieval": r"\bretrieval\b|\brerank\w*\b|\bbi.encoder\b|\bdense passage\b",
+    "adaptation": r"\blora\b|\bparameter.efficient\b|\bfine.tun\w*\b|\bquantiz\w*\b|"
+    r"\bspeculative decod\w*\b|\blanguage model inference\b",
+    "evaluation": r"\b(?:evaluat\w*|benchmark\w*|robustness)\b.*"
+    r"\b(?:language model|llm|retrieval|rag)\b",
+}
+
+
+def allowed_license(value: str) -> bool:
+    parsed = urlparse(value.strip().lower())
+    return (
+        parsed.scheme in {"http", "https"}
+        and parsed.hostname in {"creativecommons.org", "www.creativecommons.org"}
+        and bool(
+            re.fullmatch(
+                r"/(?:licenses/by/(?:2\.0|2\.5|3\.0|4\.0)|"
+                r"publicdomain/zero/1\.0)/?",
+                parsed.path,
+            )
+        )
+    )
+
+
+def topic_for(title: str, abstract: str, categories: str) -> str | None:
+    if not set(categories.split()) & {"cs.AI", "cs.CL", "cs.IR", "cs.LG", "stat.ML"}:
+        return None
+    text = f"{title} {abstract}".lower()
+    if "cs.IR" not in categories.split() and not re.search(
+        r"\b(?:language models?|llms?|natural language|text|documents?|passages?|"
+        r"machine translation|question answering|information retrieval|rag)\b",
+        text,
+    ):
+        return None
+    for candidate in (title.lower(), text):
+        topic = next(
+            (name for name, pattern in TOPICS.items() if re.search(pattern, candidate)), None
+        )
+        if topic:
+            return topic
+    return None
+
+
+def save_paper(database: str | Path, paper: Paper) -> None:
+    with connect(database) as db:
+        db.execute(
+            "INSERT INTO papers(id,payload) VALUES (?,?) "
+            "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
+            (paper.id, paper.model_dump_json()),
+        )
+
+
+def _clear_chunks(db: Any, paper_id: str) -> None:
+    for row in db.execute("SELECT id FROM chunks WHERE paper_id=?", (paper_id,)).fetchall():
+        db.execute("DELETE FROM chunks_fts WHERE id=?", (row[0],))
+        db.execute("DELETE FROM provenance WHERE chunk_id=?", (row[0],))
+    db.execute("DELETE FROM chunks WHERE paper_id=?", (paper_id,))
+    db.execute("UPDATE papers SET parse_key=NULL WHERE id=?", (paper_id,))
+
+
+def pdf_path(data: Path, paper: Paper) -> Path:
+    return data / "pdfs" / f"{paper.id.replace('/', '_')}.pdf"
+
+
+class PoliteClient:
+    """One connection, serial requests, bounded retries and an explicit delay."""
+
+    def __init__(self, *, delay: float = 3, client: Any = None):
+        self.delay = max(3, delay)
+        self.client = client or httpx.Client(
+            headers={"User-Agent": USER_AGENT},
+            timeout=90,
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=1, max_keepalive_connections=1),
+        )
+        self.last_request = 0.0
+        self._robots: RobotFileParser | None = None
+
+    def close(self) -> None:
+        self.client.close()
+
+    def get(self, url: str, *, params: dict | None = None) -> httpx.Response:
+        for attempt in range(4):
+            time.sleep(max(0, self.delay - (time.monotonic() - self.last_request)))
+            self.last_request = time.monotonic()
+            try:
+                response = self.client.get(url, params=params)
+                if response.status_code not in {429, 500, 502, 503, 504}:
+                    response.raise_for_status()
+                    return response
+                retry = response.headers.get("Retry-After", "")
+                try:
+                    seconds = float(retry)
+                except ValueError:
+                    try:
+                        seconds = (parsedate_to_datetime(retry) - datetime.now(UTC)).total_seconds()
+                    except (ValueError, TypeError):
+                        seconds = 0
+                if seconds > 120:
+                    raise RuntimeError(f"Server requests Retry-After={seconds}s; retry later")
+                if attempt < 3:
+                    time.sleep(max(seconds, 3 * 2**attempt))
+                else:
+                    response.raise_for_status()
+            except httpx.TransportError:
+                if attempt == 3:
+                    raise
+                time.sleep(3 * 2**attempt)
+        raise RuntimeError("Request retries exhausted")
+
+    def check_pdf_policy(self) -> None:
+        if self._robots is None:
+            response = self.get("https://arxiv.org/robots.txt")
+            parser = RobotFileParser()
+            parser.parse(response.text.splitlines())
+            self._robots = parser
+            crawl_delay = parser.crawl_delay(USER_AGENT) or parser.crawl_delay("*")
+            if isinstance(crawl_delay, (int, float)) and crawl_delay > 0:
+                self.delay = max(self.delay, float(crawl_delay))
+        if not self._robots.can_fetch(USER_AGENT, "https://arxiv.org/pdf/2501.00001"):
+            raise RuntimeError("arXiv robots.txt disallows PDF acquisition for this client")
+
+
+def _text(node: ET.Element, name: str) -> str:
+    return " ".join((node.findtext(f"a:{name}", default="", namespaces=NS)).split())
+
+
+def papers_from_oai(xml: str) -> tuple[list[tuple[Paper, dict]], str | None]:
+    root = ET.fromstring(xml)
+    error = root.find("o:error", NS)
+    if error is not None:
+        if error.attrib.get("code") == "noRecordsMatch":
+            return [], None
+        raise RuntimeError(f"OAI error {error.attrib.get('code')}: {error.text}")
+    records = []
+    for record in root.findall(".//o:record", NS):
+        node = record.find("o:metadata/a:arXiv", NS)
+        if node is None:
+            continue
+        title, abstract, license_url = (
+            _text(node, key) for key in ("title", "abstract", "license")
+        )
+        categories = _text(node, "categories")
+        topic = topic_for(title, abstract, categories)
+        if not topic or not allowed_license(license_url):
+            continue
+        identifier = _text(node, "id")
+        if not re.fullmatch(
+            r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?", identifier
+        ):
+            continue
+        authors = []
+        for author in node.findall("a:authors/a:author", NS):
+            authors.append(
+                " ".join(filter(None, [_text(author, "forenames"), _text(author, "keyname")]))
+            )
+        paper = Paper(
+            id=identifier,
+            title=title,
+            authors=authors,
+            abstract=abstract,
+            published=_text(node, "created"),
+            license=license_url,
+            source_url=f"https://arxiv.org/abs/{identifier}",
+            pdf_url=f"https://arxiv.org/pdf/{identifier}",
+            topic=topic,
+        )
+        records.append(
+            (
+                paper,
+                {
+                    "categories": categories,
+                    "updated": _text(node, "updated"),
+                    "oai_datestamp": record.findtext("o:header/o:datestamp", namespaces=NS),
+                    "license_source": OAI,
+                    "retrieved_at": datetime.now(UTC).isoformat(),
+                    "version_note": "OAI omits PDF version; SHA256 pins downloaded bytes",
+                },
+            )
+        )
+    token = root.findtext(".//o:resumptionToken", namespaces=NS)
+    return records, token.strip() if token and token.strip() else None
+
+
+def discover(
+    database: str | Path,
+    data: Path,
+    *,
+    limit: int = 50,
+    since: str = "2025-01-01",
+    max_pages: int = 100,
+    client: PoliteClient | None = None,
+) -> dict:
+    initialize(database)
+    cache = data / "metadata"
+    cache.mkdir(parents=True, exist_ok=True)
+    existing = {paper.id for paper in RetrievalIndex(database).list_papers(limit=10000)}
+    topics = Counter(paper.topic for paper in RetrievalIndex(database).list_papers(limit=10000))
+    topic_cap = max(1, math.ceil(limit * 0.4))
+    preexisting_excess = {
+        topic: count - topic_cap for topic, count in topics.items() if count > topic_cap
+    }
+    original_count = len(existing)
+    own = client is None
+    client = client or PoliteClient()
+    token = None
+    pages = 0
+    try:
+        while len(existing) < limit and pages < max_pages:
+            params = (
+                {"verb": "ListRecords", "resumptionToken": token}
+                if token
+                else {
+                    "verb": "ListRecords",
+                    "metadataPrefix": "arXiv",
+                    "set": "cs",
+                    "from": since,
+                }
+            )
+            key = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()
+            path = cache / f"{key}.xml"
+            fresh_cache = path.exists() and time.time() - path.stat().st_mtime < 86400
+            xml = (
+                path.read_text(encoding="utf-8")
+                if fresh_cache
+                else client.get(OAI, params=params).text
+            )
+            records, next_token = papers_from_oai(xml)
+            path.write_text(xml, encoding="utf-8")
+            pages += 1
+            for paper, provenance in records:
+                if paper.id in existing or topics[paper.topic] >= topic_cap:
+                    continue
+                save_paper(database, paper)
+                with connect(database) as db:
+                    db.execute(
+                        "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                        (
+                            f"paper:{paper.id}",
+                            json.dumps(provenance),
+                        ),
+                    )
+                existing.add(paper.id)
+                topics[paper.topic] += 1
+                if len(existing) >= limit:
+                    break
+            if not next_token or next_token == token:
+                break
+            token = next_token
+    finally:
+        if own:
+            client.close()
+    with connect(database) as db:
+        db.execute(
+            "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+            (
+                "selection_rule",
+                json.dumps(
+                    {
+                        "categories": ["cs.AI", "cs.CL", "cs.IR", "cs.LG", "stat.ML"],
+                        "requires_language_or_text_context_or_cs_IR": True,
+                        "title_then_abstract_patterns": TOPICS,
+                        "target_topic_fraction": 0.4,
+                        "per_topic_admission_cap": topic_cap,
+                        "cap_scope": "New admissions only; existing papers are never evicted",
+                        "preexisting_topic_excess": preexisting_excess,
+                        "since_oai_datestamp": since,
+                        "target": limit,
+                    }
+                ),
+            ),
+        )
+    return {
+        "papers": len(existing),
+        "added": len(existing) - original_count,
+        "pages": pages,
+        "target": limit,
+        "complete": len(existing) >= limit,
+    }
+
+
+def download(
+    database: str | Path,
+    data: Path,
+    *,
+    limit: int = 1000,
+    client: PoliteClient | None = None,
+) -> dict:
+    own = client is None
+    client = client or PoliteClient()
+    counts: Counter = Counter()
+    papers = RetrievalIndex(database).list_papers(limit=limit)
+    try:
+        client.check_pdf_policy()
+        for paper in papers:
+            path = pdf_path(data, paper)
+            if not allowed_license(paper.license):
+                paper.status, paper.error = "rejected", "License is not CC BY or CC0"
+                save_paper(database, paper)
+                with connect(database) as db:
+                    _clear_chunks(db, paper.id)
+                counts["rejected"] += 1
+                continue
+            if path.exists() and paper.sha256 == hashlib.sha256(path.read_bytes()).hexdigest():
+                with connect(database) as db:
+                    row = db.execute(
+                        "SELECT value FROM corpus_meta WHERE key=?", (f"download:{paper.id}",)
+                    ).fetchone()
+                    fresh = db.execute(
+                        "SELECT payload FROM papers WHERE id=?", (paper.id,)
+                    ).fetchone()
+                if row:
+                    audit = json.loads(row[0])
+                    paper = Paper.model_validate_json(fresh[0])
+                    previous_urls = (paper.source_url, paper.pdf_url)
+                    version = _pin_version(paper, audit.get("content_disposition") or "")
+                    audit.update(version)
+                    with connect(database) as db:
+                        db.execute(
+                            "UPDATE corpus_meta SET value=? WHERE key=?",
+                            (json.dumps(audit), f"download:{paper.id}"),
+                        )
+                    if previous_urls != (paper.source_url, paper.pdf_url):
+                        save_paper(database, paper)
+                counts["cached"] += 1
+                continue
+            temporary = path.with_suffix(".pdf.part")
+            try:
+                response = client.get(paper.pdf_url)
+                content = response.content
+                content_type = response.headers.get("content-type", "").split(";")[0].lower()
+                if content_type not in {"application/pdf", "application/octet-stream"}:
+                    raise ValueError(f"Expected PDF content-type, received {content_type}")
+                if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-4096:]:
+                    raise ValueError("Response is not a complete PDF")
+                import pymupdf
+
+                with pymupdf.open(stream=content, filetype="pdf") as document:
+                    if not len(document) or document.needs_pass:
+                        raise ValueError("PDF is empty or encrypted")
+                    version = _pin_version(
+                        paper,
+                        response.headers.get("content-disposition", ""),
+                        document[0].get_text(),
+                    )
+                path.parent.mkdir(parents=True, exist_ok=True)
+                temporary.write_bytes(content)
+                temporary.replace(path)
+                paper.sha256 = hashlib.sha256(content).hexdigest()
+                paper.status, paper.error = "downloaded", None
+                with connect(database) as db:
+                    _clear_chunks(db, paper.id)
+                    db.execute(
+                        "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                        (
+                            f"download:{paper.id}",
+                            json.dumps(
+                                {
+                                    "url": str(response.url),
+                                    "content_disposition": response.headers.get(
+                                        "content-disposition"
+                                    ),
+                                    "retrieved_at": datetime.now(UTC).isoformat(),
+                                    "sha256": paper.sha256,
+                                    **version,
+                                }
+                            ),
+                        ),
+                    )
+                counts["downloaded"] += 1
+            except Exception as error:
+                paper.status, paper.error = "download_failed", str(error)[:1000]
+                counts["failed"] += 1
+            finally:
+                temporary.unlink(missing_ok=True)
+            save_paper(database, paper)
+    finally:
+        if own:
+            client.close()
+    return dict(counts)
+
+
+def _pin_version(paper: Paper, content_disposition: str, stamp: str = "") -> dict:
+    base_id = re.sub(r"v\d+$", "", paper.id)
+    header = re.search(re.escape(base_id) + r"(v\d+)\.pdf\b", content_disposition)
+    pdf = re.search(r"arxiv:\s*" + re.escape(base_id) + r"(v\d+)\b", stamp, re.I)
+    if header and pdf and header.group(1) != pdf.group(1):
+        raise ValueError("PDF stamp and response filename disagree on arXiv version")
+    version = header or pdf
+    if version is not None:
+        identifier = base_id + version.group(1)
+        paper.source_url = f"https://arxiv.org/abs/{identifier}"
+        paper.pdf_url = f"https://arxiv.org/pdf/{identifier}"
+    return {
+        "version": version.group(1) if version is not None else None,
+        "version_source": "response_filename" if header else "pdf_stamp" if pdf else "unknown",
+    }
+
+
+def _is_heading(first: str, *, emphasized: bool, in_references: bool) -> bool:
+    if len(first) >= 120 or first.endswith((".", "!", "?", ",", ";")):
+        return False
+    appendix = bool(re.fullmatch(r"appendix(?:\s+[A-Z](?:\.\d+)*)?", first, re.I))
+    lettered = bool(re.fullmatch(r"[A-Z](?:\.\d+)*\.?\s+[A-Z][^,;.!?]+", first))
+    if re.match(r"^[A-Z]\.\s", first) and len(first.split()) < 3:
+        lettered = False
+    if in_references:
+        # A cited title or an author's initials must not reopen evidence retrieval.
+        return appendix or (emphasized and lettered)
+    named = bool(
+        re.fullmatch(
+            r"(?:\d+(?:\.\d+)*\.?\s+)?(?:abstract|introduction|references|bibliography|"
+            r"related work|methods?|results|experiments|discussion|conclusions?|"
+            r"limitations|acknowledg[e]?ments)",
+            first,
+            re.I,
+        )
+    )
+    numbered = bool(re.match(r"^\d+(?:\.\d+)*\.?\s+[A-Za-z]", first))
+    explicit_appendix = bool(re.match(r"^appendix\s+[A-Z](?:\.\d+)*[:.\s]", first, re.I))
+    return named or appendix or (emphasized and (lettered or numbered or explicit_appendix))
+
+
+def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Chunk], dict]:
+    import pymupdf
+
+    pages = []
+    font_weights: Counter = Counter()
+    with pymupdf.open(path) as document:
+        if document.needs_pass or len(document) == 0:
+            raise ValueError("PDF is encrypted or empty")
+        for page_number, page in enumerate(document, 1):
+            blocks = []
+            styles = {}
+            for block in page.get_text("dict")["blocks"]:
+                if block["type"] != 0:
+                    continue
+                first_style = []
+                for line_number, line in enumerate(block["lines"]):
+                    for span in line["spans"]:
+                        weight = len(span["text"].strip())
+                        size = round(float(span["size"]), 1)
+                        font_weights[size] += weight
+                        if line_number == 0:
+                            first_style.append((size, bool(span["flags"] & 16), weight))
+                styles[block["number"]] = first_style
+            # sort=True is a heuristic, not a guarantee of correct multi-column reading order.
+            for block in page.get_text("blocks", sort=True):
+                text = str(block[4]).strip()
+                if text and block[6] == 0:
+                    blocks.append(
+                        (
+                            page_number,
+                            int(block[5]),
+                            list(block[:4]),
+                            text,
+                            float(page.rect.height),
+                            styles.get(int(block[5]), []),
+                        )
+                    )
+            pages.append(blocks)
+    body_size = font_weights.most_common(1)[0][0] if font_weights else 0
+    furniture: Counter = Counter()
+    for blocks in pages:
+        furniture.update(
+            {
+                re.sub(r"\d+", "#", block[3]).strip()
+                for block in blocks
+                if block[2][1] < 60 or block[2][3] > block[4] - 60
+            }
+        )
+    repeated = {text for text, count in furniture.items() if count >= max(3, len(pages) // 2)}
+    chunks: list[Chunk] = []
+    provenance: dict = {}
+    section = ""
+    buffer: list[str] = []
+    locators: list[dict] = []
+    warnings = {
+        "empty_pages": [i for i, blocks in enumerate(pages, 1) if not blocks],
+        "removed_furniture": len(repeated),
+        "parser": PARSER_VERSION,
+        "limitations": "No OCR, table structure, equation/figure understanding or "
+        "guaranteed multi-column reading order",
+    }
+
+    def make(text: str, location: list[dict]) -> Chunk:
+        identity = f"{paper.id}:{paper.sha256}:{section}:{json.dumps(location)}:{text}"
+        return Chunk(
+            id=hashlib.sha256(identity.encode()).hexdigest()[:24],
+            paper_id=paper.id,
+            title=paper.title,
+            text=text,
+            section=section,
+            page_start=location[0]["page"],
+            page_end=location[-1]["page"],
+            source_url=paper.source_url,
+            license=paper.license,
+        )
+
+    def emit() -> None:
+        nonlocal buffer, locators
+        if buffer:
+            chunk = make("\n\n".join(buffer), locators)
+            chunks.append(chunk)
+            provenance[chunk.id] = locators
+            buffer, locators = [], []
+
+    def fits(text: str, maximum: int = 350) -> bool:
+        return count_tokens(f"{paper.title}\n{section}\n{text}".strip()) <= maximum
+
+    if count_tokens(paper.title) > 160:
+        raise ValueError("Title metadata too long for safe passage token budget")
+    for blocks in pages:
+        for page, block_id, bbox, text, height, style in blocks:
+            if (bbox[1] < 60 or bbox[3] > height - 60) and (
+                re.sub(r"\d+", "#", text).strip() in repeated
+            ):
+                continue
+            lines = text.splitlines()
+            first = lines[0].strip()
+            total_chars = sum(weight for _, _, weight in style)
+            prominent_chars = sum(
+                weight for size, bold, weight in style if bold or size > body_size + 0.5
+            )
+            in_references = bool(
+                re.fullmatch(
+                    r"(?:\d+[.\s]*)?(?:references|bibliography)",
+                    section,
+                    re.I,
+                )
+            )
+            heading = _is_heading(
+                first,
+                emphasized=total_chars > 0 and prominent_chars >= total_chars * 0.8,
+                in_references=in_references,
+            )
+            if heading:
+                emit()
+                section = first
+                text = "\n".join(lines[1:]).strip()
+                if not text:
+                    continue
+            if re.fullmatch(r"(?:\d+[.\s]*)?(?:references|bibliography)", section, re.I):
+                continue
+            location = {"page": page, "block": block_id, "bbox": bbox}
+            pieces = [text]
+            if not fits(text):
+                pieces = []
+                part = ""
+                for word in re.findall(r"\S+\s*", text):
+                    if fits(part + word):
+                        part += word
+                    else:
+                        if part:
+                            pieces.append(part.rstrip())
+                        # No overlap avoids presenting duplicated source as extra evidence.
+                        part = word
+                        if not fits(part):
+                            raise ValueError("Unbreakable PDF token exceeds passage budget")
+                if part.strip():
+                    pieces.append(part.rstrip())
+            for piece in pieces:
+                if buffer and not fits("\n\n".join([*buffer, piece])):
+                    emit()
+                buffer.append(piece)
+                locators.append(location)
+    emit()
+    if not chunks or sum(len(chunk.text) for chunk in chunks) < 100:
+        raise ValueError("PDF has insufficient extractable text; no abstract fallback")
+    if any(count_tokens(embedding_text(chunk)) > 512 for chunk in chunks):
+        raise ValueError("Chunk exceeds model input budget")
+    warnings["chunks"] = len(chunks)
+    return chunks, {"chunks": provenance, "report": warnings}
+
+
+def parse(
+    database: str | Path,
+    data: Path,
+    *,
+    limit: int = 1000,
+    encoder: Any = None,
+    count_tokens: Any = None,
+    force: bool = False,
+) -> dict:
+    import pymupdf
+
+    papers = RetrievalIndex(database).list_papers(limit=limit)
+    counts: Counter = Counter()
+    counter = count_tokens
+    for paper in papers:
+        path = pdf_path(data, paper)
+        if not paper.sha256 or not path.exists() or not allowed_license(paper.license):
+            continue
+        checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+        key = hashlib.sha256(
+            json.dumps(
+                [
+                    PARSER_VERSION,
+                    pymupdf.VersionBind,
+                    MODEL,
+                    checksum,
+                    paper.title,
+                    paper.source_url,
+                    paper.license,
+                ]
+            ).encode()
+        ).hexdigest()
+        with connect(database) as db:
+            previous = db.execute("SELECT parse_key FROM papers WHERE id=?", (paper.id,)).fetchone()
+        if not force and previous and previous[0] == key and paper.status == "parsed":
+            counts["cached"] += 1
+            continue
+        try:
+            if checksum != paper.sha256:
+                raise ValueError("PDF checksum differs from downloaded manifest; redownload")
+            if counter is None:
+                encoder = encoder if encoder is not None else load_encoder()
+                counter = partial(token_count, encoder)
+            chunks, provenance = extract_chunks(path, paper, counter)
+            paper.status, paper.error = "parsed", None
+            with connect(database) as db:
+                _clear_chunks(db, paper.id)
+                for chunk in chunks:
+                    db.execute(
+                        "INSERT INTO chunks VALUES (?,?,?)",
+                        (chunk.id, paper.id, chunk.model_dump_json()),
+                    )
+                    db.execute(
+                        "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                        (chunk.id, chunk.title, chunk.section, chunk.text),
+                    )
+                    db.execute(
+                        "INSERT INTO provenance VALUES (?,?)",
+                        (chunk.id, json.dumps(provenance["chunks"][chunk.id])),
+                    )
+                db.execute(
+                    "UPDATE papers SET payload=?,parse_key=? WHERE id=?",
+                    (paper.model_dump_json(), key, paper.id),
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                    (f"parse:{paper.id}", json.dumps(provenance["report"])),
+                )
+            counts["parsed"] += 1
+        except Exception as error:
+            paper.status, paper.error = "parse_failed", str(error)[:1000]
+            save_paper(database, paper)
+            with connect(database) as db:
+                _clear_chunks(db, paper.id)
+            counts["failed"] += 1
+    return dict(counts)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["discover", "download", "parse", "index", "stats"])
+    parser.add_argument("--database", type=Path, default=Path("data") / "index" / "corpus.sqlite")
+    parser.add_argument("--data", type=Path, default=Path("data"))
+    parser.add_argument("--limit", type=int, default=50)
+    parser.add_argument("--since", default="2025-01-01")
+    parser.add_argument("--max-pages", type=int, default=100)
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args(argv)
+    initialize(args.database)
+    if args.command == "discover":
+        result = discover(
+            args.database, args.data, limit=args.limit, since=args.since, max_pages=args.max_pages
+        )
+    elif args.command == "download":
+        result = download(args.database, args.data, limit=args.limit)
+    elif args.command == "parse":
+        result = parse(args.database, args.data, limit=args.limit, force=args.force)
+    elif args.command == "index":
+        result = build_embeddings(args.database, force=args.force)
+    else:
+        result = RetrievalIndex(args.database).stats()
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
