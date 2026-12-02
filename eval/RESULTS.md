@@ -248,7 +248,7 @@ BM25's observed p95 is just below one second, with little margin. Dense search
 is faster here but loses development evidence coverage; the frozen BM25 choice
 remains unchanged. Reranking still misses the original three-second budget.
 
-The final local gate passed 164 offline tests and five browser fixture tests.
+The original release's local gate passed 164 offline tests and five browser fixture tests.
 Ruff, full-source mypy and wheel-content checks also pass. The
 [Windows CI workflow](https://github.com/ntnguyen-so/paper-lens/actions/workflows/checks.yml)
 runs the offline checks on publication. Full-corpus qualification remains
@@ -293,9 +293,97 @@ source IDs and confirmed generator readiness. The server remains bound to
 loopback. This is a workstation demo, with public deployment requiring separate
 authentication, usage and dependency-license review.
 
+## Retrieval pipeline review
+
+The [reel review and implementation design](../docs/05_RETRIEVAL_DESIGN.md)
+separate production engineering from assuming a particular method must win.
+The earlier implementation tied candidate depth to the requested result count:
+eight results meant 24 candidates per branch, with at most 30 merged candidates
+reaching the cross-encoder.
+
+The revised implementation retrieves up to 50 candidates per branch, independently
+of the result count, and reranks up to 50 fused candidates. It pins the
+cross-encoder revision and records actual artifact hashes, candidate IDs and
+stage timings. The browser's selected method now controls answers as well as
+search. Corpus changes during reranking fail explicitly.
+
+[The revised development run](results/retrieval-dev-candidates50) completed
+all 240 observations without errors:
+
+| Method | Mean evidence recall@8 | All required source evidence@8 |
+| --- | ---: | ---: |
+| BM25 | 77.99% | 1/15 |
+| Dense | 70.75% | 0/15 |
+| Hybrid | 76.73% | 1/15 |
+| Hybrid + rerank | 75.79% | 0/15 |
+
+The wider pool preserves the original mean-recall values; it does not produce a
+quality improvement on these labels. All 60 BM25 and dense rankings remain
+identical. Hybrid changes ten rankings and rerank changes 26; their unchanged
+aggregate recall does not mean every ranked result is identical.
+
+[Stage-level diagnosis](results/retrieval-dev-candidates50/stage-diagnostic.json)
+locates the evidence loss:
+
+| Stage | Mean annotated-evidence coverage | Complete required source evidence |
+| --- | ---: | ---: |
+| BM25 candidates, up to 50 | 88.74% | 6/15 |
+| Hybrid branch union, up to 100 | 91.26% | 8/15 |
+| Hybrid fused candidates, up to 50 | 90.31% | 7/15 |
+| Final hybrid top 8 | 76.73% | 1/15 |
+| Final reranked top 8 | 75.79% | 0/15 |
+
+Candidate coverage is an upper bound, not an answer-quality score. Hybrid
+does recover additional evidence upstream. Fusion loses some of it, and final
+ranking fails to preserve evidence from every required paper. The small
+general-purpose models and passage selection deserve further development
+experiments; adding a reranker alone does not establish a quality gain.
+
+BM25 remains the default. The original test already showed a different ordering:
+rerank 78.74%, compared with BM25 75.00%. Neither split establishes a universal
+winner. This implementation review uses development observations; the original
+test is already exposed and cannot become a fresh holdout for another claim.
+Original cases, protocol, selection and observations remain unchanged.
+
+The revised gate passes 169 offline tests and six browser fixture tests,
+including candidate-depth independence, late-evidence recovery, reranker artifact
+pinning, corpus mutation detection and end-to-end UI method selection.
+
+[The revised warm timing](results/latency-candidates50) uses five warmups and
+20 serial timed requests per method, with zero failures:
+
+| Method | Warm p50 / p95 |
+| --- | --- |
+| BM25 | 0.973 / 1.248 s |
+| Dense | 0.159 / 0.210 s |
+| Hybrid | 0.772 / 1.119 s |
+| Hybrid + rerank | 8.622 / 10.594 s |
+
+This smaller shared-workstation check supplements the original 100-request
+runs; it is not a controlled causal comparison or a robust tail-latency SLO.
+The broader reranking stage has a substantial CPU cost here.
+
+[Actual browser qualification](results/pipeline-review-live-verified/qualification.json)
+selected hybrid plus reranking, sent that selection to the answer endpoint,
+scored 50 candidates with the pinned reranker and generated one source-linked
+AnglE answer through the observed Copilot model. Citation navigation, the
+390-pixel layout, reset and generator readiness passed, with zero browser errors.
+The session was deleted and no inference tools were available.
+
+[An earlier startup observation](results/pipeline-review-live/qualification.json)
+retains a five-second browser expectation timeout before any answer request.
+The subsequent health request responded in 0.264 seconds. The successful run
+allowed 30 seconds for live startup; it did not repeat a failed model call.
+
+The [incremental receipt](results/pipeline-review-live-verified/accounting.json)
+records exactly one additional inference: 2,806 input tokens, 75 output tokens
+and 776,350,000 nano-AIU, with USD unknown. The retrieval experiments use local
+models and make no hosted generation calls. The original 315-call inventory
+below stays unchanged.
+
 ## Observed accounting
 
-[Final receipt aggregation](accounting-final.json) records 315 observed
+[Original release receipt aggregation](accounting-final.json) records 315 observed
 evaluation and qualification inferences: 43 final authorship calls, 20 discarded
 preparation calls, 20 no-evidence calls, 18 oracle calls, 160 selected-generation
 calls, 40 judge calls, ten document-injection probes and four live

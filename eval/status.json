@@ -21,6 +21,12 @@
     "Favicon defect fixed; subsequent unmocked browser verification had zero console, page or resource errors without repeat inference",
     "Final local gate passed 164 offline tests and five browser fixture tests; Ruff, mypy and wheel assets verified",
     "Persistent loopback deployment answered an actual question, resolved its citations and reported ready",
+    "Reviewed the referenced reel's public technical video frames and documented the production boundary",
+    "Separated fixed 50-candidate retrieval from top-8 context, pinned reranker artifacts and made UI selection apply to answers",
+    "Post-review development experiment completed 240 observations without errors; BM25 remains the default with no claimed recall gain",
+    "Measured branch-union, fused-pool and final-context evidence loss; preserved original benchmark and selection",
+    "Post-review warm check completed 20 timed requests per mode without errors; rerank p95 was 10.594 seconds on CPU",
+    "Post-review gate passed 169 offline and six browser tests; actual reranked browser answer, citations, mobile layout and reset verified with one additional inference",
     "10 isolated synthetic document-injection trials with actual Copilot calls: 10 useful mechanical passes, zero canary disclosures and ten confirmed session deletions"
   ],
   "blocking_environment": {
@@ -39,9 +45,10 @@
     "oracle_judge_errors": 2,
     "selected_judge_errors": 2,
     "initial_favicon_failure": "Preserved alongside the successful asset-only correction verification",
+    "post_review_startup_timeout": "Five-second browser expectation expired before any ask; original observation retained and cold-start-aware run passed",
     "retrieval_errors": 0,
     "selected_generation_errors": 0
   },
   "human_review": "Outstanding; AI-authored and AI-judged records remain preliminary",
-  "published_latency": "Both preserved baseline and post-cache warm runs; sequential shared-workstation observations"
+  "published_latency": "Original baseline/post-cache runs preserved, plus a post-review 50-candidate check with 20 timed requests per mode; sequential shared-workstation observations"
 }

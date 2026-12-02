@@ -13,9 +13,15 @@ BM25 is the default selected from the development comparison; dense, hybrid
 and reranked retrieval remain available. [Measured results](eval/RESULTS.md)
 record the comparisons, evidence controls and remaining limitations.
 
-![Paper Lens answering from the 995-paper collection](docs/assets/paper-lens-desktop.png)
+BM25 is the fast default, rather than a universal winner. Hybrid search and
+hybrid plus reranking are available for both search and answers. Each branch
+retrieves up to 50 candidates independently of the eight-passage answer context.
+[Retrieval design](docs/05_RETRIEVAL_DESIGN.md) explains the pipeline, the reel
+review and the measured tradeoffs.
 
-[Mobile layout](docs/assets/paper-lens-mobile.png)
+![Paper Lens with hybrid retrieval and reranking selected](docs/assets/paper-lens-rerank-desktop.png)
+
+[Mobile layout](docs/assets/paper-lens-rerank-mobile.png)
 
 ## Run locally
 
@@ -107,11 +113,18 @@ before test retrieval. The benchmark contains 160 source-aligned AI drafts,
 split into 60 development and 100 test questions by supporting-paper family.
 Independent human review remains outstanding.
 
-On the frozen test set, BM25 retrieves 75.00% of annotated evidence at eight
+On the original frozen test set, BM25 retrieves 75.00% of annotated evidence at eight
 passages and answers 66/87 questions labeled answerable. Cached warm retrieval
-p95 is 0.997 seconds on the recorded workstation. Multi-paper comparisons remain
+p95 was 0.997 seconds in the original cached run. Multi-paper comparisons remain
 the main limitation: 18/25 cause abstention. These are preliminary measurements
 against AI-authored labels.
+
+Rerank achieves 78.74% on that original test set, ahead of BM25. Development
+results favor BM25 instead. A subsequent 50-candidate development comparison
+keeps that recall ordering: 77.99% BM25, 76.73% hybrid and 75.79% rerank.
+Hybrid's candidate union covers more annotated evidence, but fusion and final
+ranking lose some of that coverage. More stages alone do not guarantee better
+answers.
 
 [Evaluation methods](eval/README.md) explains evidence coverage, ranking,
 answerability, citation-ID checks and AI-judge limits. Human review is recorded

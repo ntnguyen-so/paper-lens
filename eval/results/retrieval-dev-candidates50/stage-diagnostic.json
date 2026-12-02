@@ -1,0 +1,99 @@
+{
+  "scope": "Post-benchmark development-only diagnostic; candidate coverage is an upper bound, not answer quality",
+  "source": "eval\\results\\retrieval-dev-candidates50\\results.jsonl",
+  "source_sha256": "405c30e28af8fd72c3580457e0b25eedcc3eda69e5177fc17c0c1896df889e28",
+  "by_mode": {
+    "bm25": {
+      "stage_mean_evidence_recall": {
+        "union": 0.8874213836477987,
+        "fused": 0.8874213836477987,
+        "final": 0.779874213836478
+      },
+      "complete_required_source_evidence": {
+        "union": {
+          "numerator": 6,
+          "denominator": 15
+        },
+        "fused": {
+          "numerator": 6,
+          "denominator": 15
+        },
+        "final": {
+          "numerator": 1,
+          "denominator": 15
+        }
+      },
+      "same_ranked_chunk_ids_as_original": 60,
+      "observations": 60
+    },
+    "dense": {
+      "stage_mean_evidence_recall": {
+        "union": 0.8779874213836477,
+        "fused": 0.8779874213836477,
+        "final": 0.7075471698113207
+      },
+      "complete_required_source_evidence": {
+        "union": {
+          "numerator": 5,
+          "denominator": 15
+        },
+        "fused": {
+          "numerator": 5,
+          "denominator": 15
+        },
+        "final": {
+          "numerator": 0,
+          "denominator": 15
+        }
+      },
+      "same_ranked_chunk_ids_as_original": 60,
+      "observations": 60
+    },
+    "hybrid": {
+      "stage_mean_evidence_recall": {
+        "union": 0.9125786163522013,
+        "fused": 0.9031446540880503,
+        "final": 0.7672955974842767
+      },
+      "complete_required_source_evidence": {
+        "union": {
+          "numerator": 8,
+          "denominator": 15
+        },
+        "fused": {
+          "numerator": 7,
+          "denominator": 15
+        },
+        "final": {
+          "numerator": 1,
+          "denominator": 15
+        }
+      },
+      "same_ranked_chunk_ids_as_original": 50,
+      "observations": 60
+    },
+    "rerank": {
+      "stage_mean_evidence_recall": {
+        "union": 0.9125786163522013,
+        "fused": 0.9031446540880503,
+        "final": 0.7578616352201257
+      },
+      "complete_required_source_evidence": {
+        "union": {
+          "numerator": 8,
+          "denominator": 15
+        },
+        "fused": {
+          "numerator": 7,
+          "denominator": 15
+        },
+        "final": {
+          "numerator": 0,
+          "denominator": 15
+        }
+      },
+      "same_ranked_chunk_ids_as_original": 34,
+      "observations": 60
+    }
+  }
+}

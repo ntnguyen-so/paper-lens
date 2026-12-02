@@ -1,0 +1,135 @@
+{
+  "task": "serial_retrieval_latency",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.13",
+  "numpy": "2.5.5",
+  "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+  "measurement_code_sha256": "25ee95009e48b0a774cec8222f1997abb5ceb1e1c8a6e2517dd33a80b014025e",
+  "retrieval_code_sha256": "5aee8f5b8688a6d7ba97c85461ce32a2e786b6101a8fb1b2ad9205754e1be38b",
+  "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+  "corpus": {
+    "papers": 1000,
+    "indexed_papers": 995,
+    "chunks": 56866,
+    "statuses": {
+      "parsed": 995,
+      "parse_failed": 2,
+      "download_failed": 3
+    },
+    "topics": {
+      "evaluation": 260,
+      "adaptation": 400,
+      "retrieval": 177,
+      "rag": 163
+    },
+    "years": {
+      "2024": 45,
+      "2025": 951,
+      "2022": 1,
+      "2023": 2,
+      "2021": 1
+    },
+    "dense": "ready",
+    "model": "BAAI/bge-small-en-v1.5",
+    "encoder_identity": {
+      "repository": "Qdrant/bge-small-en-v1.5-onnx-Q",
+      "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+      "artifacts": {
+        "model_optimized.onnx": {
+          "sha256": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+          "bytes": 66465124
+        },
+        "config.json": {
+          "sha256": "13582bcf2effc85b7bf3d3f5532e686bc1c9ce86bb009d10f0ec33cbe92299dd",
+          "bytes": 706
+        },
+        "tokenizer.json": {
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+          "bytes": 711396
+        },
+        "tokenizer_config.json": {
+          "sha256": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53",
+          "bytes": 1242
+        },
+        "special_tokens_map.json": {
+          "sha256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+          "bytes": 695
+        }
+      },
+      "fingerprint": "9c1244abdd683a44dabeaa52955d1c1fac88f233288b672c5c307f12dff296ca"
+    },
+    "database": "data\\index\\corpus.sqlite",
+    "vectors": "data\\index\\corpus.vectors.npz",
+    "metadata": {
+      "table": "corpus_meta",
+      "paper_records": 1000,
+      "download_records": 997,
+      "parse_reports": 995,
+      "selection_rule": {
+        "categories": [
+          "cs.AI",
+          "cs.CL",
+          "cs.IR",
+          "cs.LG",
+          "stat.ML"
+        ],
+        "requires_language_or_text_context_or_cs_IR": true,
+        "title_then_abstract_patterns": {
+          "rag": "\\bretrieval.augmented\\b|\\bgrounded generation\\b|\\bgrounding\\b.*\\blanguage\\b",
+          "retrieval": "\\bretrieval\\b|\\brerank\\w*\\b|\\bbi.encoder\\b|\\bdense passage\\b",
+          "adaptation": "\\blora\\b|\\bparameter.efficient\\b|\\bfine.tun\\w*\\b|\\bquantiz\\w*\\b|\\bspeculative decod\\w*\\b|\\blanguage model inference\\b",
+          "evaluation": "\\b(?:evaluat\\w*|benchmark\\w*|robustness)\\b.*\\b(?:language model|llm|retrieval|rag)\\b"
+        },
+        "target_topic_fraction": 0.4,
+        "per_topic_admission_cap": 400,
+        "cap_scope": "New admissions only; existing papers are never evicted",
+        "preexisting_topic_excess": {},
+        "since_oai_datestamp": "2025-01-01",
+        "target": 1000
+      }
+    },
+    "errors": [
+      {
+        "id": "2405.16325",
+        "status": "parse_failed",
+        "error": "Unbreakable PDF token exceeds passage budget"
+      },
+      {
+        "id": "2410.13498",
+        "status": "download_failed",
+        "error": "Client error '404 Not Found' for url 'https://arxiv.org/pdf/2410.13498'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+      },
+      {
+        "id": "2502.09782",
+        "status": "download_failed",
+        "error": "Client error '404 Not Found' for url 'https://arxiv.org/pdf/2502.09782'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+      },
+      {
+        "id": "2501.17187",
+        "status": "download_failed",
+        "error": "Client error '404 Not Found' for url 'https://arxiv.org/pdf/2501.17187'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+      },
+      {
+        "id": "2502.18877",
+        "status": "parse_failed",
+        "error": "Unbreakable PDF token exceeds passage budget"
+      }
+    ]
+  },
+  "unique_dev_questions": 60,
+  "query_selection": "Cycle frozen dev order, restarting after warmup",
+  "modes": [
+    "bm25",
+    "dense",
+    "hybrid",
+    "rerank"
+  ],
+  "warmups_per_mode": 5,
+  "timed_requests_per_mode": 20,
+  "limit": 8,
+  "concurrency": 1,
+  "batch_size": 1,
+  "percentile_method": "NumPy linear",
+  "index_open_seconds": 4.630000330507755e-05,
+  "setup": "Corpus integrity inspection runs before timing and can prime caches. First search is measured after inspection, not cold process startup."
+}

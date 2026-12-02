@@ -157,6 +157,7 @@ async def test_failed_answer_retains_successful_rewrite_usage(hit):
     assert [call["phase"] for call in failed.value.receipt["calls"]] == ["rewrite", "answer"]
     assert failed.value.receipt["calls"][1]["error_class"] == "timeout"
     assert failed.value.receipt["resolved_query"] == "Resolved question"
+    assert failed.value.receipt["retrieval"]["mode"] == "bm25"
 
 
 async def test_whitespace_rewrite_is_explicit_failure(hit):

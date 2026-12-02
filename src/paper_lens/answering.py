@@ -148,6 +148,7 @@ class AnswerService:
             raise ValueError("At most ten paper IDs are supported")
         started = time.perf_counter()
         calls: list[dict] = []
+        retrieval_trace: dict = {}
         resolved = question
 
         async def call(phase: str, request: InferenceRequest) -> InferenceResponse:
@@ -156,14 +157,22 @@ class AnswerService:
                 raise InferenceError(
                     "timeout",
                     "The answer request budget expired",
-                    receipt={"calls": list(calls), "resolved_query": resolved},
+                    receipt={
+                        "calls": list(calls),
+                        "resolved_query": resolved,
+                        "retrieval": retrieval_trace,
+                    },
                 )
             request = replace(request, timeout_seconds=min(request.timeout_seconds, remaining))
             try:
                 result = await self.provider.generate(request)
             except InferenceError as error:
                 calls.append({"phase": phase, **error.receipt, "error_class": error.code})
-                error.receipt = {"calls": list(calls), "resolved_query": resolved}
+                error.receipt = {
+                    "calls": list(calls),
+                    "resolved_query": resolved,
+                    "retrieval": retrieval_trace,
+                }
                 raise
             calls.append({"phase": phase, **result.receipt})
             return result
@@ -211,6 +220,7 @@ class AnswerService:
             self.index.retrieve, resolved, mode=retrieval_mode, limit=8, paper_ids=paper_ids
         )
         hits = retrieval.hits
+        retrieval_trace = retrieval.trace
         retrieval_seconds = time.perf_counter() - retrieval_start
         if not hits:
             return AnswerResult(

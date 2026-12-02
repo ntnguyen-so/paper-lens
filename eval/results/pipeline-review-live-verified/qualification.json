@@ -1,0 +1,596 @@
+{
+  "scope": "One actual browser qualification, not a quality benchmark",
+  "created_utc": "2026-12-02T14:22:33.646Z",
+  "base_url": "http://127.0.0.1:8090",
+  "selected_mode": "rerank",
+  "question": "What problem does AnglE address in text embeddings?",
+  "earlier_observation": "../pipeline-review-live/qualification.json",
+  "earlier_failure": "The 5-second first-load browser expectation expired before any ask. Health subsequently responded in 0.264 seconds. This run allows 30 seconds for live startup.",
+  "errors": [],
+  "inference_requests": 1,
+  "source_sha256": {
+    "retrieval.py": "5aee8f5b8688a6d7ba97c85461ce32a2e786b6101a8fb1b2ad9205754e1be38b",
+    "answering.py": "56c961ac46a2c5de3faffe172f519df6d278c80a02c25c57a8c6c30ae16b09e1"
+  },
+  "request": {
+    "question": "What problem does AnglE address in text embeddings?",
+    "history": [],
+    "mode": "rerank"
+  },
+  "http_status": 200,
+  "result": {
+    "answer": {
+      "status": "answered",
+      "claims": [
+        {
+          "text": "AnglE addresses vanishing gradients in text-embedding training caused by saturation zones in cosine-based optimization objectives, which can hinder learning semantic textual similarity. It introduces angle optimization in complex space to mitigate this problem.",
+          "citations": [
+            "fef6f8cb16dd326341e02611"
+          ]
+        }
+      ],
+      "missing_evidence": ""
+    },
+    "sources": [
+      {
+        "chunk": {
+          "id": "fef6f8cb16dd326341e02611",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "High-quality text embedding is pivotal in improving semantic textual similarity\n(STS) tasks, which are crucial components in Large Language Model (LLM) ap-\nplications. However, a common challenge existing text embedding models face is\nthe problem of vanishing gradients, primarily due to their reliance on the cosine\nfunction in the optimization objective, which has saturation zones. To address this\nissue, this paper proposes a novel angle-optimized text embedding model called\nAnglE. The core idea of AnglE is to introduce angle optimization in a complex\nspace. This novel approach effectively mitigates the adverse effects of the satura-\ntion zone in the cosine function, which can impede gradient and hinder optimiza-\ntion processes. To set up a comprehensive STS evaluation, we experimented on\nexisting short-text STS datasets and a newly collected long-text STS dataset from\nGitHub Issues. Furthermore, we examine domain-specific STS scenarios with\nlimited labeled data and explore how AnglE works with LLM-annotated data. Ex-\ntensive experiments were conducted on various tasks including short-text STS,\nlong-text STS, and domain-specific STS tasks. The results show that AnglE out-\nperforms the state-of-the-art (SOTA) STS models that ignore the cosine saturation\nzone. These findings demonstrate the ability of AnglE to generate high-quality\ntext embeddings and the usefulness of angle optimization in STS. The code is\navailable at: https://github.com/SeanLee97/AnglE.",
+          "section": "ABSTRACT",
+          "page_start": 1,
+          "page_end": 1,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 7.0247931480407715,
+        "scores": {
+          "bm25": 23.13622069837006,
+          "dense": 0.8391247987747192,
+          "rerank": 7.0247931480407715
+        }
+      },
+      {
+        "chunk": {
+          "id": "3137084214fd61127b7946f2",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "• We investigate the negative effects of saturation zone in the cosine function widely applied in STS\nand propose a novel angle-optimized text embedding model to mitigate this issue.\n\n• We extend the existing STS benchmark with a newly collected long-text dataset from Github Issues\nto allow a more comprehensive empirical study in STS.\n\n• We present extensive experiments on STS and demonstrate that AnglE can substantially improve\nthe text embedding quality in various scenarios.",
+          "section": "1 INTRODUCTION",
+          "page_start": 2,
+          "page_end": 3,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.813263416290283,
+        "scores": {
+          "bm25": 17.343750203760127,
+          "dense": 0.8450281023979187,
+          "rerank": 4.813263416290283
+        }
+      },
+      {
+        "chunk": {
+          "id": "bd27ecf9ec6b697100347685",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "Figure 2: (a) Division in complex space. ∆θ is the angle difference between dividend z and divisor w\nin complex space. (b) Angle optimization in cosine saturation zones. Even though ∆y ≈0 could kill\nthe gradient, the corresponding angle difference in complex space is still distinct for optimization.",
+          "section": "3.3 IN-BATCH NEGATIVE OBJECTIVE",
+          "page_start": 4,
+          "page_end": 4,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.674757957458496,
+        "scores": {
+          "bm25": 17.642389834385924,
+          "rerank": 4.674757957458496
+        }
+      },
+      {
+        "chunk": {
+          "id": "b40ecd3cc995713424f84186",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "the results that LLM-supervised AnglE performs better than unsupervised contrastive baselines, and\nthe ensemble of LLMs shows the best results. This evidence suggests the effectiveness of LLM-\nsupervised learning and indicates that it can alleviate the domain-supervised data scarcity problem.\n\nDiscussion of Text Retrieval\nWe also evaluate the performance of the text retrieval task by exper-\nimenting on the test split of the flickr30k dataset (Young et al., 2014). This dataset consists of five\ncaption texts for each photo, and these texts are similar to each other. We use the first caption text\nvector to retrieve the top 5 similar sentences using faiss 3. The strict accuracy 4 of AnglE, SimCSE\n(supervised), and SBERT are 12.9%, 10.4%, and 5.2%, respectively. This evidence indicates the\neffectiveness of using AnglE for the retrieval task.\n\nDiscussion of Transfer Tasks\nIn addition, we evaluate the performance of text embedding in\ntransfer tasks. In particular, our approach involves training text embedding on STS tasks and then\ntransferring it to seven other kinds of tasks. Notably, AnglE outperforms baselines, showing a\nsignificant improvement of 4.34% and 4.48% over DiffCSE and SimCSE, respectively. These results\nsuggest that AnglE can produce better embeddings that effectively improve performance in various\ntasks. A more detailed description of the experiment can be found in section A.2.",
+          "section": "4.4 ABLATION STUDY",
+          "page_start": 9,
+          "page_end": 9,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.548152923583984,
+        "scores": {
+          "bm25": 19.460189630120702,
+          "dense": 0.835161566734314,
+          "rerank": 4.548152923583984
+        }
+      },
+      {
+        "chunk": {
+          "id": "8a8f5299cc9d6ded021ac411",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "data (x, x+, x−). This limitation might affect its performance. On the other hand, AnglE consis-\ntently outperforms SBERT, achieving an absolute gain of 5.52%. This can support the idea that\nangle-optimized text embedding can mitigate the negative impact of the cosine function, resulting\nin better performance. Furthermore, we explore applying the long text model RANbase (86M pa-\nrameters) (Li et al., 2023) as the backbone to test the performance on long text. The results show\nthat AnglE-BERT outperforms AnglE-RAN across all short text datasets. This advantage might be\nattributed to the larger parameter size of BERT and its proficiency in handling short texts. How-\never, we observe a remarkable shift in long-text STS. AnglE-RAN outperforms AnglE-BERT in this\nscenario, suggesting that AnglE-RAN can handle long texts well despite having fewer parameters.\n\nModel\nMRPC\nSTS-B\nQQP\nQNLI\nGitHub Issues.\nAvg.\ntest\ntest\nvalidation\nvalidation\ntest\n\nSimCSE-BERT\n48.13\n76.27\n65.84\n33.00\n60.38\n56.72\nSBERT\n46.19\n84.67\n73.80\n65.98\n69.50\n68.03\n\nAnglE-RAN\n58.70\n80.23\n74.87\n63.04\n71.25\n69.62\nAnglE-BERT\n62.20\n86.26\n76.54\n72.19\n70.55\n73.55",
+          "section": "Non-transfer STS Tasks",
+          "page_start": 7,
+          "page_end": 7,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.49029541015625,
+        "scores": {
+          "bm25": 16.885927211512982,
+          "dense": 0.8550187945365906,
+          "rerank": 4.49029541015625
+        }
+      },
+      {
+        "chunk": {
+          "id": "b72997c61b3864bce4d1b8f5",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "Table 3: Results on the STS tasks. All baseline results are our implementation using the official\ncode. Spearman’s correlation (ρ × 100) serves as the reported metric.\n\nIn short, this evidence suggests AnglE’s superiority in transfer and non-transfer settings, its ability\nto produce high-quality text embeddings, and its robustness and adaptability to different backbones.",
+          "section": "Non-transfer STS Tasks",
+          "page_start": 7,
+          "page_end": 7,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.307266712188721,
+        "scores": {
+          "bm25": 17.58193473822648,
+          "dense": 0.7895368337631226,
+          "rerank": 4.307266712188721
+        }
+      },
+      {
+        "chunk": {
+          "id": "ab19153a6590fe20bb4de0a5",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "A.1\nLIST OF OPEN-SOURCE PROJECTS IN GITHUB ISSUE SIMILARITY DATASET\n\nWe collected GitHub issues from the following 55 GitHub repositories.",
+          "section": "A APPENDIX",
+          "page_start": 14,
+          "page_end": 14,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.296663761138916,
+        "scores": {
+          "bm25": 16.06634981839969,
+          "rerank": 4.296663761138916
+        }
+      },
+      {
+        "chunk": {
+          "id": "dd1a4f1e64135b92e4c5ccda",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "Table 6 presents the results of the transfer tasks. A comprehensive analysis reveals that AnglE out-\nperforms baselines, achieving the best results in terms of average score, with 6 out of 7 best results.\nNotably, AnglE exhibits improvements of 4.34% and 4.48% over DiffCSE and SimCSE, respec-\ntively. This compelling evidence asserts that AnglE can produce better embeddings that effectively\nassist in various tasks.\n\nModel\nMR\nCR\nSUBJ\nMPQA\nSST2\nTREC\nMRPC\nAvg.\n\nGloVe (avg.) †\n77.25\n78.30\n91.17\n87.85\n80.18\n83.00\n72.87\n81.52\nSkip-thought (avg.) ‡\n76.50\n80.10\n93.60\n87.10\n82.00\n92.20\n73.00\n83.50\n\nAvg. BERT †\n78.66\n86.25\n94.37\n88.66\n84.40\n92.80\n69.54\n84.94\nBERT-CLS †\n78.68\n84.85\n94.21\n88.23\n84.13\n91.40\n71.13\n84.66\nIS-BERT ‡\n81.09\n87.18\n94.96\n88.75\n85.96\n88.64\n74.24\n85.83\n\nSimCSE-RoBERTa ⋆\n83.37\n87.76\n95.05\n87.16\n89.02\n90.80\n75.13\n86.90\nDiffCSE-RoBERTa ♢\n82.82\n88.61\n94.32\n87.71\n88.63\n90.40\n76.81\n87.04",
+          "section": "A APPENDIX",
+          "page_start": 14,
+          "page_end": 14,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 4.258565425872803,
+        "scores": {
+          "bm25": 14.94365163716311,
+          "dense": 0.8319610953330994,
+          "rerank": 4.258565425872803
+        }
+      }
+    ],
+    "query": "What problem does AnglE address in text embeddings?",
+    "resolved_query": "What problem does AnglE address in text embeddings?",
+    "timings": {
+      "retrieval_seconds": 9.855057399952784,
+      "generation_seconds": 20.803406999912113,
+      "total_seconds": 30.658672099933028
+    },
+    "receipt": {
+      "calls": [
+        {
+          "phase": "answer",
+          "provider": "github-copilot",
+          "sdk_version": "1.0.35",
+          "runtime_version": "1.0.112",
+          "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+          "capabilities": {
+            "text": true,
+            "system_message": "replace_requested",
+            "json_schema": "prompt_guidance_and_local_validation",
+            "conversation": "fresh_session_per_request",
+            "tools": false,
+            "streaming_api": false,
+            "native_structured_output": false,
+            "sampling_controls": false,
+            "max_output_tokens": false,
+            "reasoning_effort": "catalog_validated_when_supplied",
+            "adapter_retries": 0,
+            "internal_http_retries": "unknown",
+            "raw_provider_equivalence": false
+          },
+          "session_id": "93ec770f-1af5-4b1d-b2dd-77f6e3e64d39",
+          "requested_model": "gpt-6.1-sol",
+          "observed_model": "gpt-6.1-sol",
+          "requested_reasoning_effort": null,
+          "system_sha256": "1eaafa46cb76569b8df73ade1c27dca9f41e04e99c2471a4baf6b4c094800764",
+          "user_sha256": "91ad02e45a476ad791e92388bd81d38e668732767260379ddbb6993aba526239",
+          "dispatched": true,
+          "session_deleted": true,
+          "adapter_attempts": 1,
+          "started_at": "2026-12-02T14:22:52.661443+00:00",
+          "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+          "response_sha256": "9f9b943b106fe906d38216fe90133cc7148a0771e788de3556dba95294cdf71b",
+          "event_counts": {
+            "session.start": 1,
+            "session.managed_settings_resolved": 1,
+            "session.skills_loaded": 1,
+            "commands.changed": 3,
+            "session.info": 1,
+            "session.tools_updated": 2,
+            "pending_messages.modified": 2,
+            "session.mcp_servers_loaded": 1,
+            "user.message": 1,
+            "system.message": 1,
+            "model.turn_started": 1,
+            "assistant.turn_start": 1,
+            "session.usage_info": 1,
+            "model.call_start": 1,
+            "model.model_call_started": 1,
+            "model.captured_assignment_context": 1,
+            "assistant.usage": 1,
+            "model.model_call_success": 1,
+            "model.telemetry": 1,
+            "model.call_finished": 1,
+            "model.message": 1,
+            "assistant.message": 1,
+            "model.response": 1,
+            "model.call_final_result": 1,
+            "model.turn_ended": 1,
+            "assistant.turn_end": 1,
+            "model.messages_snapshot": 1,
+            "session.usage_checkpoint": 1,
+            "assistant.idle": 1,
+            "session.idle": 1
+          },
+          "inference_calls_observed": 1,
+          "usage": [
+            {
+              "model": "gpt-6.1-sol",
+              "responseModel": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "inputTokens": 2806,
+              "outputTokens": 75,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 2803,
+              "reasoningTokens": 0,
+              "cost": 1,
+              "copilotUsage": {
+                "totalNanoAiu": 776350000,
+                "tokenDetails": [
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 200000000000,
+                    "tokenCount": 3,
+                    "tokenType": "input",
+                    "model": "gpt-6.1-sol"
+                  },
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 10000000000,
+                    "tokenCount": 0,
+                    "tokenType": "cache_read",
+                    "model": "gpt-6.1-sol"
+                  },
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 250000000000,
+                    "tokenCount": 2803,
+                    "tokenType": "cache_write",
+                    "model": "gpt-6.1-sol"
+                  },
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 1000000000000,
+                    "tokenCount": 75,
+                    "tokenType": "output",
+                    "model": "gpt-6.1-sol"
+                  }
+                ]
+              },
+              "reasoningEffort": "medium",
+              "finishReason": "stop",
+              "isByok": false,
+              "availableToolCount": 0
+            }
+          ],
+          "accounting_checkpoint": {
+            "totalNanoAiu": 776350000,
+            "totalPremiumRequests": 1,
+            "providerModelMetrics": [
+              {
+                "metrics": {
+                  "requests": {
+                    "cost": 1,
+                    "count": 1
+                  },
+                  "usage": {
+                    "cacheReadTokens": 0,
+                    "cacheWriteTokens": 2803,
+                    "inputTokens": 2806,
+                    "outputTokens": 75,
+                    "reasoningTokens": 0
+                  },
+                  "aiCreditsStatus": "complete",
+                  "tokenDetails": {
+                    "input": {
+                      "tokenCount": 3
+                    },
+                    "cache_read": {
+                      "tokenCount": 0
+                    },
+                    "cache_write": {
+                      "tokenCount": 2803
+                    },
+                    "output": {
+                      "tokenCount": 75
+                    }
+                  },
+                  "totalNanoAiu": 776350000
+                },
+                "modelId": "gpt-6.1-sol",
+                "provider": {
+                  "id": "copilot",
+                  "kind": "copilot",
+                  "label": "GitHub Copilot"
+                },
+                "modelDisplayName": "GPT-6.1 Sol"
+              }
+            ]
+          },
+          "boundary_violation": null,
+          "message_audit": [
+            {
+              "kind": "user.message",
+              "role": null,
+              "content_sha256": "91ad02e45a476ad791e92388bd81d38e668732767260379ddbb6993aba526239",
+              "matches_sdk_input": true
+            },
+            {
+              "kind": "system.message",
+              "role": "system",
+              "content_sha256": "1eaafa46cb76569b8df73ade1c27dca9f41e04e99c2471a4baf6b4c094800764",
+              "matches_sdk_input": true
+            }
+          ],
+          "tool_counts_observed": [
+            0
+          ],
+          "http_attempts": null,
+          "usd_cost": null,
+          "elapsed_seconds": 13.062999999965541
+        }
+      ],
+      "resolved_query": "What problem does AnglE address in text embeddings?",
+      "evidence_dropped": [],
+      "retrieval": {
+        "mode": "rerank",
+        "candidate_limit": 50,
+        "result_limit": 8,
+        "branch_counts": {
+          "bm25": 50,
+          "dense": 50
+        },
+        "branch_candidate_ids": {
+          "bm25": [
+            "fef6f8cb16dd326341e02611",
+            "435a35c1f003a793db4b64e8",
+            "b40ecd3cc995713424f84186",
+            "cd3e952d557a346072eabdb4",
+            "86c2958a50c16c8b51b984ae",
+            "6c251cdaa0521dbde9c18ede",
+            "cc10f1c4119d8f109a4389ab",
+            "7b025c2b1937428d556bd087",
+            "bd27ecf9ec6b697100347685",
+            "b72997c61b3864bce4d1b8f5",
+            "51a3eaa2e729287534ab0f16",
+            "3137084214fd61127b7946f2",
+            "8a8f5299cc9d6ded021ac411",
+            "aad20f8ea680a9a5d9f071d5",
+            "15593f5659e57b0894ba0cf2",
+            "ec6c5f0121561e32659c5a90",
+            "ab19153a6590fe20bb4de0a5",
+            "439b89757e48e7278caee861",
+            "215bca17a1dd490ca9f2d331",
+            "7045378286fdf012afc6c0c9",
+            "858b46a43836f75e8ec8924a",
+            "810295c6121ecc9c5844d2b9",
+            "f384a620ca9a7f58317c4bcb",
+            "f0fd5aac63cb6826fbe118b5",
+            "196e55026e26229ce08cff20",
+            "9c05e439c727aba060ef6665",
+            "beffcdbdb6f40e1add51a72e",
+            "b6b93d0ca2e482305f015286",
+            "60f260c169738def05fb41fe",
+            "dd1a4f1e64135b92e4c5ccda",
+            "8308c4d205d892a84fdf318b",
+            "5ece869c630e919a02d0f888",
+            "3e2873e2f835737b2740ec02",
+            "70f8134bc51ee40d4599ad19",
+            "5026d8c7f7ad45da82f2c1df",
+            "2db223462556e270fae59457",
+            "4185be2a889191305d91a9b8",
+            "69d6ad563d4114acd9f373ea",
+            "fa4793f922e8c2855d56807e",
+            "48c1050b2ad71034811a4cf9",
+            "4b44619ae112f1cc801df756",
+            "363f6a56da32b4c123c11227",
+            "4a87bb52ea2340698606834d",
+            "949cbfac79ffaeb1d8c75663",
+            "4eadaf24fd929fbbf2a4ee65",
+            "7a215e232191b28299da712a",
+            "fe1cd857407ddbf0c3676edb",
+            "6edef751668f6819e7af1784",
+            "87f73ea33cc0b2130a797965",
+            "072bb31270521d3af4e6fd4f"
+          ],
+          "dense": [
+            "8a8f5299cc9d6ded021ac411",
+            "3137084214fd61127b7946f2",
+            "fef6f8cb16dd326341e02611",
+            "51a3eaa2e729287534ab0f16",
+            "b40ecd3cc995713424f84186",
+            "7b025c2b1937428d556bd087",
+            "cc10f1c4119d8f109a4389ab",
+            "dd1a4f1e64135b92e4c5ccda",
+            "ec6c5f0121561e32659c5a90",
+            "86c2958a50c16c8b51b984ae",
+            "cd3e952d557a346072eabdb4",
+            "70f8134bc51ee40d4599ad19",
+            "810295c6121ecc9c5844d2b9",
+            "4185be2a889191305d91a9b8",
+            "196e55026e26229ce08cff20",
+            "7045378286fdf012afc6c0c9",
+            "5ece869c630e919a02d0f888",
+            "435a35c1f003a793db4b64e8",
+            "f384a620ca9a7f58317c4bcb",
+            "f0fd5aac63cb6826fbe118b5",
+            "15593f5659e57b0894ba0cf2",
+            "9c05e439c727aba060ef6665",
+            "60f260c169738def05fb41fe",
+            "6c251cdaa0521dbde9c18ede",
+            "ba698fb6fda5692f32f4cec2",
+            "3c9c0e85be65e03fa12434fe",
+            "b72997c61b3864bce4d1b8f5",
+            "aad20f8ea680a9a5d9f071d5",
+            "38a20b82f8512bf9a0df3196",
+            "8308c4d205d892a84fdf318b",
+            "f728ddcd68e455055376d3cf",
+            "69d6ad563d4114acd9f373ea",
+            "4eadaf24fd929fbbf2a4ee65",
+            "3e2873e2f835737b2740ec02",
+            "4fcd8b0771d3a9a6743ad077",
+            "22db4784b9487b89f83e77e2",
+            "4191be91e4a27aa8a4e6b52d",
+            "66fae4e2c7404a8e5edb6712",
+            "beffcdbdb6f40e1add51a72e",
+            "137397b44042190457337d9b",
+            "4b44619ae112f1cc801df756",
+            "97ac98ed716857a767635c6b",
+            "f9e626012cfbab98d3cee475",
+            "128af40923b345491f11b84d",
+            "215bca17a1dd490ca9f2d331",
+            "fe56b028c6fe73925ca467d4",
+            "b6b93d0ca2e482305f015286",
+            "072bb31270521d3af4e6fd4f",
+            "199d3e35bf654d492aa9a21b",
+            "1bba419fe302f7b162e81b5b"
+          ]
+        },
+        "candidate_ids": [
+          "fef6f8cb16dd326341e02611",
+          "b40ecd3cc995713424f84186",
+          "8a8f5299cc9d6ded021ac411",
+          "3137084214fd61127b7946f2",
+          "7b025c2b1937428d556bd087",
+          "cc10f1c4119d8f109a4389ab",
+          "51a3eaa2e729287534ab0f16",
+          "cd3e952d557a346072eabdb4",
+          "86c2958a50c16c8b51b984ae",
+          "435a35c1f003a793db4b64e8",
+          "ec6c5f0121561e32659c5a90",
+          "6c251cdaa0521dbde9c18ede",
+          "810295c6121ecc9c5844d2b9",
+          "dd1a4f1e64135b92e4c5ccda",
+          "b72997c61b3864bce4d1b8f5",
+          "15593f5659e57b0894ba0cf2",
+          "7045378286fdf012afc6c0c9",
+          "196e55026e26229ce08cff20",
+          "aad20f8ea680a9a5d9f071d5",
+          "f384a620ca9a7f58317c4bcb",
+          "70f8134bc51ee40d4599ad19",
+          "f0fd5aac63cb6826fbe118b5",
+          "5ece869c630e919a02d0f888",
+          "9c05e439c727aba060ef6665",
+          "4185be2a889191305d91a9b8",
+          "60f260c169738def05fb41fe",
+          "215bca17a1dd490ca9f2d331",
+          "8308c4d205d892a84fdf318b",
+          "beffcdbdb6f40e1add51a72e",
+          "3e2873e2f835737b2740ec02",
+          "69d6ad563d4114acd9f373ea",
+          "b6b93d0ca2e482305f015286",
+          "4eadaf24fd929fbbf2a4ee65",
+          "4b44619ae112f1cc801df756",
+          "072bb31270521d3af4e6fd4f",
+          "bd27ecf9ec6b697100347685",
+          "ab19153a6590fe20bb4de0a5",
+          "439b89757e48e7278caee861",
+          "858b46a43836f75e8ec8924a",
+          "ba698fb6fda5692f32f4cec2",
+          "3c9c0e85be65e03fa12434fe",
+          "38a20b82f8512bf9a0df3196",
+          "f728ddcd68e455055376d3cf",
+          "4fcd8b0771d3a9a6743ad077",
+          "5026d8c7f7ad45da82f2c1df",
+          "22db4784b9487b89f83e77e2",
+          "2db223462556e270fae59457",
+          "4191be91e4a27aa8a4e6b52d",
+          "66fae4e2c7404a8e5edb6712",
+          "fa4793f922e8c2855d56807e"
+        ],
+        "reranked_count": 50,
+        "reranker_identity": {
+          "repository": "Xenova/ms-marco-MiniLM-L-6-v2",
+          "revision": "a09144355adeed5f58c8ed011d209bf8ee5a1fec",
+          "artifacts": {
+            "onnx/model.onnx": {
+              "sha256": "c623d0bcb99f4622beb413eaef00cfbe5db20df9f1dd982da4b4f26022881870",
+              "bytes": 90992115
+            },
+            "config.json": {
+              "sha256": "d827779a72d27ae68cf878a6fc2e954542663fe21ca515d9f4783fc96be2d37e",
+              "bytes": 824
+            },
+            "tokenizer.json": {
+              "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+              "bytes": 711396
+            },
+            "tokenizer_config.json": {
+              "sha256": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53",
+              "bytes": 1242
+            },
+            "special_tokens_map.json": {
+              "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+              "bytes": 125
+            }
+          },
+          "fingerprint": "87a1de0f16f43433f859f15ebae9c96cdedd16eccf1aa7428d093ce92160c999"
+        },
+        "timings": {
+          "bm25_seconds": 0.6908073000377044,
+          "dense_seconds": 1.6592462999979034,
+          "fusion_seconds": 0.0007681999122723937,
+          "rerank_seconds": 7.4971351000713184,
+          "total_seconds": 9.8485975000076
+        }
+      },
+      "citation_validation": "IDs_checked_not_semantic_support"
+    }
+  },
+  "citation_navigation": "passed",
+  "desktop_screenshot": "docs/assets/paper-lens-rerank-desktop.png",
+  "mobile_layout": true,
+  "mobile_screenshot": "docs/assets/paper-lens-rerank-mobile.png",
+  "reset": "passed",
+  "generator_ready": true,
+  "status": "passed"
+}
