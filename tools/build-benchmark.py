@@ -102,6 +102,18 @@ def question_fingerprint(question: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def canonical_source_quote(quote: str, source: str) -> str:
+    """Explicit offline editorial aid; normal authorship validation stays exact."""
+    tokens = re.split(r"\s+", quote.strip())
+    if not quote.strip():
+        raise ValueError("A source quote must contain non-whitespace characters")
+    pattern = r"\s+".join(re.escape(token) for token in tokens)
+    matches = list(re.finditer(pattern, source))
+    if len(matches) != 1:
+        raise ValueError("Whitespace-only quote mapping must resolve to one unique source span")
+    return matches[0].group()
+
+
 def standalone_question(question: str) -> bool:
     text = normalize(unicodedata.normalize("NFKC", question).casefold())
     return not re.search(

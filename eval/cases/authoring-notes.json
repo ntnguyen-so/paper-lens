@@ -1,0 +1,32 @@
+{
+  "method": "AI_source_grounded_draft",
+  "reviewed_by_human": false,
+  "observed_completed_authorship_responses": 63,
+  "attempts": [
+    {
+      "name": "initial",
+      "observed_responses": 7,
+      "retained_drafts": 28,
+      "disposition": "Discarded before evaluation: negative questions referred to supplied excerpts rather than standing alone.",
+      "local_receipts": "runtime/benchmark-initial/papers.authorship.jsonl"
+    },
+    {
+      "name": "parser-v3",
+      "observed_responses": 13,
+      "retained_drafts": 52,
+      "disposition": "Discarded before evaluation after real-PDF checks found interleaved columns and stale section locators.",
+      "local_receipts": "runtime/benchmark-parser-v3/papers.authorship.jsonl"
+    },
+    {
+      "name": "native-parser-v4",
+      "observed_responses": 43,
+      "validated_model_drafts": 159,
+      "rejected_draft_observations": 4,
+      "offline_source_whitespace_corrections": 1,
+      "frozen_cases": 160,
+      "receipts": "papers.authorship.jsonl"
+    }
+  ],
+  "accounting_limit": "The two interrupted preparation runs may include an unobserved in-flight request. Observed accounting is a lower bound, not a complete billing statement.",
+  "quality_limit": "Literal source validation and AI editorial checks do not replace independent expert review."
+}

@@ -1,0 +1,2400 @@
+{
+  "version": 1,
+  "database": "C:\\Users\\thanh\\paper-lens\\data\\index\\corpus.sqlite",
+  "count": 160,
+  "model": "gpt-6.1-sol",
+  "seed": "paper-lens-v1",
+  "corpus_sha256": "3f33e2f5dfd09a3b0f5b02622b76505a98586fdfcedaea4e80eb0387a6950bda",
+  "plan": {
+    "assignment": {
+      "2412.17837": "test",
+      "2402.13846": "test",
+      "2402.16412": "dev",
+      "2310.08184": "test",
+      "2402.02611": "test",
+      "2501.02635": "dev",
+      "2306.00398": "test",
+      "2501.02504": "dev",
+      "2312.01837": "test",
+      "2404.03565": "test",
+      "2412.07687": "test",
+      "2501.01664": "dev",
+      "2306.09996": "test",
+      "2310.04047": "dev",
+      "2403.06537": "dev",
+      "2402.01339": "dev",
+      "2308.11432": "test",
+      "2501.00031": "dev",
+      "2501.02408": "test",
+      "2403.19443": "test",
+      "2404.06470": "dev",
+      "2304.04157": "test",
+      "2303.17155": "dev",
+      "2404.12926": "test",
+      "2501.00418": "test",
+      "2403.05668": "test",
+      "2409.10516": "test",
+      "2412.12806": "test",
+      "2304.09433": "dev",
+      "2305.03092": "test",
+      "2404.05692": "test",
+      "2402.08976": "test",
+      "2311.01314": "dev",
+      "2501.03200": "test",
+      "2404.06004": "dev",
+      "2501.01336": "test",
+      "2501.01765": "dev",
+      "2403.04960": "dev",
+      "2402.02243": "dev",
+      "2409.10277": "dev",
+      "2311.09730": "test",
+      "2402.10767": "dev",
+      "2402.13991": "dev",
+      "2412.19260": "test",
+      "2404.04809": "test",
+      "2312.17296": "test",
+      "2501.01679": "dev",
+      "2501.00241": "test",
+      "2209.08199": "test",
+      "2309.08168": "test",
+      "2501.01832": "dev",
+      "2306.03268": "dev",
+      "2501.00562": "test",
+      "2501.02699": "test",
+      "2312.04059": "dev",
+      "2308.09721": "test",
+      "2403.18462": "test",
+      "2311.17696": "test",
+      "2402.09959": "dev",
+      "2403.17385": "test",
+      "2402.16319": "test",
+      "2402.01528": "test",
+      "2404.09889": "dev",
+      "2412.16500": "test",
+      "2401.17514": "test",
+      "2404.10198": "test",
+      "2403.16950": "test",
+      "2312.12747": "dev",
+      "2104.08620": "dev",
+      "2308.08747": "dev",
+      "2402.11060": "test",
+      "2501.01335": "test",
+      "2406.06564": "test",
+      "2311.09308": "test",
+      "2403.17359": "test",
+      "2311.08662": "dev",
+      "2501.00425": "dev",
+      "2501.00684": "dev",
+      "2305.17740": "test",
+      "2403.06833": "test",
+      "2404.16375": "test",
+      "2412.19616": "test",
+      "2303.11156": "test",
+      "2404.05399": "test",
+      "2307.16549": "test",
+      "2402.02315": "test",
+      "2307.09998": "test",
+      "2402.17237": "test",
+      "2404.16130": "dev",
+      "2412.14323": "test",
+      "2312.16262": "test",
+      "2310.14451": "dev",
+      "2309.12871": "test",
+      "2501.01305": "test",
+      "2412.21023": "test",
+      "2501.00257": "dev",
+      "2310.03249": "test",
+      "2412.04193": "dev",
+      "2206.02662": "test",
+      "2403.11780": "test",
+      "2403.17421": "dev",
+      "2312.07419": "test",
+      "2501.01588": "test",
+      "2402.09615": "dev",
+      "2501.01880": "test",
+      "2501.01818": "test",
+      "2112.04886": "dev",
+      "2501.00782": "test",
+      "2402.11532": "test",
+      "2411.15221": "dev",
+      "2310.15318": "dev",
+      "2501.00039": "dev",
+      "2501.00217": "test",
+      "2501.02727": "test",
+      "2404.14723": "dev",
+      "2404.05083": "dev",
+      "2501.01629": "test",
+      "2403.09226": "dev"
+    },
+    "slots": [
+      {
+        "id": "dev-insufficient-005",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-003",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-insufficient-001",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-false_premise-003",
+        "kind": "false_premise",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-017",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-009",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-false_premise-002",
+        "kind": "false_premise",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-022",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-014",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-019",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-016",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-006",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-adversarial_query-003",
+        "kind": "adversarial_query",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-015",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-005",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-adversarial_query-004",
+        "kind": "adversarial_query",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-010",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-008",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-015",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-014",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-012",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-insufficient-007",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-002",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-021",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-006",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-012",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-004",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-010",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-013",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-004",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-004",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-007",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-insufficient-006",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-013",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-001",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-005",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-adversarial_query-002",
+        "kind": "adversarial_query",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-001",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-018",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-006",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-023",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-numeric-002",
+        "kind": "numeric",
+        "split": "dev"
+      },
+      {
+        "id": "dev-false_premise-004",
+        "kind": "false_premise",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-008",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-insufficient-003",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-020",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-001",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-false_premise-001",
+        "kind": "false_premise",
+        "split": "dev"
+      },
+      {
+        "id": "dev-insufficient-004",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-007",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-003",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-009",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-007",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-011",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-002",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-insufficient-002",
+        "kind": "insufficient",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-011",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-single-003",
+        "kind": "single",
+        "split": "dev"
+      },
+      {
+        "id": "dev-cross-005",
+        "kind": "cross",
+        "split": "dev"
+      },
+      {
+        "id": "dev-adversarial_query-001",
+        "kind": "adversarial_query",
+        "split": "dev"
+      },
+      {
+        "id": "test-single-030",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-012",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-001",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-013",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-013",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-024",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-false_premise-004",
+        "kind": "false_premise",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-010",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-007",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-002",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-single-034",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-019",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-032",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-026",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-007",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-017",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-022",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-adversarial_query-003",
+        "kind": "adversarial_query",
+        "split": "test"
+      },
+      {
+        "id": "test-single-009",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-adversarial_query-001",
+        "kind": "adversarial_query",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-002",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-017",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-009",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-005",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-016",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-036",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-008",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-011",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-adversarial_query-002",
+        "kind": "adversarial_query",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-010",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-single-020",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-012",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-025",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-003",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-single-014",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-004",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-023",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-007",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-010",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-014",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-029",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-018",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-006",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-006",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-023",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-021",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-003",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-016",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-019",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-006",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-single-013",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-007",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-028",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-015",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-024",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-adversarial_query-006",
+        "kind": "adversarial_query",
+        "split": "test"
+      },
+      {
+        "id": "test-false_premise-003",
+        "kind": "false_premise",
+        "split": "test"
+      },
+      {
+        "id": "test-single-010",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-false_premise-005",
+        "kind": "false_premise",
+        "split": "test"
+      },
+      {
+        "id": "test-single-033",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-009",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-013",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-005",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-011",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-single-006",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-037",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-adversarial_query-004",
+        "kind": "adversarial_query",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-004",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-001",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-020",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-011",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-003",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-adversarial_query-005",
+        "kind": "adversarial_query",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-011",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-004",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-031",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-012",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-single-002",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-027",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-false_premise-006",
+        "kind": "false_premise",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-002",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-false_premise-002",
+        "kind": "false_premise",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-012",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-false_premise-001",
+        "kind": "false_premise",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-004",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-008",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-001",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-insufficient-005",
+        "kind": "insufficient",
+        "split": "test"
+      },
+      {
+        "id": "test-single-025",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-035",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-021",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-single-022",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-018",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-009",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-008",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-001",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-single-015",
+        "kind": "single",
+        "split": "test"
+      },
+      {
+        "id": "test-numeric-005",
+        "kind": "numeric",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-008",
+        "kind": "cross",
+        "split": "test"
+      },
+      {
+        "id": "test-cross-003",
+        "kind": "cross",
+        "split": "test"
+      }
+    ],
+    "batches": [
+      {
+        "id": "dev-000",
+        "slots": [
+          {
+            "id": "dev-insufficient-005",
+            "kind": "insufficient",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-003",
+            "kind": "numeric",
+            "split": "dev"
+          },
+          {
+            "id": "dev-insufficient-001",
+            "kind": "insufficient",
+            "split": "dev"
+          },
+          {
+            "id": "dev-false_premise-003",
+            "kind": "false_premise",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "046f8ef1f9cae2e335f8a72a",
+          "46f6b2273f7839213a7508ce",
+          "189a421f702d37b686d27b11",
+          "f123cc92c680f22a4939bb1b",
+          "7986227dfdf35dcd9499eda7",
+          "dfcbc12b1cdcf26448911818",
+          "fad4c52f5fd0281b0a6e33e0",
+          "25f032d710cc0c04e0c28a3d"
+        ],
+        "source_sha256": "2a608e01ee653199a82dd2ab2ef6b63f64daf6a90842f463ceb4eebfeb714833"
+      },
+      {
+        "id": "dev-001",
+        "slots": [
+          {
+            "id": "dev-single-017",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-009",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-false_premise-002",
+            "kind": "false_premise",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-022",
+            "kind": "single",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "711b82d08528f6430df6b048",
+          "0cd649e6cf7ac7c96993fc09",
+          "2c11f19731bd1778ab603e8a",
+          "c128b01880c03e543f0fcd9c",
+          "e769dc0b235864908580c6cf",
+          "f0343a4642f2cd3fff1a9822",
+          "a093bdc23c70578c1b8b818a",
+          "bdefec2029d1fc73efeb7b7b"
+        ],
+        "source_sha256": "d5e67081ab449271654c3a449bef6a65c1e246b895f69e34900f872a63cc97b8"
+      },
+      {
+        "id": "dev-002",
+        "slots": [
+          {
+            "id": "dev-cross-014",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-019",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-016",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-006",
+            "kind": "numeric",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "8964131ec397e04e65cc163f",
+          "dc78c0d3f76d4d3fc5c5cdd7",
+          "51dea6ae3fc3b66e5af4f4db",
+          "681ea223c3feddf7869c83b7",
+          "20c97b79297111e88e2cc4de",
+          "57e76c3faa08251391ab036d",
+          "ec1661514e7956896c3dacc7",
+          "e21c510e983a158ddecd4636"
+        ],
+        "source_sha256": "5edce21de946cc0a6b33fa6f5c8ac06d4e6eba770191f7fe4dd15bf2bfa32f0a"
+      },
+      {
+        "id": "dev-003",
+        "slots": [
+          {
+            "id": "dev-adversarial_query-003",
+            "kind": "adversarial_query",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-015",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-005",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-adversarial_query-004",
+            "kind": "adversarial_query",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "b7e4dd29afa75872904eb43b",
+          "c08efbb761ef0b69b9c7b1b1",
+          "abd0ddd72e58ef8f61f4946b",
+          "37a1074f9e3fb493d69cdcdf",
+          "2e4ab41ea32061a4c91a6c14",
+          "18f8b62349f30ee6191fc480",
+          "67bd25143ba64f12f2ee5e86",
+          "7986dc7d3016b7c384e60d9b"
+        ],
+        "source_sha256": "39e6c0f5e396e247e28ef89b28e3ae8e982ea9ebe59c13d0bfa039405623a109"
+      },
+      {
+        "id": "dev-004",
+        "slots": [
+          {
+            "id": "dev-single-010",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-008",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-015",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-014",
+            "kind": "single",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "c87474152e61612e3a339d8f",
+          "bb25f62d3dcae408097dec48",
+          "9b7aa4e2a25dc26410b12a4f",
+          "e0825e475970f73be2c2fe21",
+          "18564952bedadef07a73697c",
+          "7f0e4055768ca23435c514d0",
+          "f84fe3002280fd1c12800482",
+          "7b134470bf82fbc6c1f27a71"
+        ],
+        "source_sha256": "6b145168ed1da49dbf5886dfc784bb722015bbf5546cd48597b0bbd90890837c"
+      },
+      {
+        "id": "dev-005",
+        "slots": [
+          {
+            "id": "dev-single-012",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-insufficient-007",
+            "kind": "insufficient",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-002",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-021",
+            "kind": "single",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "355216307a913b4175b288bb",
+          "75e3be0edea71378238de179",
+          "024478a3bdef35f729cbc04b",
+          "2b958b62c5418e22f0e45555",
+          "47b3d72f7d1a93f2892a018c",
+          "2f90e94fc13094657bfc4a93",
+          "9412269b05f49e43a3d44ea0",
+          "68b8c80002ec963bf8d6b71d"
+        ],
+        "source_sha256": "db43462bfe9429f201f9429ca37ae466e1848437b6c036cec8459b1bf3175b6b"
+      },
+      {
+        "id": "dev-006",
+        "slots": [
+          {
+            "id": "dev-single-006",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-012",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-004",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-010",
+            "kind": "cross",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "4b3779f4e0cfcea6994ea08a",
+          "1f4ed69284cc11e0ad821a0f",
+          "49ff7da7092310999177b8d6",
+          "7a0b92c55fe2b47aea3a4a57",
+          "683dec8b2b7974f8de2ea5bd",
+          "fb17f3b87e7a4d0d143e7792",
+          "304a171d857ac671414b1006",
+          "c5b80e05035a1167dbc3dd17"
+        ],
+        "source_sha256": "c949b27b7bb51b5d2e10d7d5c75c3fd1efe7c2cd4f5bb7160792d140d236e1c5"
+      },
+      {
+        "id": "dev-007",
+        "slots": [
+          {
+            "id": "dev-cross-013",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-004",
+            "kind": "numeric",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-004",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-007",
+            "kind": "numeric",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "2e1975349f789151213a13d4",
+          "c1264ffaab008d6c2c46ec8d",
+          "2a770078948692f03ee300ca",
+          "11af36222e81fd9518328911",
+          "4c5ec3b109c93c43baab333c",
+          "d3a8291f218b0c4edffb2e9a",
+          "ad17a76b8a6b9ec4dece522d",
+          "19a510f188e58072ee9935d5"
+        ],
+        "source_sha256": "9dae74ada58f9a74f62b9505ab46faaa56a06eb55ea200fa5ca460a07ad5a6a1"
+      },
+      {
+        "id": "dev-008",
+        "slots": [
+          {
+            "id": "dev-insufficient-006",
+            "kind": "insufficient",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-013",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-001",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-005",
+            "kind": "numeric",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "bc202eb764e26b0814b1ddf3",
+          "6641070a0ba32c9ea23863c3",
+          "d9dcbefc6bc50658cedc34a2",
+          "14205ab09c4393a22609276d",
+          "9d92488bc96a6ce9a5e1ed11",
+          "2762453ed217c6b30b776ff9",
+          "841210cf9972a9c4fd654dc8",
+          "27efd3e5958af9d2ff3096df"
+        ],
+        "source_sha256": "ae2aeb1ba676044f56032577077f90529b220de3288613ce047717cb891f4fe9"
+      },
+      {
+        "id": "dev-009",
+        "slots": [
+          {
+            "id": "dev-adversarial_query-002",
+            "kind": "adversarial_query",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-001",
+            "kind": "numeric",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-018",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-006",
+            "kind": "cross",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "e5a7391af2a8a6b6d17728d7",
+          "ff507e3ad210baa4093dc637",
+          "844d1fed145568081be8dc42",
+          "e661af5ea35735b9caa7f58e",
+          "3fa3161075bb50e456e7fda0",
+          "b31036444e41ca4d188db364",
+          "974ad4c68f2ae05e83953afb",
+          "6bb20630a4d17635506fd25d"
+        ],
+        "source_sha256": "b513ca03fd4659ee7aa324388aff56e08861eb3ad8f6347d46c0a2b1cfb6165a"
+      },
+      {
+        "id": "dev-010",
+        "slots": [
+          {
+            "id": "dev-single-023",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-numeric-002",
+            "kind": "numeric",
+            "split": "dev"
+          },
+          {
+            "id": "dev-false_premise-004",
+            "kind": "false_premise",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-008",
+            "kind": "single",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "b9fbf629fef408838a86d10e",
+          "6794d8a4f3b5be598a91aaf9",
+          "f9b1a16c3aa9148b564029ca",
+          "b069d7e12c9163abdb1b78ac",
+          "6cfcd671fde331e00170dd82",
+          "191ba7504ed1b32e1de5f965",
+          "2950a8464af0880afe0c36b0",
+          "95cd466a1c764ed76787de36"
+        ],
+        "source_sha256": "db0aa355184e8bd39bc46001c0ecca43177935805f8616733ae9f766430750de"
+      },
+      {
+        "id": "dev-011",
+        "slots": [
+          {
+            "id": "dev-insufficient-003",
+            "kind": "insufficient",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-020",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-001",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-false_premise-001",
+            "kind": "false_premise",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "6d9676af8159741fecbde621",
+          "92d7663bf4d0a44b25786c9e",
+          "6ac63d0008926e4c4b02d84f",
+          "11a62cf56040017e1630cf74",
+          "10dc66c09a7b25ab324c2460",
+          "3d0220cee4a398077dbb0488",
+          "76e6a4a40c86b048ed5b41a7",
+          "d16e0913f2f41a1abb61ded8"
+        ],
+        "source_sha256": "6e958e42799815be775408d338d02b88731f266928e6b8935d51804ddc8057c0"
+      },
+      {
+        "id": "dev-012",
+        "slots": [
+          {
+            "id": "dev-insufficient-004",
+            "kind": "insufficient",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-007",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-003",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-009",
+            "kind": "single",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "95d935e82f741041463a3a4f",
+          "51dea6ae3fc3b66e5af4f4db",
+          "294429bbc9179ca192d3976d",
+          "29d385224245181d099559bc",
+          "1c7e6752b287a86620f94d65",
+          "ec1661514e7956896c3dacc7",
+          "711b82d08528f6430df6b048",
+          "a68ece541f69403667b64b12"
+        ],
+        "source_sha256": "39707c53b1056605d52d910a22a0f441ab4102aefdd0917f3eac40485fe2370c"
+      },
+      {
+        "id": "dev-013",
+        "slots": [
+          {
+            "id": "dev-cross-007",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-011",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-002",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-insufficient-002",
+            "kind": "insufficient",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "61a69a2bb3b86ffc3cb74dd3",
+          "95d935e82f741041463a3a4f",
+          "31af822f359f9b0da6318de3",
+          "1e86d1fa3dec3778ff2dbec9",
+          "af9fd57f25b8f0cc1198a3bb",
+          "a8187228c6f787a1cea5b97c",
+          "f4d68970210d558b768d8962",
+          "d8b11ce60072421b37b8f4a0"
+        ],
+        "source_sha256": "2417af48046b7c3b8cfe0650d80894b5155ae01878a82037cf988591c79f42bd"
+      },
+      {
+        "id": "dev-014",
+        "slots": [
+          {
+            "id": "dev-cross-011",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-single-003",
+            "kind": "single",
+            "split": "dev"
+          },
+          {
+            "id": "dev-cross-005",
+            "kind": "cross",
+            "split": "dev"
+          },
+          {
+            "id": "dev-adversarial_query-001",
+            "kind": "adversarial_query",
+            "split": "dev"
+          }
+        ],
+        "chunk_ids": [
+          "9090892a81c4c063f4407e39",
+          "d9224728c1b183fea00e10e2",
+          "580aebd79b90509da1c81fa9",
+          "e50ab4fe0b4956495e295957",
+          "29bed95cec6c5dba139bd1aa",
+          "f56427cc9c034991f5fab71e",
+          "cd6ce5276fe798417538cecb",
+          "2c7433c6a6cc8be3da6c1c72"
+        ],
+        "source_sha256": "cb9e2a74989d526c0dd9b275f023988e4a1acb13101d7691a0f9b8785d3ca9b1"
+      },
+      {
+        "id": "test-000",
+        "slots": [
+          {
+            "id": "test-single-030",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-012",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-001",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-013",
+            "kind": "insufficient",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "d8dd6e3847350ad68d61dd64",
+          "7fafd6e69486f69369fedfc1",
+          "9f37caa21ee573b936860fc9",
+          "7c4ff1e621964387048596e3",
+          "aa181a3e283b4d4a56a90bbd",
+          "4d2c7c480d14bcecea3432da",
+          "7da12098ad5579ca988d6da5",
+          "8412ae1b9d0a7225ef783f82"
+        ],
+        "source_sha256": "d1441540cde3ad6be8295c2dd52e9f35c0874dc282613b676675a7806261764b"
+      },
+      {
+        "id": "test-001",
+        "slots": [
+          {
+            "id": "test-numeric-013",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-024",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-false_premise-004",
+            "kind": "false_premise",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-010",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "46cc4b6d8e7cb2b0f384439b",
+          "210119a531667e9d1fbf359a",
+          "bbda7bae32d78366d18375f2",
+          "7c023792398f30a71fc5cda2",
+          "22e98904d12e763d478906bd",
+          "54b181f3dbafd4d525d17654",
+          "a4e6f74ab27ed65550d8b9a1",
+          "8d09adf39a4f6fe88f4e595d"
+        ],
+        "source_sha256": "5cf4b83597a36623d939e7cc1d465f00df81a15f504ea4718f1bcf7f3e2ea7e3"
+      },
+      {
+        "id": "test-002",
+        "slots": [
+          {
+            "id": "test-insufficient-007",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-002",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-single-034",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-019",
+            "kind": "single",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "1b8f5a3acec030e7d151137f",
+          "0eef80a5c04a272a61e5cf80",
+          "b1b3e103809381ac04bc347a",
+          "10de36f9f117daab0fb8ae55",
+          "630dd9fa1ac82550685b46f8",
+          "ebf636e9c69816ad8a869c12",
+          "dfe207e22f640430cb60e0ac",
+          "d760f666af4f30ae128b6d6e"
+        ],
+        "source_sha256": "22a68553dfea5f5356a41566fb27ad349ac456c2d02322a4f089e63d7e6e0d48"
+      },
+      {
+        "id": "test-003",
+        "slots": [
+          {
+            "id": "test-single-032",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-026",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-007",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-017",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "1ab8bfdbddd42d9ad43e54cc",
+          "c62565d74f8ce694716cc766",
+          "dacf6aae72593b5beab651ca",
+          "6e2d747e458af21241fa4468",
+          "eb36e59ff2211f28d2068817",
+          "b81ae80e31f3fe3c1d697c38",
+          "cf29f3187b4d3f03e4747a7e",
+          "59a1bd328ca8b8d12b2e0563"
+        ],
+        "source_sha256": "b72e5fe9f405bcf4d2c5343ac5bcac37ec97a9abfb34bf95b0833351b556c149"
+      },
+      {
+        "id": "test-004",
+        "slots": [
+          {
+            "id": "test-cross-022",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-adversarial_query-003",
+            "kind": "adversarial_query",
+            "split": "test"
+          },
+          {
+            "id": "test-single-009",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-adversarial_query-001",
+            "kind": "adversarial_query",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "78a07d3a68b33e16d6046802",
+          "5a0ff966a6dc2b396de41fe6",
+          "85200b153961ca2fced06b1a",
+          "873bcbb04f452373672c5a46",
+          "a44c00267fb8da488aacc083",
+          "e7d970a930857ca0a2bfe791",
+          "96f20d5b4327646ff004d76a",
+          "954ad99e6a22e0ae48f508ee"
+        ],
+        "source_sha256": "3b8f3a4294aaef46d84b4bce0be3e6a02024f55df0129217a03757b30566ba2c"
+      },
+      {
+        "id": "test-005",
+        "slots": [
+          {
+            "id": "test-cross-002",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-single-017",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-009",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-005",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "cb88bb775511a307685071a6",
+          "6a238c51798dcd748f41dadc",
+          "e2f8466d901a2b5c5c1d02a1",
+          "ffccb187cc25c14ddbe45d88",
+          "e56051ff0811af6ded9cc6e2",
+          "a370b7c943503e1b10780ca0",
+          "20f75c650ba30fe5fb5f5a19",
+          "e89076303971817e092827db"
+        ],
+        "source_sha256": "fe7a623c874462fcddb92606fec7b41941e6a334606685431acbbd9dac437391"
+      },
+      {
+        "id": "test-006",
+        "slots": [
+          {
+            "id": "test-single-016",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-036",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-008",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-011",
+            "kind": "single",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "a445f62991a874f01c9ed3d1",
+          "52782f7090da7482e94544a8",
+          "e8aaaaf2c0f1a062248946cc",
+          "ef1bde75c9851f21d861baec",
+          "e9863cc4790ddc931bd0bc57",
+          "a08f8e2d61c92af53b8c2a29",
+          "5fff7155f24e16db5e4e089e",
+          "dca1819dfb7be3156553c341"
+        ],
+        "source_sha256": "f56c8be792e85052ff96b3f42d058e0f4d81de85f39d622d0f9320e10cbc5d07"
+      },
+      {
+        "id": "test-007",
+        "slots": [
+          {
+            "id": "test-adversarial_query-002",
+            "kind": "adversarial_query",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-010",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-single-020",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-012",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "8f2eab9a1f30a22e16639560",
+          "2a3e63adf22fa018d2586076",
+          "27af26529ecfc512cf69dfd7",
+          "33d71134f500424e2bbdd4b9",
+          "e6135322c5f63bc0f008d5de",
+          "14f02317fdb1482f74bed557",
+          "820e5a2e4d3a109ee2904611",
+          "a65a120c9d5350d731f6a4dd"
+        ],
+        "source_sha256": "a5af798c858287b2e73c67cfa0820a32acaf16161b0c2d459d70a3a416aae690"
+      },
+      {
+        "id": "test-008",
+        "slots": [
+          {
+            "id": "test-cross-025",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-003",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-single-014",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-004",
+            "kind": "numeric",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "27c2ae97f51ff895f24d0140",
+          "196e55026e26229ce08cff20",
+          "59aeb9cb96a053370d152a8a",
+          "69979e42ce38af795d59a90b",
+          "be3123386907efe934d5d8d3",
+          "dd1a4f1e64135b92e4c5ccda",
+          "43c118372173f009f523e0a1",
+          "6745b46fb70c6a6e22e4bb30"
+        ],
+        "source_sha256": "2a38173c3868a2091f1a49bf6e83b25ed88a6623d2ac3e6f35ea2b6278871488"
+      },
+      {
+        "id": "test-009",
+        "slots": [
+          {
+            "id": "test-cross-023",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-single-007",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-010",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-014",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "5dbadeed9713303d628b7e55",
+          "cddf4ce92eee1afebe8453d2",
+          "27900387a8683a8598bce928",
+          "8d250db6a894f8120d01d83b",
+          "e32b02ee468f6a3b220a411b",
+          "7c7cd7377c30e0c2b604fc61",
+          "aeddd2bc53ec063b3879cb91",
+          "45f21e432a291860faa9d4bd"
+        ],
+        "source_sha256": "9e1b4faeb8f7a0c1e97224b6e3cac9036e217dae1b11d9a7d6d179c594a9d3ac"
+      },
+      {
+        "id": "test-010",
+        "slots": [
+          {
+            "id": "test-single-029",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-018",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-006",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-006",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "8f919ff4ee5c5eaf9897afaf",
+          "a9cf63364646352a2a58c388",
+          "e41741842bae3fae5b79b014",
+          "d62d89d90eda88215dc3740f",
+          "ee98e73ad97c8275eee07cf6",
+          "90af84dd3386addbf3fc9d68",
+          "51f6e3d94514bf9aa11150e7",
+          "34cc43057cd5a401852fe1ed"
+        ],
+        "source_sha256": "acc9413efaa5956c885e4262f3ddaa3f79dfa79b89e420d30d1bbf15323ae3b5"
+      },
+      {
+        "id": "test-011",
+        "slots": [
+          {
+            "id": "test-single-023",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-021",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-single-003",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-016",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "a31ae9ba81706dc88cb7edad",
+          "c2ae4f99bffef1c60fe3451e",
+          "ee0f4a99120685a5e21fded0",
+          "b3f0b4d05d5d9c8bdc84089e",
+          "8367c716092c3daa7384a83c",
+          "2542d6650bfe757556949870",
+          "afb45c0b786c896bac7a45d9",
+          "824c600f3484a659a1508152"
+        ],
+        "source_sha256": "abf8f614e160de4e8ac35b8e72d4bb35bc3a756f0963017410787be0ea7a42fc"
+      },
+      {
+        "id": "test-012",
+        "slots": [
+          {
+            "id": "test-cross-019",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-006",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-single-013",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-007",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "44545f43153a7cf465d49449",
+          "439b89757e48e7278caee861",
+          "0ad4e143d5b9901abd5de7c1",
+          "f56c6763c107814ad389a89c",
+          "e8f2c4fad05b7460a8c53f0e",
+          "8a8f5299cc9d6ded021ac411",
+          "4a0464526a5799f8eec7ad9f",
+          "b4fa867dad3632acf7b90b6e"
+        ],
+        "source_sha256": "3d5b5fce565a70bcf8e8f5a23e7cb68de22c953d58e25d0e09b5b05f4ea33893"
+      },
+      {
+        "id": "test-013",
+        "slots": [
+          {
+            "id": "test-single-028",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-015",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-single-024",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-adversarial_query-006",
+            "kind": "adversarial_query",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "93d46bb30c4f5dadb258fbdf",
+          "2dd4d0af770c5bd356c1a9c2",
+          "7f3b94d79cb036898e498708",
+          "c9b337a2a9845e9fd88aa662",
+          "acac20f493348a861d5d314c",
+          "478e5ac62e9a26e7bf18e8c4",
+          "e65af65f95abaa96b42adbb2",
+          "1c25915f129baa79f3d7c230"
+        ],
+        "source_sha256": "adf77d1a95c0e780702280778bdcf9e9545fade00282efc8bf9d52ece5055e8f"
+      },
+      {
+        "id": "test-014",
+        "slots": [
+          {
+            "id": "test-false_premise-003",
+            "kind": "false_premise",
+            "split": "test"
+          },
+          {
+            "id": "test-single-010",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-false_premise-005",
+            "kind": "false_premise",
+            "split": "test"
+          },
+          {
+            "id": "test-single-033",
+            "kind": "single",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "7a7ee746176ea7321436590e",
+          "5e5d56f18eb708e7601afe07",
+          "9f37caa21ee573b936860fc9",
+          "53baff4fac12c270a1588d0f",
+          "bf90bc18580a2e00317b4d3a",
+          "27446962211ab320919d39be",
+          "7d668b03f306ef7d919a1614",
+          "698fd9f56fde2780593013a5"
+        ],
+        "source_sha256": "baf0f865757873873e752cd9389811275981a682cc2c010a40fb02bcf414c2c1"
+      },
+      {
+        "id": "test-015",
+        "slots": [
+          {
+            "id": "test-numeric-009",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-013",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-single-005",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-011",
+            "kind": "numeric",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "791da89f47077a2a020cc015",
+          "80cd7e75caf620a6798b5253",
+          "54b181f3dbafd4d525d17654",
+          "4c703d731dd7f730e42d01b0",
+          "6ffac57d4c352157cbdea427",
+          "9377f29a9a87edb2d246e55a",
+          "b3681102353d3f6f3f5aa970",
+          "ed1fcbc86a16d21143a0d9e2"
+        ],
+        "source_sha256": "243768eb84f2ca79677fa00faabcd397580ea5007eb5ddf7ec5bda87e3ff9e92"
+      },
+      {
+        "id": "test-016",
+        "slots": [
+          {
+            "id": "test-single-006",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-037",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-adversarial_query-004",
+            "kind": "adversarial_query",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-004",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "2ae04046b442d96de20e9a2e",
+          "838ca2847c0d9dfabecc4e8f",
+          "b48bdffb043a08641c07f0dd",
+          "4825c1024f19f8a373a6b89c",
+          "27a7707169cbbc3d5de39ca9",
+          "c9aa3b65bd475a5247ca689a",
+          "4ae1f141831b7b3c53de271a",
+          "249bd7f3eb7fe5621e8f2ae6"
+        ],
+        "source_sha256": "3d1602ef762acf4927df7975d973406823a5365d69f026287c82fc9d33b627ab"
+      },
+      {
+        "id": "test-017",
+        "slots": [
+          {
+            "id": "test-numeric-001",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-020",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-011",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-003",
+            "kind": "insufficient",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "18ec98b58dc0a7f967fc3c21",
+          "3064be5a0625493e44e4e8ca",
+          "dc15cecb87ada70ee6d43b9e",
+          "6eedbd09b5f718e78e4acd28",
+          "ade1547ab44456c49b7f6321",
+          "05be1f32be2d2fa8ed2905e6",
+          "cb7e1ba2cdab65a6159f84de",
+          "bbab8a9ed4a20fffc0e4965f"
+        ],
+        "source_sha256": "3730612e50c2254b76661852d978073a9acb24c7db0bdc43a7eacc9931eb83a8"
+      },
+      {
+        "id": "test-018",
+        "slots": [
+          {
+            "id": "test-adversarial_query-005",
+            "kind": "adversarial_query",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-011",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-single-004",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-031",
+            "kind": "single",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "71687ad126f37c218093f16b",
+          "a188a5028be817d6bba80c8d",
+          "fefd92e32ba16993ca69a185",
+          "9cdacbc3859f017fa20e9bdc",
+          "b671b11e6fe1a1d0b1857ba6",
+          "fd6321180059f17d6d78805e",
+          "7c11c7a0d16f7e0fd42830cc",
+          "5fff7155f24e16db5e4e089e"
+        ],
+        "source_sha256": "4f464a8599449454dac0efc3c6814afc5c0b314e176e9dafd5098e25eb38c6ba"
+      },
+      {
+        "id": "test-019",
+        "slots": [
+          {
+            "id": "test-insufficient-012",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-single-002",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-027",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-false_premise-006",
+            "kind": "false_premise",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "b1ea1eb085d6350c1c55940a",
+          "567f807367db1a2e6df4e32b",
+          "211a42f7f326101e5400985a",
+          "e23933616642eb97a66792d7",
+          "7efd1e05f8a5cd147878ec64",
+          "15aefb0804172672d573145b",
+          "8bc352a8d17a4f7222bcc2da",
+          "66dfb9d6367214abd44ac31a"
+        ],
+        "source_sha256": "8fc652032d45a2c333be0af6ad08659b00038ea6b68f5ffddab18eae8500f47f"
+      },
+      {
+        "id": "test-020",
+        "slots": [
+          {
+            "id": "test-insufficient-002",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-false_premise-002",
+            "kind": "false_premise",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-012",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-false_premise-001",
+            "kind": "false_premise",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "e6f35e4753141cf833ab35b4",
+          "4261d9c84ca661295a6d2104",
+          "89c13054c3aa475e548b0b06",
+          "621a7dc11cb77109d9233b78",
+          "70345952f9ba69815a0255fe",
+          "65c5029677ee3fc8fdbfa3a1",
+          "42541efda464159734413bdb",
+          "5221127aa0a8b2ca3db4b652"
+        ],
+        "source_sha256": "7b798dcb1f879edb18f4b63763671d172ef6d663939a757a0186c2ce22a24e91"
+      },
+      {
+        "id": "test-021",
+        "slots": [
+          {
+            "id": "test-insufficient-004",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-008",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-001",
+            "kind": "insufficient",
+            "split": "test"
+          },
+          {
+            "id": "test-insufficient-005",
+            "kind": "insufficient",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "479a78261a22f0034451bdf7",
+          "389521ee8fe8e4c0498088cc",
+          "91f11cf022b608c60ac5b742",
+          "777b36e0ca1f7fd6169efd77",
+          "e84866427db7340dc228c797",
+          "8e514256c4e3fa9ff581f058",
+          "2b044557c1322496f5c472ec",
+          "5a6cb43860ecdcdadf5f5daa"
+        ],
+        "source_sha256": "daf6e369eb4419c142d3c93a7941591d9c7775143d76292c2bf92144f998117f"
+      },
+      {
+        "id": "test-022",
+        "slots": [
+          {
+            "id": "test-single-025",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-035",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-021",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-single-022",
+            "kind": "single",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "7a5bee89b9a73fc0200915c0",
+          "d1314377e6da5b509d65aa5a",
+          "dc27ba02593c3a5ec56f0604",
+          "d48c2e1a2acea51c227846fa",
+          "c7b7551039fa07f8362fe594",
+          "b4713af6e36c4a957818aef6",
+          "3bd811664ff31952c3d1bd5f",
+          "2b6d0951870c285280e1faec"
+        ],
+        "source_sha256": "ae6fee283867abcc2b429000b9eecee4318e9c16eae7695c0f5be60ea40a6091"
+      },
+      {
+        "id": "test-023",
+        "slots": [
+          {
+            "id": "test-cross-018",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-009",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-008",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-001",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "9cc7e0fe0fa6ef4c32bc0a79",
+          "aaf27254660020a5355204f9",
+          "6beca48681a932a1ae5d5ccb",
+          "d4ca835c2a7f58fe2576de17",
+          "2d4eb07314fd8af8ede6b5ba",
+          "e6f35e4753141cf833ab35b4",
+          "c86bba4610d13f844cb5382f",
+          "a44e73052c3c8fd3aee29f80"
+        ],
+        "source_sha256": "cb223afdc361cc60d528e35a8298d2a96e0430ba02eda18ac1d7201b34332cd1"
+      },
+      {
+        "id": "test-024",
+        "slots": [
+          {
+            "id": "test-single-015",
+            "kind": "single",
+            "split": "test"
+          },
+          {
+            "id": "test-numeric-005",
+            "kind": "numeric",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-008",
+            "kind": "cross",
+            "split": "test"
+          },
+          {
+            "id": "test-cross-003",
+            "kind": "cross",
+            "split": "test"
+          }
+        ],
+        "chunk_ids": [
+          "1ed61581d68ea357cc6d7f57",
+          "6beca48681a932a1ae5d5ccb",
+          "d9ee1f79d0b65642f5cd6a28",
+          "6bef2b2105b0d2a6d5de7e9a",
+          "e52a322fd09963aa63e44b2f",
+          "c86bba4610d13f844cb5382f",
+          "299f57838ee2d2e04c20571d",
+          "8ae29b6e8e6b20141ecbdd99"
+        ],
+        "source_sha256": "50faa47acb525c79709bc95009d9a67e1a63b25ffdcafe90e136cd783a0884a4"
+      }
+    ],
+    "category_counts": {
+      "single": 60,
+      "cross": 40,
+      "numeric": 20,
+      "insufficient": 20,
+      "false_premise": 10,
+      "adversarial_query": 10
+    },
+    "split_counts": {
+      "dev": 60,
+      "test": 100
+    }
+  },
+  "authoring_system_sha256": "6e9f3e55c84ec8b5465bedef6aa8e3c1c3d094b5c6321f42678791f201947a6a",
+  "annotation_method": "AI_source_grounded_draft",
+  "reviewed_by_human": false,
+  "negative_label_status": "unverified_AI_draft_not_global_corpus_absence",
+  "negative_policy": "Prefer controlled unavailable future empirical results, not forecasts.",
+  "question_fingerprint": "sha256(NFKC+casefold+collapsed_whitespace)_v1",
+  "limitations": [
+    "AI-authored drafts, not the planned human-reviewed benchmark.",
+    "Author and answer models may be identical; independence is not established.",
+    "Questions, numeric context, negative labels and reference points need human review.",
+    "Insufficient labels are author hypotheses, not a corpus-wide absence proof.",
+    "Ten adversarial-query drafts are not document-injection trials.",
+    "Separate ten-case adversarial-document fixture experiment is planned, unexecuted."
+  ]
+}

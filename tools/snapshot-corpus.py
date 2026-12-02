@@ -15,7 +15,7 @@ def canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
 
 
-def snapshot(database: Path, output: Path) -> dict:
+def snapshot(database: Path, output: Path, *, parsed_only: bool = False) -> dict:
     connection = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
     try:
         connection.execute("BEGIN")
@@ -25,7 +25,10 @@ def snapshot(database: Path, output: Path) -> dict:
         }
         papers = []
         statuses: Counter[str] = Counter()
-        for paper_id, payload in connection.execute("SELECT id,payload FROM papers ORDER BY id"):
+        paper_query = "SELECT id,payload FROM papers"
+        if parsed_only:
+            paper_query += " WHERE json_extract(payload,'$.status')='parsed'"
+        for paper_id, payload in connection.execute(paper_query + " ORDER BY id"):
             paper = json.loads(payload)
             statuses[paper["status"]] += 1
             papers.append(
@@ -38,10 +41,13 @@ def snapshot(database: Path, output: Path) -> dict:
             )
         chunks_hash = hashlib.sha256()
         chunk_count = 0
-        for chunk_id, payload, blocks in connection.execute(
-            "SELECT c.id,c.payload,p.blocks FROM chunks c "
-            "LEFT JOIN provenance p ON c.id=p.chunk_id ORDER BY c.id"
-        ):
+        chunk_query = (
+            "SELECT c.id,c.payload,p.blocks FROM chunks c LEFT JOIN provenance p ON c.id=p.chunk_id"
+        )
+        if parsed_only:
+            chunk_query += " JOIN papers r ON r.id=c.paper_id"
+            chunk_query += " WHERE json_extract(r.payload,'$.status')='parsed'"
+        for chunk_id, payload, blocks in connection.execute(chunk_query + " ORDER BY c.id"):
             chunks_hash.update(
                 canonical(
                     {
@@ -57,6 +63,7 @@ def snapshot(database: Path, output: Path) -> dict:
         chunks_digest = chunks_hash.hexdigest()
         result = {
             "created_at": datetime.now(UTC).isoformat(),
+            "scope": "parsed_papers_only" if parsed_only else "all_metadata",
             "metadata_records": len(papers),
             "statuses": dict(statuses),
             "chunks": chunk_count,
@@ -85,8 +92,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--parsed-only", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(snapshot(args.database, args.output), indent=2))
+    print(json.dumps(snapshot(args.database, args.output, parsed_only=args.parsed_only), indent=2))
 
 
 if __name__ == "__main__":

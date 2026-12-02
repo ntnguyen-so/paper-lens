@@ -182,6 +182,45 @@ def test_quote_identity_source_and_human_provenance():
         builder.AuthoredCase.model_validate(raw)
 
 
+def test_offline_quote_adjudication_preserves_exact_source_words_unicode_and_numbers():
+    original = (
+        "After de-\nployment, measured ﬁnal accuracy was 90.9% with 80.3% coverage "
+        "for 2 452 predictions."
+    )
+    canonical = original.replace("de-\nployment", "de-\n\nployment")
+    chunk = source_chunks()[0].model_copy(update={"text": "Context.\n" + canonical + "\nEnd."})
+    slot = {"id": "test-numeric-001", "kind": "numeric", "split": "test"}
+    raw = authored(slot, [chunk.model_dump()])
+    raw["evidence"][0]["quote"] = original
+    with pytest.raises(ValueError, match="resolve exactly"):
+        builder.validate_case(
+            builder.AuthoredCase.model_validate(raw),
+            slot,
+            {chunk.id: chunk},
+            {chunk.paper_id: "test"},
+        )
+    raw["evidence"][0]["quote"] = builder.canonical_source_quote(original, chunk.text)
+    assert raw["evidence"][0]["quote"] == canonical
+    case = builder.validate_case(
+        builder.AuthoredCase.model_validate(raw),
+        slot,
+        {chunk.id: chunk},
+        {chunk.paper_id: "test"},
+    )
+    assert case.evidence[0].quote in chunk.text
+    assert case.annotation.reviewed_by_human is False
+    for edited in [
+        original.replace("90.9%", "90.8%"),
+        original.replace("ﬁnal", "final"),
+        original.replace("2 452", "2452"),
+        original.replace("de-\nployment", "deployment"),
+    ]:
+        with pytest.raises(ValueError, match="one unique source span"):
+            builder.canonical_source_quote(edited, chunk.text)
+    with pytest.raises(ValueError, match="one unique source span"):
+        builder.canonical_source_quote(original, canonical + "\n" + canonical)
+
+
 @pytest.mark.parametrize(
     "question",
     [

@@ -135,7 +135,7 @@ def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
         specific_model_path=str(root),
         local_files_only=True,
     )
-    _tokenizer(encoder)
+    _tokenizer(encoder).no_truncation()
     artifacts = {}
     for name in ENCODER_FILES:
         path = root / name
@@ -196,7 +196,6 @@ def _tokenizer(encoder: Any) -> Tokenizer:
     tokenizer = getattr(getattr(encoder, "model", None), "tokenizer", None)
     if not isinstance(tokenizer, Tokenizer):
         raise IndexUnavailable("Encoder backend has no supported token-counting interface")
-    tokenizer.no_truncation()
     return tokenizer
 
 
@@ -468,8 +467,12 @@ class RetrievalIndex:
                         "Dense encoder artifacts differ from snapshot; rebuild index"
                     )
                 text = QUERY_PREFIX + query
-                if hasattr(self._encoder, "model") and token_count(self._encoder, text) > 512:
-                    raise ValueError("Query exceeds the encoder's 512-token input limit")
+                if hasattr(self._encoder, "model"):
+                    encoded = _tokenizer(self._encoder).encode(text)
+                    if encoded.overflowing or len(encoded.ids) > 512:
+                        raise ValueError(
+                            "Query exceeds the encoder's 512-token limit or would be truncated"
+                        )
                 try:
                     vector = _normalize(list(self._encoder.embed([text])))[0]
                 except Exception as error:
@@ -500,18 +503,24 @@ class RetrievalIndex:
                     try:
                         from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-                        self._reranker = TextCrossEncoder(
+                        reranker = TextCrossEncoder(
                             model_name="Xenova/ms-marco-MiniLM-L-6-v2",
                             threads=self.threads,
                             cache_dir=str(Path("data") / "index" / "models"),
                         )
+                        self._reranker = reranker
                     except Exception as error:
                         raise IndexUnavailable(f"Reranker unavailable: {error}") from error
                 documents = [embedding_text(hit.chunk) for hit in result]
                 if hasattr(self._reranker, "model"):
                     tokenizer = _tokenizer(self._reranker)
-                    if any(len(tokenizer.encode(query, text).ids) > 512 for text in documents):
-                        raise ValueError("Query/passage pair exceeds reranker's 512-token limit")
+                    for text in documents:
+                        encoded = tokenizer.encode(query, text)
+                        if encoded.overflowing or len(encoded.ids) > 512:
+                            raise ValueError(
+                                "Query/passage pair exceeds reranker's 512-token limit "
+                                "or would be truncated"
+                            )
                 try:
                     scores = list(self._reranker.rerank(query, documents))
                 except Exception as error:

@@ -1,0 +1,3847 @@
+{
+  "observed_sessions": 20,
+  "observed_inferences": 20,
+  "dispatched_sessions_without_usage": 0,
+  "reported_tokens": {
+    "inputTokens": 86387,
+    "outputTokens": 32247,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 86327,
+    "reasoningTokens": 4398
+  },
+  "known_total_nano_aiu": 53840750000.0,
+  "inferences_missing_nano_aiu": 0,
+  "usd_cost": null,
+  "scope": [
+    "runtime\\benchmark-initial\\papers.authorship.jsonl",
+    "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+  ],
+  "limits": [
+    "Observed receipts are a lower bound when interrupted requests have no receipt.",
+    "Copilot accounting is not USD and is not an authoritative billing statement.",
+    "Reported input tokens can include cache tokens; do not add cache counts to input.",
+    "Repeated session receipts are deduplicated; conflicting usage is an error."
+  ],
+  "sessions": [
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "2cce2c62-cff0-440e-8c21-dff18dc96a9c",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "78c6d920bfb96c9959a9360160bd785c2b57419dd5fed4b578bd8892c1dc8877",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:49:32.372584+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "d532a8e3feae19547a703db66f22a03e55b827320e6b7dd168e9e2a0bd25e0c7",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 3946,
+            "outputTokens": 1043,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 3943,
+            "reasoningTokens": 192,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2029350000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 3943,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1043,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2029350000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 3943,
+                  "inputTokens": 3946,
+                  "outputTokens": 1043,
+                  "reasoningTokens": 192
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 3943
+                  },
+                  "output": {
+                    "tokenCount": 1043
+                  }
+                },
+                "totalNanoAiu": 2029350000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "78c6d920bfb96c9959a9360160bd785c2b57419dd5fed4b578bd8892c1dc8877",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 18.313000000081956
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "54006d38-301f-4e42-a240-f459097df7e7",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "78c6d920bfb96c9959a9360160bd785c2b57419dd5fed4b578bd8892c1dc8877",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:53:46.828728+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "060ae4ac1e6ae9e6abd15af48d3eece3ad3b818ccbf6e97ee5d8464058598c0b",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4097,
+            "outputTokens": 1536,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4094,
+            "reasoningTokens": 433,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2560100000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4094,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1536,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2560100000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4094,
+                  "inputTokens": 4097,
+                  "outputTokens": 1536,
+                  "reasoningTokens": 433
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4094
+                  },
+                  "output": {
+                    "tokenCount": 1536
+                  }
+                },
+                "totalNanoAiu": 2560100000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "78c6d920bfb96c9959a9360160bd785c2b57419dd5fed4b578bd8892c1dc8877",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 25.280999999959022
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "562140b4-e95b-483f-befc-db499692ab4f",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "3a7e5cb6bba307f77bf9bc00943da7a2b61de60b73a37ad5d4ccf7c56e796e4c",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:47:39.549269+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "e188dedd1bfe1b33edf7727dcab8e1bd580d3a0040f415025527f7825c6a5042",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4084,
+            "outputTokens": 1510,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4081,
+            "reasoningTokens": 131,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2530850000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4081,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1510,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2530850000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4081,
+                  "inputTokens": 4084,
+                  "outputTokens": 1510,
+                  "reasoningTokens": 131
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4081
+                  },
+                  "output": {
+                    "tokenCount": 1510
+                  }
+                },
+                "totalNanoAiu": 2530850000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "3a7e5cb6bba307f77bf9bc00943da7a2b61de60b73a37ad5d4ccf7c56e796e4c",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 26.875
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "61746a6a-4a7a-459d-b9c6-256696f864b4",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "20bfae3281210dd43690a5d0325844ceb13921709918b2e2f3dce5eabc9784da",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:56:13.075013+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "6cb33c7dacafcca8bd749fb20e18e3e1cbba8d8bf835b069b5692e8fc148df13",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4234,
+            "outputTokens": 1391,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4231,
+            "reasoningTokens": 277,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2449350000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4231,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1391,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2449350000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4231,
+                  "inputTokens": 4234,
+                  "outputTokens": 1391,
+                  "reasoningTokens": 277
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4231
+                  },
+                  "output": {
+                    "tokenCount": 1391
+                  }
+                },
+                "totalNanoAiu": 2449350000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "20bfae3281210dd43690a5d0325844ceb13921709918b2e2f3dce5eabc9784da",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 23.64000000001397
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "6547f673-8b71-4edf-9e21-df9af67dcad4",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "f9ce9499868addfd60dbbd89bff626798b10615c45bdeeff73bff80a04913198",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:48:06.650932+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "004f24e919036497f145352e4c001e83c65894b689e1790c04cc81aba9b8d30c",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4270,
+            "outputTokens": 1901,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4267,
+            "reasoningTokens": 182,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2968350000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4267,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1901,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2968350000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4267,
+                  "inputTokens": 4270,
+                  "outputTokens": 1901,
+                  "reasoningTokens": 182
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4267
+                  },
+                  "output": {
+                    "tokenCount": 1901
+                  }
+                },
+                "totalNanoAiu": 2968350000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "f9ce9499868addfd60dbbd89bff626798b10615c45bdeeff73bff80a04913198",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 31.359000000054948
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "77f1fd53-00d8-40d7-a43e-776411495ea2",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "b7fa716ee08ec5be7011d6e263e05bf3d5e269a574b93246d111cd0a86238475",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:54:49.282655+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "7ae1673954d9e7f0d1744c6f32f08586081a2a1c4f5bf4c6d19875954208ff00",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 5269,
+            "outputTokens": 1957,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 5266,
+            "reasoningTokens": 336,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 3274100000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 5266,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1957,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 3274100000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 5266,
+                  "inputTokens": 5269,
+                  "outputTokens": 1957,
+                  "reasoningTokens": 336
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 5266
+                  },
+                  "output": {
+                    "tokenCount": 1957
+                  }
+                },
+                "totalNanoAiu": 3274100000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "b7fa716ee08ec5be7011d6e263e05bf3d5e269a574b93246d111cd0a86238475",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 31.75
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "78f873c1-5ba4-44e6-8cc2-e3ff19136005",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "6500187e5e04491249863e14b56bdf40ed3b98938b8bf8542eec7dbfee254380",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:47:12.473170+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "de105bc94432a77b54d097e9e5555a8c2d7d5a72233bdc2cca07cbbf3b9a94f6",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4015,
+            "outputTokens": 1064,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4012,
+            "reasoningTokens": 166,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2067600000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4012,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1064,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2067600000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4012,
+                  "inputTokens": 4015,
+                  "outputTokens": 1064,
+                  "reasoningTokens": 166
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4012
+                  },
+                  "output": {
+                    "tokenCount": 1064
+                  }
+                },
+                "totalNanoAiu": 2067600000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "6500187e5e04491249863e14b56bdf40ed3b98938b8bf8542eec7dbfee254380",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 26.781000000075437
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "7aed098d-0075-402d-b578-075c8bc81ac9",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "1ce81c17478cbf6772149c22a5c4622e8309c5deb59317489566d2f66ad89dde",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:56:53.463628+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "c1a16f57951714221334cb2ca6b00879fdd7abf859eaffa954b19ff763c64c6e",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 5683,
+            "outputTokens": 1362,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 5680,
+            "reasoningTokens": 204,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2782600000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 5680,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1362,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2782600000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 5680,
+                  "inputTokens": 5683,
+                  "outputTokens": 1362,
+                  "reasoningTokens": 204
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 5680
+                  },
+                  "output": {
+                    "tokenCount": 1362
+                  }
+                },
+                "totalNanoAiu": 2782600000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "1ce81c17478cbf6772149c22a5c4622e8309c5deb59317489566d2f66ad89dde",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 23.68799999996554
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "8688cbf2-259f-4c8b-b495-e55389feee88",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "e843b82ef6e0d28c6dcfa371f2f26b0e8143f085807ff4094482dd8aef9fe871",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:53:10.500044+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "0b6a459b3f640d7fc30d2c6d147986cd30f237cb16550e8f84f16a770749342b",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4356,
+            "outputTokens": 2259,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4353,
+            "reasoningTokens": 202,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 3347850000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4353,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 2259,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 3347850000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4353,
+                  "inputTokens": 4356,
+                  "outputTokens": 2259,
+                  "reasoningTokens": 202
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4353
+                  },
+                  "output": {
+                    "tokenCount": 2259
+                  }
+                },
+                "totalNanoAiu": 3347850000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "e843b82ef6e0d28c6dcfa371f2f26b0e8143f085807ff4094482dd8aef9fe871",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 36.063000000081956
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "86f35f24-a629-4031-83c8-491f00e9f2b0",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "e843b82ef6e0d28c6dcfa371f2f26b0e8143f085807ff4094482dd8aef9fe871",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:49:01.168687+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "f91b40e744beb1905cef723d7cdf33c41312df749f08857b89218d12c1e88c85",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4205,
+            "outputTokens": 1908,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4202,
+            "reasoningTokens": 164,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2959100000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4202,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1908,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2959100000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4202,
+                  "inputTokens": 4205,
+                  "outputTokens": 1908,
+                  "reasoningTokens": 164
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4202
+                  },
+                  "output": {
+                    "tokenCount": 1908
+                  }
+                },
+                "totalNanoAiu": 2959100000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "e843b82ef6e0d28c6dcfa371f2f26b0e8143f085807ff4094482dd8aef9fe871",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 30.969000000040978
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "8dc5c6e8-b328-4cfd-9cbf-432f20b0a19e",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "0fb0734d3d19c50d0973cae19f46dba53649312964f4fd274e121092166e79aa",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:56:37.045894+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "b9c7cf39f92c4f1c1a9a490d59c0bc5ab51992c77f9a27da170c40243d886193",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4591,
+            "outputTokens": 912,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4588,
+            "reasoningTokens": 100,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2059600000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4588,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 912,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2059600000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4588,
+                  "inputTokens": 4591,
+                  "outputTokens": 912,
+                  "reasoningTokens": 100
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4588
+                  },
+                  "output": {
+                    "tokenCount": 912
+                  }
+                },
+                "totalNanoAiu": 2059600000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "0fb0734d3d19c50d0973cae19f46dba53649312964f4fd274e121092166e79aa",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 16.141000000061467
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "ada52161-0a1f-4f1f-a6ef-5935787ee1f1",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "0a5ed3db268992686364222b7076b77f826ff664929073ff32c85e6c8de02500",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:55:21.312398+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "b9dbca1b8f9de67cc0fee6dbf0b3384bae18d20c2be038466f684080686b75a0",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4621,
+            "outputTokens": 1285,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4618,
+            "reasoningTokens": 172,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2440100000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4618,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1285,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2440100000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4618,
+                  "inputTokens": 4621,
+                  "outputTokens": 1285,
+                  "reasoningTokens": 172
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4618
+                  },
+                  "output": {
+                    "tokenCount": 1285
+                  }
+                },
+                "totalNanoAiu": 2440100000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "0a5ed3db268992686364222b7076b77f826ff664929073ff32c85e6c8de02500",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 21.57799999997951
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "c4d79226-6e0c-4c12-917e-5c7623264a32",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "3a7e5cb6bba307f77bf9bc00943da7a2b61de60b73a37ad5d4ccf7c56e796e4c",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:51:39.984121+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "a27bd2dda6c16bf89933d10a69b496d286aa88cadbac9999688976dd590cbd02",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4235,
+            "outputTokens": 1702,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4232,
+            "reasoningTokens": 213,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2760600000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4232,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1702,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2760600000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4232,
+                  "inputTokens": 4235,
+                  "outputTokens": 1702,
+                  "reasoningTokens": 213
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4232
+                  },
+                  "output": {
+                    "tokenCount": 1702
+                  }
+                },
+                "totalNanoAiu": 2760600000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "3a7e5cb6bba307f77bf9bc00943da7a2b61de60b73a37ad5d4ccf7c56e796e4c",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 28.328000000095926
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "cc0425c0-3369-4610-9318-b33ca8da6827",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "f9ce9499868addfd60dbbd89bff626798b10615c45bdeeff73bff80a04913198",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:52:08.552193+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "13f75bfc9f2071922f32cf720c4d95a79e6557d12ed1fd5cecb4e96cbab39ba6",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4421,
+            "outputTokens": 2254,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4418,
+            "reasoningTokens": 339,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 3359100000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4418,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 2254,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 3359100000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4418,
+                  "inputTokens": 4421,
+                  "outputTokens": 2254,
+                  "reasoningTokens": 339
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4418
+                  },
+                  "output": {
+                    "tokenCount": 2254
+                  }
+                },
+                "totalNanoAiu": 3359100000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "f9ce9499868addfd60dbbd89bff626798b10615c45bdeeff73bff80a04913198",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 36.546999999904074
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "cc6fa947-bec9-4a95-a3b4-922dbbb13631",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "150eb099b19b23ccb1943feb6b2c735512fafad422a2efb296f8840017f8e840",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:48:38.427728+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "d6c0eceac24c50e818127cd3d14eb2b8308c0a6f7e162165410e6e53f1edcdd0",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 3917,
+            "outputTokens": 1318,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 3914,
+            "reasoningTokens": 123,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2297100000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 3914,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1318,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2297100000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 3914,
+                  "inputTokens": 3917,
+                  "outputTokens": 1318,
+                  "reasoningTokens": 123
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 3914
+                  },
+                  "output": {
+                    "tokenCount": 1318
+                  }
+                },
+                "totalNanoAiu": 2297100000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "150eb099b19b23ccb1943feb6b2c735512fafad422a2efb296f8840017f8e840",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 22.5
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "d65c9958-dd57-40a5-8261-7224f6bba106",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "b74dc717a1a9ca72ba8c75a0c5bab74f35aac2d40ad450f75265399f50d2313d",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:55:43.122356+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "170b2ab3eeaee8596a99fb1e01200674a672c6a9a9accb7180204a63c5c1c0a4",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4394,
+            "outputTokens": 1815,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4391,
+            "reasoningTokens": 281,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2913350000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4391,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1815,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2913350000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4391,
+                  "inputTokens": 4394,
+                  "outputTokens": 1815,
+                  "reasoningTokens": 281
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4391
+                  },
+                  "output": {
+                    "tokenCount": 1815
+                  }
+                },
+                "totalNanoAiu": 2913350000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "b74dc717a1a9ca72ba8c75a0c5bab74f35aac2d40ad450f75265399f50d2313d",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 29.625
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "d7083cc1-2bc1-4296-8595-1e76d1be547e",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "150eb099b19b23ccb1943feb6b2c735512fafad422a2efb296f8840017f8e840",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:52:45.394066+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "04af66379cad314a349d4046bdedaa5636fbf68af40e3d6ea0f73c43d534f554",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4068,
+            "outputTokens": 1466,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4065,
+            "reasoningTokens": 99,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2482850000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4065,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1466,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2482850000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4065,
+                  "inputTokens": 4068,
+                  "outputTokens": 1466,
+                  "reasoningTokens": 99
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4065
+                  },
+                  "output": {
+                    "tokenCount": 1466
+                  }
+                },
+                "totalNanoAiu": 2482850000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "150eb099b19b23ccb1943feb6b2c735512fafad422a2efb296f8840017f8e840",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 24.89000000001397
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "df190e9f-4f6c-4173-b42f-2a31c290ed46",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "402ce9c39f8ae696b5653a65af85097b955c98b580e0545f31faa27d55763671",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:54:12.362292+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "66ca7d6940c00ac2aacac77e43d12dabb64ecedbbb1d280237621e5c7aa3f22d",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 3983,
+            "outputTokens": 2295,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 3980,
+            "reasoningTokens": 259,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 3290600000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 3980,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 2295,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 3290600000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 3980,
+                  "inputTokens": 3983,
+                  "outputTokens": 2295,
+                  "reasoningTokens": 259
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 3980
+                  },
+                  "output": {
+                    "tokenCount": 2295
+                  }
+                },
+                "totalNanoAiu": 3290600000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "402ce9c39f8ae696b5653a65af85097b955c98b580e0545f31faa27d55763671",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 36.65700000000652
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-parser-v3\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "e13786bc-3375-40e5-8763-999683670453",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+        "user_sha256": "6500187e5e04491249863e14b56bdf40ed3b98938b8bf8542eec7dbfee254380",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:51:20.503942+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "4518b81c51216f18a39c55edfcfcc058be4bf136dbf7186cbef4bf5209311c74",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 4166,
+            "outputTokens": 1034,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 4163,
+            "reasoningTokens": 194,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 2075350000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 4163,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 1034,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 2075350000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 4163,
+                  "inputTokens": 4166,
+                  "outputTokens": 1034,
+                  "reasoningTokens": 194
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 4163
+                  },
+                  "output": {
+                    "tokenCount": 1034
+                  }
+                },
+                "totalNanoAiu": 2075350000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "6500187e5e04491249863e14b56bdf40ed3b98938b8bf8542eec7dbfee254380",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "12abdae8f2a9ab95553157eae32400950ad05baa253da65704c3a459d4a84613",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 19.07799999997951
+      }
+    },
+    {
+      "sources": [
+        "runtime\\benchmark-initial\\papers.authorship.jsonl"
+      ],
+      "receipt": {
+        "provider": "github-copilot",
+        "sdk_version": "1.0.35",
+        "runtime_version": "1.0.112",
+        "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+        "capabilities": {
+          "text": true,
+          "system_message": "replace_requested",
+          "json_schema": "prompt_guidance_and_local_validation",
+          "conversation": "fresh_session_per_request",
+          "tools": false,
+          "streaming_api": false,
+          "native_structured_output": false,
+          "sampling_controls": false,
+          "max_output_tokens": false,
+          "reasoning_effort": "catalog_validated_when_supplied",
+          "adapter_retries": 0,
+          "internal_http_retries": "unknown",
+          "raw_provider_equivalence": false
+        },
+        "session_id": "e82ca8e1-783a-4810-8571-f29fd4c7cf24",
+        "requested_model": "gpt-6.1-sol",
+        "observed_model": "gpt-6.1-sol",
+        "requested_reasoning_effort": null,
+        "system_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+        "user_sha256": "402ce9c39f8ae696b5653a65af85097b955c98b580e0545f31faa27d55763671",
+        "dispatched": true,
+        "session_deleted": true,
+        "adapter_attempts": 1,
+        "started_at": "2026-12-02T03:49:50.945949+00:00",
+        "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+        "response_sha256": "f4f9f8f02654f595fec21a486e7d8feba7cc31394d2e369d7140c07734a819ec",
+        "event_counts": {
+          "session.start": 1,
+          "session.managed_settings_resolved": 1,
+          "session.skills_loaded": 1,
+          "commands.changed": 3,
+          "session.info": 1,
+          "session.tools_updated": 2,
+          "pending_messages.modified": 2,
+          "session.mcp_servers_loaded": 1,
+          "user.message": 1,
+          "system.message": 1,
+          "model.turn_started": 1,
+          "assistant.turn_start": 1,
+          "session.usage_info": 1,
+          "model.call_start": 1,
+          "model.model_call_started": 1,
+          "model.captured_assignment_context": 1,
+          "assistant.usage": 1,
+          "model.model_call_success": 1,
+          "model.telemetry": 1,
+          "model.call_finished": 1,
+          "model.message": 1,
+          "assistant.message": 1,
+          "assistant.reasoning": 1,
+          "model.response": 1,
+          "model.call_final_result": 1,
+          "model.turn_ended": 1,
+          "assistant.turn_end": 1,
+          "model.messages_snapshot": 1,
+          "session.usage_checkpoint": 1,
+          "assistant.idle": 1,
+          "session.idle": 1
+        },
+        "inference_calls_observed": 1,
+        "usage": [
+          {
+            "model": "gpt-6.1-sol",
+            "responseModel": "gpt-6.1-sol",
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "inputTokens": 3832,
+            "outputTokens": 2235,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 3829,
+            "reasoningTokens": 331,
+            "cost": 1.0,
+            "copilotUsage": {
+              "totalNanoAiu": 3192850000.0,
+              "tokenDetails": [
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 200000000000,
+                  "tokenCount": 3,
+                  "tokenType": "input",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 10000000000,
+                  "tokenCount": 0,
+                  "tokenType": "cache_read",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 250000000000,
+                  "tokenCount": 3829,
+                  "tokenType": "cache_write",
+                  "model": "gpt-6.1-sol"
+                },
+                {
+                  "batchSize": 1000000,
+                  "costPerBatch": 1000000000000,
+                  "tokenCount": 2235,
+                  "tokenType": "output",
+                  "model": "gpt-6.1-sol"
+                }
+              ]
+            },
+            "reasoningEffort": "medium",
+            "finishReason": "stop",
+            "isByok": false,
+            "availableToolCount": 0
+          }
+        ],
+        "accounting_checkpoint": {
+          "totalNanoAiu": 3192850000.0,
+          "totalPremiumRequests": 1.0,
+          "providerModelMetrics": [
+            {
+              "metrics": {
+                "requests": {
+                  "cost": 1.0,
+                  "count": 1
+                },
+                "usage": {
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 3829,
+                  "inputTokens": 3832,
+                  "outputTokens": 2235,
+                  "reasoningTokens": 331
+                },
+                "aiCreditsStatus": "complete",
+                "tokenDetails": {
+                  "input": {
+                    "tokenCount": 3
+                  },
+                  "cache_read": {
+                    "tokenCount": 0
+                  },
+                  "cache_write": {
+                    "tokenCount": 3829
+                  },
+                  "output": {
+                    "tokenCount": 2235
+                  }
+                },
+                "totalNanoAiu": 3192850000.0
+              },
+              "modelId": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "modelDisplayName": "GPT-6.1 Sol"
+            }
+          ]
+        },
+        "boundary_violation": null,
+        "message_audit": [
+          {
+            "kind": "user.message",
+            "role": null,
+            "content_sha256": "402ce9c39f8ae696b5653a65af85097b955c98b580e0545f31faa27d55763671",
+            "matches_sdk_input": true
+          },
+          {
+            "kind": "system.message",
+            "role": "system",
+            "content_sha256": "b2e9d05c68fd5baf8c2284fef6846cc508a748ce217291aa39593a8d66a616e1",
+            "matches_sdk_input": true
+          }
+        ],
+        "tool_counts_observed": [
+          0
+        ],
+        "http_attempts": null,
+        "usd_cost": null,
+        "elapsed_seconds": 36.51500000001397
+      }
+    }
+  ]
+}

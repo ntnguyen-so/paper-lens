@@ -18,7 +18,7 @@ def test_snapshot_identity_tracks_evidence_and_preserves_partial_counts(tmp_path
     connection = sqlite3.connect(database)
     connection.executescript(
         "CREATE TABLE papers(id TEXT,payload TEXT);"
-        "CREATE TABLE chunks(id TEXT,payload TEXT);"
+        "CREATE TABLE chunks(id TEXT,paper_id TEXT,payload TEXT);"
         "CREATE TABLE provenance(chunk_id TEXT,blocks TEXT);"
         "CREATE TABLE corpus_meta(key TEXT,value TEXT);"
     )
@@ -27,7 +27,8 @@ def test_snapshot_identity_tracks_evidence_and_preserves_partial_counts(tmp_path
         ("paper", json.dumps({"id": "paper", "status": "parsed", "abstract": "Metadata abstract"})),
     )
     connection.execute(
-        "INSERT INTO chunks VALUES (?,?)", ("chunk", json.dumps({"text": "Source passage"}))
+        "INSERT INTO chunks VALUES (?,?,?)",
+        ("chunk", "paper", json.dumps({"text": "Source passage"})),
     )
     connection.execute("INSERT INTO provenance VALUES (?,?)", ("chunk", "[[1,2]]"))
     connection.commit()
@@ -45,4 +46,20 @@ def test_snapshot_identity_tracks_evidence_and_preserves_partial_counts(tmp_path
     assert before["corpus_sha256"] != after["corpus_sha256"]
     with pytest.raises(FileExistsError):
         snapshots.snapshot(database, before_path)
+    connection.execute(
+        "INSERT INTO papers VALUES (?,?)",
+        ("pending", json.dumps({"id": "pending", "status": "discovered"})),
+    )
+    connection.commit()
+    parsed = snapshots.snapshot(database, tmp_path / "parsed.json", parsed_only=True)
+    connection.execute(
+        "UPDATE papers SET payload=? WHERE id='pending'",
+        (json.dumps({"id": "pending", "status": "downloaded"}),),
+    )
+    connection.commit()
+    changed_download = snapshots.snapshot(
+        database, tmp_path / "changed-download.json", parsed_only=True
+    )
+    assert parsed["metadata_records"] == 1
+    assert parsed["corpus_sha256"] == changed_download["corpus_sha256"]
     connection.close()

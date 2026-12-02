@@ -1,0 +1,43 @@
+{
+  "status": "frozen_before_model_evaluation",
+  "cases": "papers.jsonl",
+  "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+  "count": 160,
+  "splits": {"dev": 60, "test": 100},
+  "kinds": {
+    "single": 60,
+    "cross": 40,
+    "numeric": 20,
+    "insufficient": 20,
+    "false_premise": 10,
+    "adversarial_query": 10
+  },
+  "annotation": "AI_source_grounded_draft",
+  "reviewed_by_human": false,
+  "authoring_pool": {
+    "parsed_papers": 118,
+    "chunks": 7033,
+    "manifest": "../corpus/control-sources.json",
+    "corpus_sha256": "eb08a2d6380d7f237317d6f6f3265924dcd710e30778e7001cf62e55f5045721"
+  },
+  "validated": [
+    "160 unique case IDs and normalized questions",
+    "33 development and 54 test supporting-paper families, with no overlap",
+    "Every evidence quote occurs literally in its supplied paper",
+    "All annotations explicitly record the absence of human review"
+  ],
+  "editorial_correction": {
+    "case_id": "test-numeric-011",
+    "method": "AI_source_whitespace_adjudication",
+    "change": "Restored one source blank-line LF; words, Unicode and numbers unchanged",
+    "receipt": "papers.authorship.jsonl line 207",
+    "original_records": "Response/rejection lines 205/206 remain unchanged"
+  },
+  "limitations": [
+    "Same-family AI authorship can bias the benchmark.",
+    "Future-result absence controls are easier than general unanswerability.",
+    "Query injection does not test injected source documents.",
+    "Literal source alignment establishes provenance, not expert correctness.",
+    "The supporting-paper pool precedes the full distractor collection."
+  ]
+}

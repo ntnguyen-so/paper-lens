@@ -44,7 +44,7 @@
     "test_selected_mode": 100,
     "test_none_control": 20,
     "test_oracle_control": 20,
-    "controls": "First 20 cases in frozen test order, paired across conditions. The none condition uses the same evidence-only prompt, so it tests abstention rather than unconstrained model knowledge.",
+    "controls": "First 20 cases in frozen test order, paired across conditions. The none condition uses the same evidence-only prompt, so it tests abstention rather than unconstrained model knowledge. These retrieval-independent controls may execute while additional distractors download: record the frozen supporting-paper hashes and original run state, then verify those papers and passages against the final corpus. Only retrieval-dependent conditions require the final complete index.",
     "judge": "Optional same-family AI proxy on paired controls and a disclosed test sample; never expert-verified.",
     "report": [
       "answerability",
@@ -56,5 +56,5 @@
       "failures and partial results"
     ]
   },
-  "test_policy": "Freeze case and corpus hashes before comparisons. Report every test run. Any test-informed change invalidates an untouched-holdout claim."
+  "test_policy": "Freeze cases before model evaluation. Freeze the complete corpus before retrieval comparisons, and freeze supporting evidence before retrieval-independent controls. Report every test run and corpus identity. Any test-informed change invalidates an untouched-holdout claim."
 }

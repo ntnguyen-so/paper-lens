@@ -121,6 +121,10 @@ PyMuPDF preserves page/block locators. Complex tables, equations and reading
 order require additional scrutiny. Interpret experimental findings in their
 reported setting.
 
+PyMuPDF is dual-licensed under AGPL 3.0 or an Artifex commercial license.
+Review those terms before distributing or publicly hosting an application that
+uses it.
+
 [The research and delivery plan](docs/PLAN.md) records the source research,
 design alternatives and original targets. The current authenticated demo binds
 to loopback; a public deployment needs its own service-authentication and usage

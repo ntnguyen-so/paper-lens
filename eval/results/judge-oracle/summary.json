@@ -1,0 +1,191 @@
+{
+  "overall": {
+    "attempted": 20,
+    "judged": 18,
+    "errors": 2,
+    "ai_proxy": true,
+    "expert_verified": false,
+    "case_judgment_coverage": {
+      "numerator": 18,
+      "denominator": 20,
+      "value": 0.9
+    },
+    "claim_support_proxy_judged_only": {
+      "numerator": 28,
+      "denominator": 28,
+      "value": 1.0
+    },
+    "expected_point_coverage_proxy_judged_only": {
+      "numerator": 37,
+      "denominator": 39,
+      "value": 0.9487179487179487
+    },
+    "known_claims_in_unjudged_cases": 5,
+    "unjudged_cases_unknown_claim_count": 0,
+    "expected_points_in_unjudged_cases": 6,
+    "expected_points_all_cases": 45,
+    "statuses": {
+      "judge_failed": 2,
+      "judged": 18
+    },
+    "latency_seconds": {
+      "count": 20,
+      "p50": 7.106450900027994,
+      "p95": 12.942479994951281
+    }
+  },
+  "by_mode": {
+    "oracle": {
+      "attempted": 20,
+      "judged": 18,
+      "errors": 2,
+      "ai_proxy": true,
+      "expert_verified": false,
+      "case_judgment_coverage": {
+        "numerator": 18,
+        "denominator": 20,
+        "value": 0.9
+      },
+      "claim_support_proxy_judged_only": {
+        "numerator": 28,
+        "denominator": 28,
+        "value": 1.0
+      },
+      "expected_point_coverage_proxy_judged_only": {
+        "numerator": 37,
+        "denominator": 39,
+        "value": 0.9487179487179487
+      },
+      "known_claims_in_unjudged_cases": 5,
+      "unjudged_cases_unknown_claim_count": 0,
+      "expected_points_in_unjudged_cases": 6,
+      "expected_points_all_cases": 45,
+      "statuses": {
+        "judge_failed": 2,
+        "judged": 18
+      },
+      "latency_seconds": {
+        "count": 20,
+        "p50": 7.106450900027994,
+        "p95": 12.942479994951281
+      }
+    }
+  },
+  "metadata": {
+    "created_utc": "2026-12-02T04:41:28Z",
+    "config": {
+      "task": "judge",
+      "split": "test",
+      "limit_count": 20,
+      "requested_model": "gpt-6.1-sol",
+      "judge_method": "AI_judge_proxy_v1",
+      "ordering": "frozen cases file, not answers file"
+    },
+    "database": null,
+    "database_bytes": null,
+    "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+    "git_commit": "fde20f6663b03508f6c21a6d4586ec5912c3e867",
+    "git_dirty": true,
+    "evaluator_sha256": "944dfc9de5dbdb96292ffa2c13b9988417cedf974754203aa90436bd90d3a583",
+    "hardware": {
+      "os": "Windows-11-10.0.26200-SP0",
+      "machine": "AMD64",
+      "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+      "logical_cpus": 14,
+      "python": "3.12.13 (main, Mar 24 2026, 22:57:53) [MSC v.1944 64 bit (AMD64)]",
+      "packages": {
+        "paper-lens": "0.1.0",
+        "numpy": "2.5.5",
+        "fastembed": "0.9.1",
+        "github-copilot-sdk": "1.0.35",
+        "pymupdf": "2.2"
+      }
+    },
+    "runtime": {
+      "concurrency": 1,
+      "cache_policy": "sequential; no warmup or cache reset",
+      "thread_env": {
+        "OMP_NUM_THREADS": null,
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null
+      }
+    },
+    "cost_usd": null,
+    "cost_note": "Unknown; retain provider usage/credit receipts, not USD estimates.",
+    "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence.",
+    "answers_sha256": "18b537f5787c97069246d118d9b66b1ef97bf372896d9851b0df552562890865",
+    "answers_path": "C:\\Users\\thanh\\paper-lens\\eval\\results\\test-oracle\\results.jsonl",
+    "protocol_sha256": "dbf9adec25202d0d77a362c7a4cb8a5486c44ef05580e5601f9b80374c4d9a48",
+    "protocol": {
+      "status": "declared_before_benchmark_authorship_and_retrieval_measurement",
+      "corpus_target": 1000,
+      "benchmark": {
+        "cases": 160,
+        "dev": 60,
+        "test": 100,
+        "split_unit": "paper_family",
+        "author": "gpt-6.1-sol",
+        "annotation": "AI_source_grounded_draft",
+        "reviewed_by_human": false,
+        "limitations": [
+          "AI authorship does not satisfy the original human-reviewed target.",
+          "Source selection comes from the initial collection, independently of retrieval rankings.",
+          "Query-injection cases do not establish resistance to injected documents.",
+          "The author and answer model belong to the same model family."
+        ]
+      },
+      "retrieval": {
+        "modes": [
+          "bm25",
+          "dense",
+          "hybrid",
+          "rerank"
+        ],
+        "application_context_count": 8,
+        "evaluation_limit": 8,
+        "splits": [
+          "dev",
+          "test"
+        ],
+        "primary": "evidence_recall_at_8",
+        "secondary": [
+          "all_evidence_coverage_at_8",
+          "all_required_sources_at_8",
+          "mrr_at_8",
+          "passage-expanded ndcg_at_8",
+          "latency"
+        ],
+        "selection": "Use dev results only. Among methods within 0.02 absolute mean evidence coverage of the best method meeting warm retrieval p95 <= 2 seconds, choose the simplest in order bm25, dense, hybrid, rerank. If no method meets the latency guardrail, report that failure and choose the best measured quality-latency trade-off explicitly.",
+        "latency": {
+          "timed_requests_per_mode": 100,
+          "warmup_requests_per_mode": 5,
+          "batch_size": 1,
+          "concurrency": 1,
+          "model_downloads": "reported separately from warm timing"
+        }
+      },
+      "generation": {
+        "model": "gpt-6.1-sol",
+        "dev_selected_mode": 60,
+        "test_selected_mode": 100,
+        "test_none_control": 20,
+        "test_oracle_control": 20,
+        "controls": "First 20 cases in frozen test order, paired across conditions. The none condition uses the same evidence-only prompt, so it tests abstention rather than unconstrained model knowledge. These retrieval-independent controls may execute while additional distractors download: record the frozen supporting-paper hashes and original run state, then verify those papers and passages against the final corpus. Only retrieval-dependent conditions require the final complete index.",
+        "judge": "Optional same-family AI proxy on paired controls and a disclosed test sample; never expert-verified.",
+        "report": [
+          "answerability",
+          "mechanical citation resolution",
+          "semantic support proxy when executed",
+          "expected-point coverage proxy when executed",
+          "latency",
+          "observed tokens and Copilot accounting",
+          "failures and partial results"
+        ]
+      },
+      "test_policy": "Freeze cases before model evaluation. Freeze the complete corpus before retrieval comparisons, and freeze supporting evidence before retrieval-independent controls. Report every test run and corpus identity. Any test-informed change invalidates an untouched-holdout claim."
+    },
+    "ai_proxy": true,
+    "expert_verified": false
+  },
+  "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence."
+}

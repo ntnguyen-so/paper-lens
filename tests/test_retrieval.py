@@ -3,6 +3,7 @@ import json
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 import numpy as np
@@ -11,12 +12,15 @@ import pytest
 from paper_lens.ingest import save_paper
 from paper_lens.models import Chunk, Paper
 from paper_lens.retrieval import (
+    QUERY_PREFIX,
     IndexUnavailable,
     RetrievalIndex,
     build_embeddings,
     connect,
+    embedding_text,
     initialize,
     snapshot_path,
+    token_count,
 )
 
 
@@ -226,3 +230,83 @@ def test_encoder_identity_is_checked_once_and_changed_snapshot_is_rechecked(corp
     with pytest.raises(IndexUnavailable, match="artifacts differ.*rebuild"):
         index.search("retrieval", mode="dense")
     assert query_encoder.identity_reads == 1
+
+
+@pytest.mark.parametrize("mode", ["dense", "hybrid", "rerank"])
+def test_query_budget_includes_prefix_and_rejects_without_encoding_or_reconfiguring(corpus, mode):
+    from tokenizers import Tokenizer, models, pre_tokenizers, processors
+
+    encoder = Encoder()
+    tokenizer = Tokenizer(
+        models.WordLevel({"[UNK]": 0, "[CLS]": 1, "[SEP]": 2, "q": 3}, unk_token="[UNK]")
+    )
+    tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    tokenizer.post_processor = processors.TemplateProcessing(
+        single="[CLS] $A [SEP]",
+        pair="[CLS] $A [SEP] $B:1 [SEP]:1",
+        special_tokens=[("[CLS]", 1), ("[SEP]", 2)],
+    )
+    encoder.model = SimpleNamespace(tokenizer=tokenizer)
+    build_embeddings(corpus, encoder=encoder)
+    tokenizer.enable_truncation(max_length=512)
+    before_calls, before_config = encoder.calls, tokenizer.truncation
+
+    class ForbiddenReranker:
+        def rerank(self, query, documents):
+            raise AssertionError("Over-budget query must be rejected before reranking")
+
+    index = RetrievalIndex(corpus, encoder=encoder, reranker=ForbiddenReranker())
+    query = "q " * (512 - token_count(encoder, QUERY_PREFIX) + 1)
+    assert len(query) < 4000
+    assert token_count(encoder, query) <= 512
+    assert tokenizer.encode(QUERY_PREFIX + query).overflowing
+    with pytest.raises(ValueError, match="Query exceeds.*512-token"):
+        index.search(query, mode=mode)
+    assert encoder.calls == before_calls
+    assert tokenizer.truncation == before_config
+    assert index.search(query.removesuffix("q "), mode="dense")
+    assert tokenizer.truncation == before_config
+
+
+def test_rerank_pair_budget_rejects_native_overflow_without_reconfiguring(corpus):
+    from tokenizers import Tokenizer, models, pre_tokenizers, processors
+
+    tokenizer = Tokenizer(
+        models.WordLevel({"[UNK]": 0, "[CLS]": 1, "[SEP]": 2, "q": 3}, unk_token="[UNK]")
+    )
+    tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
+    tokenizer.post_processor = processors.TemplateProcessing(
+        single="[CLS] $A [SEP]",
+        pair="[CLS] $A [SEP] $B:1 [SEP]:1",
+        special_tokens=[("[CLS]", 1), ("[SEP]", 2)],
+    )
+    tokenizer.enable_truncation(max_length=512)
+    chunk = RetrievalIndex(corpus).get_chunk("c1").model_copy(update={"text": "passage " * 330})
+    with connect(corpus) as db:
+        db.execute("UPDATE chunks SET payload=? WHERE id=?", (chunk.model_dump_json(), chunk.id))
+        db.execute("UPDATE chunks_fts SET text=? WHERE id=?", (chunk.text, chunk.id))
+    encoder = Encoder()
+    build_embeddings(corpus, encoder=encoder)
+
+    class Reranker:
+        def __init__(self):
+            self.model = SimpleNamespace(tokenizer=tokenizer)
+            self.calls = 0
+
+        def rerank(self, query, documents):
+            self.calls += 1
+            return [0.0] * len(documents)
+
+    reranker = Reranker()
+    index = RetrievalIndex(corpus, encoder=encoder, reranker=reranker)
+    query = "q " * 200
+    assert len(tokenizer.encode(QUERY_PREFIX + query).ids) < 512
+    assert tokenizer.encode(query, embedding_text(chunk)).overflowing
+    before_config = tokenizer.truncation
+    with pytest.raises(ValueError, match="Query/passage pair exceeds.*512-token"):
+        index.search(query, mode="rerank")
+    assert reranker.calls == 0
+    assert tokenizer.truncation == before_config
+    assert index.search("retrieval", mode="rerank")
+    assert reranker.calls == 1
+    assert tokenizer.truncation == before_config

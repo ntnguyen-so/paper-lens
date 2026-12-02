@@ -1,0 +1,2 @@
+# Preserve measured artifact bytes for their recorded SHA-256 identities.
+eval/** -text whitespace=cr-at-eol
