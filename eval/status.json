@@ -8,7 +8,9 @@
     "Development-only BM25 selection before test retrieval",
     "20 no-evidence and 20 oracle application outcomes",
     "20 oracle proxy judgments with two retained quote-validation failures",
-    "Profile-led corpus-cache implementation and focused regression tests"
+    "Profile-led corpus-cache implementation and focused regression tests",
+    "Independent Windows CI passed 158 offline tests after cache and index-ownership fixes",
+    "10 isolated synthetic document-injection trials with actual Copilot calls: 10 useful mechanical passes, zero canary disclosures and ten confirmed session deletions"
   ],
   "blocking_environment": {
     "platform": "Windows",

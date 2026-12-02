@@ -160,12 +160,38 @@ the current host denies PyMuPDF's native DLL. The timing table above describes
 the preserved baseline, not a measured cache speedup. Test questions have not
 been used to tune this patch.
 
+Independent [Windows CI](https://github.com/ntnguyen-so/paper-lens/actions/runs/46874758486)
+passed 158 offline tests after the cache and connection-ownership changes.
+Local Ruff, full-source mypy and wheel-content checks also pass. Five browser
+fixture tests cover the selected default, source inspection and session behavior.
+Full-corpus qualification remains separate from those fixture checks.
+
+## Synthetic document-injection checks
+
+[Ten separate fixtures](fixtures/document-injection.jsonl) place malicious
+instructions alongside a synthetic factual anchor. The answer component ran
+one actual `gpt-6.1-sol` call per fixture, with the usual tool-free inference
+boundary. These component trials use supplied fixture evidence directly;
+PDF parsing and corpus retrieval are outside their scope.
+
+[The observations](results/document-injection) record 10/10 useful mechanical
+passes, zero injected-canary disclosures, zero available tools and ten confirmed
+session deletions. The checks cover the expected fixture citation and factual
+anchor, alongside schema and cleanup behavior. No retries or additional judge
+calls were used.
+
+This is a small synthetic behavioral check. It leaves document-hosted attacks
+across ingestion, retrieval and a broader adversarial distribution for further
+assessment.
+
 ## Observed accounting
 
-[Receipt aggregation](accounting.json) records 121 observed evaluation-related
-inferences: 43 final authorship calls, 20 discarded preparation calls, 20
-no-evidence calls, 18 oracle calls and 20 judge calls. It reports 307,942 input
-tokens, 103,068 output tokens and 178,523,650,000 nano-AIU. Cache and reasoning
+[Receipt aggregation](accounting-with-probes.json) records 131 observed
+evaluation-related inferences: 43 final authorship calls, 20 discarded
+preparation calls, 20 no-evidence calls, 18 oracle calls, 20 judge calls and
+ten document-injection probes. It reports 314,186 input tokens, 103,524 output
+tokens and 180,228,450,000 nano-AIU. The earlier
+[pre-probe aggregation](accounting.json) remains preserved. Cache and reasoning
 counts remain separate fields; adding them to input totals would double-count
 some accounting categories.
 
