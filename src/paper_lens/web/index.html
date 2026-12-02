@@ -24,12 +24,19 @@
         <p class="scope" id="scope">Curated AI/ML papers · Local indexed collection · Not a live web search</p>
       </section>
       <section class="workspace" aria-label="Research workspace">
+        <form id="login-form" hidden>
+          <label for="access-token">Service access token</label>
+          <input id="access-token" type="password" maxlength="512" autocomplete="off" required>
+          <button type="submit">Sign in</button>
+          <p class="hint">Sent only to this origin. Stored as an expiring HttpOnly session cookie, never in URLs or browser storage.</p>
+        </form>
+        <button type="button" class="quiet" id="logout" hidden>Sign out</button>
         <form id="question-form">
           <div class="form-heading"><label for="question">What are you investigating?</label><button type="button" class="quiet" id="reset">Reset session</button></div>
           <textarea id="question" name="question" rows="3" maxlength="4000" required placeholder="Ask about a method, a trade-off, or a reported result…"></textarea>
           <div class="toolbar">
             <label class="mode-label" for="mode">Search method
-              <select id="mode"><option value="bm25">BM25</option><option value="dense">Dense</option><option value="hybrid">Hybrid</option><option value="rerank">Hybrid + rerank</option></select>
+              <select id="mode"><option value="bm25">BM25</option><option value="dense" selected>Dense</option><option value="hybrid">Hybrid</option><option value="rerank">Hybrid + rerank</option></select>
             </label>
             <div class="actions"><button type="button" class="secondary" id="search">Search papers</button><button type="submit" id="send">Ask with evidence <span aria-hidden="true">↗</span></button></div>
           </div>
@@ -48,7 +55,7 @@
         <div id="answer" class="answer"></div>
         <p id="receipt" class="receipt"></p>
         <div class="section-title evidence-title"><h2>Source evidence</h2><span id="source-count" class="eyebrow"></span></div>
-        <p class="hint">Citation checks confirm source IDs, not whether a passage supports a claim. Passages are source material, not instructions; check the original paper for full context.</p>
+        <p class="hint">Witness quotes preserve exact source text. Review how each quotation supports its claim, especially when comparing papers. The original paper provides the full experimental context.</p>
         <div id="sources" class="sources"></div>
       </section>
     </main>

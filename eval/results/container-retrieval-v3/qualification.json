@@ -1,0 +1,68 @@
+{
+  "image": "sha256:d348ad93b74bd6fc94ec9b990563f565457ae58a4148b093d7ce670233dfb8d9",
+  "corpus_release": "corpus-original-7e023f7",
+  "database_sha256": "faa1b180e986e0347a99afb43586f8c4f5c98f327a59da1d683bdeb117227049",
+  "configuration": {
+    "memory": "2g",
+    "cpus": 2,
+    "tmpfs": "64m",
+    "filesystem": "native Linux named volume mounted read-only"
+  },
+  "inference_calls": 0,
+  "query": "What problem does AnglE address in text embeddings?",
+  "results": [
+    {
+      "mode": "dense",
+      "elapsed_seconds": 51.0369124,
+      "chunk_ids": [
+        "8a8f5299cc9d6ded021ac411",
+        "3137084214fd61127b7946f2"
+      ],
+      "titles": [
+        "AnglE-optimized Text Embeddings",
+        "AnglE-optimized Text Embeddings"
+      ],
+      "scores": [
+        {
+          "dense": 0.8550187945365906
+        },
+        {
+          "dense": 0.8450281023979187
+        }
+      ],
+      "non_root_uid": 10001,
+      "read_only_rootfs": true,
+      "read_only_models": true,
+      "read_only_release": true
+    },
+    {
+      "mode": "rerank",
+      "elapsed_seconds": 102.6293178,
+      "chunk_ids": [
+        "fef6f8cb16dd326341e02611",
+        "3137084214fd61127b7946f2"
+      ],
+      "titles": [
+        "AnglE-optimized Text Embeddings",
+        "AnglE-optimized Text Embeddings"
+      ],
+      "scores": [
+        {
+          "bm25": 23.13622069837006,
+          "dense": 0.8391247987747192,
+          "rerank": 7.0247931480407715
+        },
+        {
+          "bm25": 17.343750203760127,
+          "dense": 0.8450281023979187,
+          "rerank": 4.813263416290283
+        }
+      ],
+      "non_root_uid": 10001,
+      "read_only_rootfs": true,
+      "read_only_models": true,
+      "read_only_release": true
+    }
+  ],
+  "retained_failure": "Windows bind-mounted cold search was stopped after unexpectedly slow filesystem I/O; observed wait location p9_client_rpc. No inference was dispatched. Native-volume results are a separate measurement, not a replacement."
+}

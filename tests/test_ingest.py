@@ -8,6 +8,7 @@ import httpx
 import pymupdf
 import pytest
 
+from paper_lens import ingest
 from paper_lens.ingest import (
     allowed_license,
     discover,
@@ -430,3 +431,222 @@ def test_multiline_numbered_and_small_caps_headings_without_title_or_stale_abstr
     assert continuation.section == ""
     assert components.section == "A. Component Overview"
     assert all(chunk.section != "A Retrieval Pipeline" for chunk in chunks)
+
+
+def test_targeted_parse_filters_before_limit_and_preserves_unselected_papers(workspace):
+    root, database = workspace
+    before = paper(id="2501.00001")
+    target = paper(id="2501.99999")
+    save_paper(database, before)
+    save_paper(database, target)
+    assert download(database, root, client=Client(pdf_bytes(TEXT))) == {"downloaded": 2}
+    with pytest.raises(ValueError, match="Unknown paper ID"):
+        parse(
+            database,
+            root,
+            paper_ids=[target.id, "unknown"],
+            count_tokens=lambda text: len(text.split()),
+        )
+    assert parse(
+        database,
+        root,
+        limit=1,
+        paper_ids=[target.id, target.id],
+        count_tokens=lambda text: len(text.split()),
+        ocr="off",
+    ) == {"parsed": 1}
+    index = RetrievalIndex(database)
+    try:
+        statuses = {record.id: record.status for record in index.list_papers()}
+        assert statuses == {before.id: "downloaded", target.id: "parsed"}
+        assert {chunk.paper_id for chunk in index.list_chunks()} == {target.id}
+        with connect(database) as db:
+            reports = dict(db.execute("SELECT key,value FROM corpus_meta WHERE key LIKE 'parse:%'"))
+        assert list(reports) == [f"parse:{target.id}"]
+        report = json.loads(reports[f"parse:{target.id}"])
+        assert report["page_count"] == 1
+        assert report["qualification"] == "complete"
+        assert report["ocr"]["mode"] == "off"
+    finally:
+        index.close()
+
+
+def test_ingestion_cli_forwards_ocr_targets_and_incremental_snapshot(
+    workspace, monkeypatch, capsys
+):
+    root, database = workspace
+    calls = []
+
+    def fake_parse(*args, **kwargs):
+        calls.append(("parse", args, kwargs))
+        return {"parsed": 2}
+
+    def fake_build(*args, **kwargs):
+        calls.append(("index", args, kwargs))
+        return {"status": "built"}
+
+    monkeypatch.setattr(ingest, "parse", fake_parse)
+    monkeypatch.setattr(ingest, "build_embeddings", fake_build)
+    ingest.main(
+        [
+            "parse",
+            "--database",
+            str(database),
+            "--data",
+            str(root),
+            "--limit",
+            "2",
+            "--force",
+            "--ocr",
+            "required",
+            "--allow-partial",
+            "--paper-id",
+            "one",
+            "--paper-id",
+            "two",
+        ]
+    )
+    assert json.loads(capsys.readouterr().out) == {"parsed": 2}
+    assert calls[-1] == (
+        "parse",
+        (database, root),
+        {
+            "limit": 2,
+            "force": True,
+            "ocr": "required",
+            "allow_partial": True,
+            "paper_ids": ["one", "two"],
+        },
+    )
+    previous = root / "archived.sqlite"
+    ingest.main(
+        [
+            "index",
+            "--database",
+            str(database),
+            "--force",
+            "--previous-database",
+            str(previous),
+        ]
+    )
+    assert json.loads(capsys.readouterr().out) == {"status": "built"}
+    assert calls[-1] == ("index", (database,), {"force": True, "previous_database": previous})
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_bulk_chunk_cleanup_is_bounded_atomic_and_keeps_other_papers(workspace, rollback):
+    _, database = workspace
+    target, survivor = paper(id="target"), paper(id="survivor")
+    for record in (target, survivor):
+        save_paper(database, record)
+    chunks = [
+        Chunk(
+            id=f"passage-{number}",
+            paper_id=target.id if number < 50 else survivor.id,
+            title="Study",
+            text=f"Evidence passage {number}",
+            page_start=1,
+            page_end=1,
+            source_url=target.source_url,
+        )
+        for number in range(60)
+    ]
+    with connect(database) as db:
+        db.execute("UPDATE papers SET parse_key='retained'")
+        for chunk in chunks:
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (
+                    chunk.id,
+                    chunk.paper_id,
+                    chunk.model_dump_json(),
+                ),
+            )
+            db.execute(
+                "INSERT INTO provenance VALUES (?,?)",
+                (
+                    chunk.id,
+                    json.dumps([{"page": 1, "block": chunk.id}]),
+                ),
+            )
+        # FTS rowids deliberately differ from chunks rowids.
+        for chunk in reversed(chunks):
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (
+                    chunk.id,
+                    chunk.title,
+                    chunk.section,
+                    chunk.text,
+                ),
+            )
+        survivor_fts = [
+            tuple(row)
+            for row in db.execute(
+                "SELECT rowid,id,text FROM chunks_fts WHERE id IN "
+                "(SELECT id FROM chunks WHERE paper_id=?) ORDER BY rowid",
+                (survivor.id,),
+            )
+        ]
+    traced = []
+    try:
+        with connect(database) as db:
+            db.set_trace_callback(traced.append)
+            ingest._clear_chunks(db, target.id)
+            db.set_trace_callback(None)
+            if rollback:
+                raise RuntimeError("Simulated replacement failure")
+    except RuntimeError:
+        assert rollback
+    deletes = [sql for sql in traced if sql.startswith("DELETE FROM chunks_fts WHERE")]
+    assert len(deletes) == 1
+    with connect(database) as db:
+        expected = 60 if rollback else 10
+        assert db.execute("SELECT count(*) FROM chunks").fetchone()[0] == expected
+        assert db.execute("SELECT count(*) FROM chunks_fts").fetchone()[0] == expected
+        assert db.execute("SELECT count(*) FROM provenance").fetchone()[0] == expected
+        assert [
+            tuple(row)
+            for row in db.execute(
+                "SELECT rowid,id,text FROM chunks_fts WHERE id IN "
+                "(SELECT id FROM chunks WHERE paper_id=?) ORDER BY rowid",
+                (survivor.id,),
+            )
+        ] == survivor_fts
+        keys = dict(db.execute("SELECT id,parse_key FROM papers"))
+        assert keys == {"target": "retained" if rollback else None, "survivor": "retained"}
+        if not rollback:
+            empty_trace = []
+            db.set_trace_callback(empty_trace.append)
+            ingest._clear_chunks(db, target.id)
+            db.set_trace_callback(None)
+            assert not any(sql.startswith("DELETE FROM chunks_fts") for sql in empty_trace)
+
+
+def test_forced_reparse_replaces_searchable_text_and_provenance(workspace):
+    root, database = workspace
+    record = paper()
+    save_paper(database, record)
+    download(database, root, client=Client(pdf_bytes("ObsoleteMarker\n" + TEXT)))
+
+    def counter(text):
+        return len(text.split())
+
+    assert parse(database, root, count_tokens=counter) == {"parsed": 1}
+    index = RetrievalIndex(database)
+    try:
+        assert index.search("ObsoleteMarker", mode="lexical")
+        record = index.list_papers()[0]
+        content = pdf_bytes("ReplacementMarker\n" + TEXT)
+        pdf_path(root, record).write_bytes(content)
+        record.sha256 = hashlib.sha256(content).hexdigest()
+        save_paper(database, record)
+        assert parse(database, root, count_tokens=counter, force=True) == {"parsed": 1}
+        assert not index.search("ObsoleteMarker", mode="lexical")
+        assert index.search("ReplacementMarker", mode="lexical")
+        with connect(database) as db:
+            ids = {row[0] for row in db.execute("SELECT id FROM chunks")}
+            assert {row[0] for row in db.execute("SELECT id FROM chunks_fts")} == ids
+            assert {row[0] for row in db.execute("SELECT chunk_id FROM provenance")} == ids
+    finally:
+        index.close()

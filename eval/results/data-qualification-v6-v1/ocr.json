@@ -1,0 +1,36 @@
+{
+  "artifacts": {
+    "artifacts": {
+      "LICENSE": {
+        "bytes": 11358,
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      "eng.traineddata": {
+        "bytes": 4113088,
+        "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+      }
+    },
+    "license": "Apache-2.0",
+    "repository": "tesseract-ocr/tessdata_fast",
+    "revision": "87416418657359cb625c412a48b6e1d6d41c29bd"
+  },
+  "capability": {
+    "available": true,
+    "diagnostic": null,
+    "engine": "PyMuPDF integrated Tesseract",
+    "language": "eng",
+    "model": {
+      "bytes": 4113088,
+      "pinned": true,
+      "repository": "tesseract-ocr/tessdata_fast",
+      "revision": "87416418657359cb625c412a48b6e1d6d41c29bd",
+      "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    },
+    "tessdata": "C:\\Users\\thanh\\paper-lens\\runtime\\ocr\\tessdata"
+  },
+  "real_image_only_test": {
+    "native_text_empty": true,
+    "passed": true,
+    "recognized_text": "Controlled scientific OCR validation.\nRetrieval precision is 92 percent.\nTable results remain attributed to page 1.\nNo hidden abstract fallback is permitted."
+  }
+}

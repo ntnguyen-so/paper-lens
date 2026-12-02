@@ -3,21 +3,19 @@
 I built Paper Lens to make research answers inspectable: ask a question, read
 the supporting passages and open the original paper at the cited page.
 
-The application combines lexical and dense retrieval, offers an explicit
-reranking comparison and generates source-linked answers through Copilot CLI.
-It explains missing evidence and preserves the experimental conditions attached
-to reported numbers.
+The application combines lexical and dense retrieval, bounded question
+decomposition and a separate answer review. Each claim carries an exact source
+quotation. Answers retain missing evidence and the experimental conditions
+attached to reported numbers.
 
-The local collection contains **995 indexed papers and 56,866 passages**.
-BM25 is the default selected from the development comparison; dense, hybrid
-and reranked retrieval remain available. [Measured results](eval/RESULTS.md)
-record the comparisons, evidence controls and remaining limitations.
-
-BM25 is the fast default, rather than a universal winner. Hybrid search and
-hybrid plus reranking are available for both search and answers. Each branch
-retrieves up to 50 candidates independently of the eight-passage answer context.
-[Retrieval design](docs/05_RETRIEVAL_DESIGN.md) explains the pipeline, the reel
-review and the measured tradeoffs.
+The collection contains approximately 1,000 full-text AI/ML papers. BM25, dense,
+hybrid and hybrid-plus-rerank are explicit alternatives. Each branch retrieves
+up to 50 candidates independently of the answer context. Evidence starts at eight
+passages and scales with explicitly selected papers, up to 24 passages within
+the same 32,000-byte ceiling.
+Dense is the current development-selected default.
+[Measured results](eval/RESULTS.md) record development selection, held-out
+evaluation, failed attempts and the limits of scientific multi-paper answering.
 
 ![Paper Lens with hybrid retrieval and reranking selected](docs/assets/paper-lens-rerank-desktop.png)
 
@@ -64,21 +62,31 @@ set them in your shell rather than assuming a dotenv file is automatically read.
 
 ```mermaid
 flowchart LR
-    P[Permitted papers] --> I[Page and block extraction]
-    I --> S[SQLite metadata and BM25]
-    I --> V[Exact dense index]
-    Q[Question] --> R[BM25, dense or hybrid retrieval]
+    P[Permitted papers] --> I[Qualified extraction and OCR]
+    I --> S[Verified corpus and vector release]
+    Q[Question and selected papers] --> R[Candidate retrieval]
     S --> R
-    V --> R
-    R --> A[Bounded evidence and Copilot CLI]
-    R --> X[Optional cross-encoder]
-    X --> A[Bounded evidence and Copilot CLI]
-    A --> C[Citation-ID checks and source panel]
+    R --> D[Bounded query plan and scoped searches]
+    D --> E[Per-intent evidence selection]
+    E --> A[Grounded draft]
+    A --> V[Exact quotation checks and separate review]
+    V --> C[Answer, source panel and call ledger]
 ```
 
 One Python process serves the API and a small browser client. SQLite FTS5 handles
-lexical retrieval; FastEmbed and NumPy provide the dense baseline. Parsing and
-index construction run through separate commands.
+lexical retrieval; pinned FastEmbed models and exact NumPy cosine search handle
+semantic retrieval. This corpus fits an in-process index. Parsing and index
+construction run separately from requests.
+
+The workflow has a four-call ceiling and a 110-second generation deadline.
+Question planning receives source previews, while drafting and review receive
+bounded evidence. Exact-quotation validation rejects invented citations and
+altered witness text. The model review assesses claim support; its judgments
+remain fallible.
+
+Immutable releases bind the corpus, extraction reports and encoder identity.
+Requests pin one release; activation is atomic and previous citations remain
+resolvable. Partial table extraction and OCR limitations travel with evidence.
 
 Generation reuses the owner's inference module from
 [inspection-finding-triage](https://github.com/ntnguyen-so/inspection-finding-triage).
@@ -86,49 +94,50 @@ Each inference session has no tools, MCP connections or repository instructions.
 Receipts retain the observed model, usage and cleanup outcome. The project makes
 no Azure calls; Copilot account usage still applies.
 
-The source panel verifies where a citation points. Semantic support is assessed
-separately against source evidence.
+Local demo mode binds to loopback and uses your Copilot login. A separate
+single-instance service mode adds HTTPS enforcement, bearer/browser
+authentication, CSRF protection, bounded admission, persistent daily quotas and
+sanitized request metrics. Its provider uses service-owned credentials.
+[Operations](docs/06_OPERATIONS.md) covers configuration, release verification,
+rollback and the reproducible Docker qualification.
 
 ## Evaluation
 
-The evaluator compares `bm25`, `dense`, `hybrid` and `rerank`. Evaluator-only
-no-evidence and annotated-evidence conditions help separate retrieval failures
-from synthesis failures. Runtime answering never reads evaluation labels.
+The current benchmark uses **120 original human-annotated QASPER and HotpotQA
+cases**, split into 50 development and 70 test cases by source family. A separate
+20-case scientific cohort pairs original QASPER questions and evidence; those
+compound questions are programmatic and have no new human review. Historical
+AI-authored cases remain a disclosed regression set.
+
+Flat and adaptive answering use the same answer/review contract and evidence
+budget. Failed requests stay in the all-attempt denominator. Retrieval evidence,
+human-reference token F1, citation validity and semantic correctness are separate
+measurements.
 
 ```powershell
-uv run paper-lens evaluate retrieval `
-  --database data\index\corpus.sqlite `
-  --cases eval\cases\papers.jsonl `
-  --output runtime\eval\retrieval-dev-001 `
-  --split dev --modes bm25,dense,hybrid,rerank --limit 8
+uv run python tools\evaluate-human-retrieval.py `
+  --output runtime\eval\human-retrieval-dev-001
+
+# Explicitly enables real Copilot inference:
+uv run python -m paper_lens.quality `
+  --pipeline adaptive --mode dense --split dev `
+  --review-model claude-haiku-5.5 --enable-live `
+  --output runtime\eval\human-answers-dev-001
 ```
 
-Evaluation commands write a manifest, per-case outputs and a summary. Run
-directories preserve failed and partial observations. Hosted generation requires
-an explicit `--enable-live`. Choose a fresh output directory for each run;
-the example uses the reported eight-passage context budget.
+The benchmark database is rebuilt from the licensed
+[human corpus export](eval/human-v1). Dense methods additionally require its
+pinned embedding snapshot. Each run writes an exclusive manifest, per-case
+outputs, call receipts and summary. Choose a fresh output directory.
+[Evaluation methods](eval/README.md) explains preparation and scoring.
 
-[The frozen selection](eval/selection.json) records the development-only choice
-before test retrieval. The benchmark contains 160 source-aligned AI drafts,
-split into 60 development and 100 test questions by supporting-paper family.
-Independent human review remains outstanding.
+Public historical data may occur in model pretraining. Original human references
+provide independent annotations; fresh expert assessment of this application's
+answers remains a separate requirement. Scientific multi-paper coverage is an
+explicit release limitation.
 
-On the original frozen test set, BM25 retrieves 75.00% of annotated evidence at eight
-passages and answers 66/87 questions labeled answerable. Cached warm retrieval
-p95 was 0.997 seconds in the original cached run. Multi-paper comparisons remain
-the main limitation: 18/25 cause abstention. These are preliminary measurements
-against AI-authored labels.
-
-Rerank achieves 78.74% on that original test set, ahead of BM25. Development
-results favor BM25 instead. A subsequent 50-candidate development comparison
-keeps that recall ordering: 77.99% BM25, 76.73% hybrid and 75.79% rerank.
-Hybrid's candidate union covers more annotated evidence, but fusion and final
-ranking lose some of that coverage. More stages alone do not guarantee better
-answers.
-
-[Evaluation methods](eval/README.md) explains evidence coverage, ranking,
-answerability, citation-ID checks and AI-judge limits. Human review is recorded
-only when it actually happens. AI-authored drafts remain clearly labeled.
+[The frozen v3 protocol](eval/protocol-v3.json) records the selected configuration
+before held-out evaluation. The original AI-draft BM25 selection stays preserved.
 
 ## Checks
 
@@ -152,15 +161,17 @@ and failures; parsing failures remain visible. Original PDFs and generated
 indexes stay outside Git. Source licenses govern paper excerpts independently
 of application code.
 
-PyMuPDF preserves page/block locators. Complex tables, equations and reading
-order require additional scrutiny. Interpret experimental findings in their
-reported setting.
+PyMuPDF preserves page/block locators. Native tables are retained when their
+token coverage can be checked; uncertain layouts carry partial-extraction
+warnings. Project-local OCR recovers scanned text. Figures, equations and
+experimental table associations still require source inspection.
 
 PyMuPDF is dual-licensed under AGPL 3.0 or an Artifex commercial license.
 Review those terms before distributing or publicly hosting an application that
 uses it.
 
 [The research and delivery plan](docs/PLAN.md) records the source research,
-design alternatives and original targets. The workstation demo binds
-to loopback; a public deployment needs its own service-authentication and usage
-review.
+design alternatives and original targets. The service qualification exercises
+an isolated HTTPS container, authentication, quotas and restart persistence.
+Public hosting still requires an owned provider, valid deployment credentials
+and routing; no owner's Copilot login is shared with public clients.

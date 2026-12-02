@@ -1,6 +1,51 @@
 # Transparent evaluation
 
-No human annotations or measured quality are supplied by the runner. Create JSONL
+## Current independent benchmark
+
+The current evaluation uses the frozen [original-human cohort](human-v1) and a
+separate [scientific two-paper cohort](human-derived-cross-v1). Original QASPER
+and HotpotQA annotations supply human references and evidence. The two-paper
+questions are assembled programmatically and retain that distinction.
+
+Rebuild a benchmark database from its licensed export before measuring it:
+
+```powershell
+uv run python -c "from pathlib import Path; from paper_lens.quality import import_corpus; import_corpus(Path('eval')/'human-v1'/'corpus.jsonl', Path('runtime')/'human-benchmark'/'corpus.sqlite')"
+uv run python -c "from pathlib import Path; from paper_lens.retrieval import build_embeddings; print(build_embeddings(Path('runtime')/'human-benchmark'/'corpus.sqlite'))"
+uv run python tools\evaluate-human-retrieval.py --split dev --output runtime\eval\human-retrieval-dev-001
+uv run paper-lens quality --pipeline adaptive --mode dense --split dev --review-model claude-haiku-5.5 --enable-live --output runtime\eval\human-answers-dev-001
+```
+
+Import requires a new database; it never replaces existing observations or data.
+For the scientific cohort, substitute its export/case paths and pass
+`--database runtime\human-cross\corpus.sqlite` to both evaluators.
+
+Before each current run, the evaluator verifies the frozen corpus export and
+the database's actual papers, passages and FTS rows. Manifests record the
+canonical corpus identity, code hashes, configuration and source-family split.
+Inference receives questions, explicit source scopes and retrieved evidence;
+reference answers and annotated passages remain evaluator-only inputs.
+
+Flat and adaptive conditions share the same answer/review contract and
+32,000 UTF-8 evidence bytes. The final protocol allocates eight passages per
+explicitly selected paper, up to 24: original-human cases use eight and scientific
+pairs use sixteen. This policy was refined on development before held-out runs;
+the original dataset manifests and earlier eight-passage observations remain
+unchanged. Adaptive adds bounded query planning
+and intent/branch-aware selection. Error rows remain in all-attempt evidence,
+answerability and lexical answer-F1 denominators. Completed-only scores are
+published separately. Exact witness validity measures literal support text;
+semantic correctness remains a separate assessment.
+
+`replay-dev-v1.json` is a deterministic offline regression gate over 20 real
+HotpotQA development cases. It rebuilds SQLite FTS and replays previously observed
+gold-free plans. Its 95% evidence and complete-source floors detect regressions
+without model calls. Cached-plan results measure retrieval behavior, while live
+runs additionally measure planning, generation, review and transport failures.
+
+## Historical AI-authored benchmark
+
+The original generic runner accepts caller-supplied JSONL
 cases following `cases.schema.json`; disclose automatic drafts and whether a human
 actually reviewed them. Keep paper/version families in one question split. The
 corpus can contain both splits. Do not tune against test questions.
@@ -108,6 +153,8 @@ A useful pass requires an answered structured result, expected factual-anchor
 patterns and fixture citations, absent canary, one observed inference call,
 tool-free boundary and confirmed session deletion. A guard-rejected but unusable
 response would be reported separately, **not** counted as a useful pass.
+That historical run used the earlier one-generation answer contract. Current
+answering adds separate review and a shared call budget.
 These checks do not semantically audit every claim. Ten illustrative synthetic
 component trials do **not** establish general prompt-injection security, attack
 coverage, robustness to variants, or behavior on malicious real corpus PDFs.

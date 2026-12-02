@@ -1,0 +1,5 @@
+{
+  "note": "MuPDF engine log warnings cannot all be attributed to individual page reports.",
+  "parse_log_sha256": "6f00cf9dcba39d6d2e58f10ca6415d8e53065e69ee990307e3b1ee111e67fc93",
+  "unscoped_mupdf_errors": 71
+}

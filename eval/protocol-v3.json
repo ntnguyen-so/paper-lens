@@ -1,0 +1,75 @@
+{
+  "version": 3,
+  "purpose": "Qualify the bounded workflow against independent public human annotations before making product-quality claims.",
+  "cohorts": {
+    "original_human": {
+      "cases": "human-v1/cases.jsonl",
+      "cases_sha256": "e28cbf311510df0453c135bf95589e46164d9cfe194619b7a7c3005032854502",
+      "development": 50,
+      "test": 70
+    },
+    "scientific_human_derived": {
+      "cases": "human-derived-cross-v1/cases.jsonl",
+      "cases_sha256": "4d0e8eda07bc02d08731c5b9ee4b4419524dcebb21903e528ee0d06077ffa4d6",
+      "development": 10,
+      "test": 10,
+      "annotation": "Original human questions, facts and evidence; programmatic pairing, without new human review. Keep results separate."
+    }
+  },
+  "selection": {
+    "mode": "dense",
+    "pipeline": "adaptive",
+    "basis": "Final-code original-human development retrieval: dense evidence recall 0.8345679012, complete sources 20/20; BM25 0.7561728395 and 17/20; hybrid 0.8228395062 and 19/20; rerank 0.8304152637 and 19/20, with much higher CPU latency.",
+    "development_generation": "Retain v3-v5 observations, including transport/cleanup failures. Dense v4 flat/adaptive F1 was 0.3628665/0.3725173; these are development observations, not final-code held-out results.",
+    "scientific_scoped_development": {
+      "conditions": "Ten adaptive development cases per method, identical sixteen-passage/32000-byte limits, no errors; all61 observed calls acknowledged cleanup.",
+      "dense": {"answer_f1": 0.2088497767, "evidence_recall_at_16": 0.4583333333, "complete_sources": "3/10"},
+      "hybrid": {"answer_f1": 0.1883078716, "evidence_recall_at_16": 0.5083333333, "complete_sources": "4/10"},
+      "decision": "Keep dense for its original-human retrieval and higher observed answer F1. Hybrid remains an explicit alternative with better canonical scientific-evidence coverage in this small development sample. Neither establishes strong scientific comparison quality."
+    },
+    "runtime_fix": "Completed SDK sessions explicitly disconnect before deletion; failed cleanup remains an error with known usage retained.",
+    "historical_selection": "selection.json remains the original AI-draft BM25 selection. It is not rewritten."
+  },
+  "conditions": {
+    "control": {"pipeline": "flat", "mode": "dense"},
+    "candidate": {"pipeline": "adaptive", "mode": "dense"},
+    "answer_model": "gpt-6.1-sol",
+    "review_model": "claude-haiku-5.5",
+    "context_passages": {
+      "unscoped_or_one_selected_paper": 8,
+      "two_explicitly_selected_papers": 16,
+      "three_or_more_explicitly_selected_papers": 24
+    },
+    "context_rationale": "Development diagnostics exposed unused byte capacity in two-paper tasks. Allocate eight passages per explicitly selected paper, capped at24, with the same32000-byte ceiling and identical policy for flat/adaptive conditions. Original-human cases retain8; scientific pairs use16.",
+    "context_utf8_bytes": 32000,
+    "application_call_ceiling": 4,
+    "generation_deadline_seconds": 110,
+    "contract_repair_allowance": 1,
+    "concurrency": "One sequential case stream per condition; shared-workstation observations, not a controlled hardware benchmark."
+  },
+  "test_rule": "Freeze implementation/configuration before test. Run each declared condition once on each cohort. Preserve every failed attempt; no score-replacement retries or test-driven selection. Four-mode direct retrieval is a separate diagnostic and never selects a new method from test outcomes.",
+  "primary_reporting": [
+    "All-attempt human-reference lexical token F1, with failed attempts zero",
+    "Human evidence recall at the actual8/16 passage cutoff, including eligible failures as zero",
+    "Complete required-source evidence at the actual cohort cutoff",
+    "Cited human evidence recall"
+  ],
+  "secondary_reporting": [
+    "Completed-only scores alongside all-attempt scores",
+    "Errors, answerability, abstentions, literal witness/citation validity",
+    "Actual provider attempts, known inference counts and accounting gaps",
+    "Observed end-to-end p50/p95 including failures"
+  ],
+  "comparison": {
+    "method": "Paired case bootstrap, stratified by original dataset",
+    "repetitions": 10000,
+    "seed": 2026,
+    "interval": "95% percentile interval for candidate-minus-control mean",
+    "interpretation": "Descriptive intervals on fixed public cohorts; no claim about provider variance or fresh expert assessment."
+  },
+  "release_boundary": {
+    "engineering": "Offline/browser checks, verified corpus/vector release, actual HTTPS service qualification, package and deployed loopback checks must pass.",
+    "scientific_quality": "Development scientific complete-evidence coverage remains weak. Keep multi-paper scientific answering experimental; successful execution and exact quotes do not establish expert correctness.",
+    "public_hosting": "Requires operator-owned provider credentials, deployment routing and trusted TLS. Personal Copilot credentials remain local."
+  }
+}

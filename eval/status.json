@@ -1,7 +1,23 @@
 {
-  "status": "qualified_local_demo",
+  "status": "hardening_validation_in_progress",
   "application_url": "http://127.0.0.1:8090",
-  "completed": [
+  "current": {
+    "default_mode": "dense",
+    "accepted_papers": 997,
+    "passages": 57860,
+    "extraction_complete": 114,
+    "extraction_partial": 883,
+    "offline_tests_passed": 358,
+    "browser_tests_passed": 12,
+    "actual_https_checks_passed": 61,
+    "human_cases": 120,
+    "human_derived_scientific_cases": 20,
+    "test_status": "frozen_not_yet_measured",
+    "protocol": "protocol-v3.json",
+    "release": "corpus-v6-qualified-20261203",
+    "activation_rollback": "Verified on both real releases; original active pointer restored"
+  },
+  "historical_completed": [
     "1000 eligible metadata records; 995 indexed papers and 56866 passages",
     "160 frozen AI-authored cases with disjoint supporting-paper families",
     "60 development questions for each of four retrieval methods",
@@ -40,7 +56,11 @@
     "blocked_library_replaced_or_bypassed": false,
     "resolution": "User completed the native workstation step. Fresh Python imports of numpy.linalg, mypy.main and pymupdf now succeed."
   },
-  "pending": [],
+  "pending": [
+    "Frozen original-human and scientific held-out flat/adaptive comparisons",
+    "Final independent cross-platform CI, package and deployed loopback checks",
+    "Publish final results and activate the verified release"
+  ],
   "retained_observations": {
     "oracle_judge_errors": 2,
     "selected_judge_errors": 2,
@@ -49,6 +69,6 @@
     "retrieval_errors": 0,
     "selected_generation_errors": 0
   },
-  "human_review": "Outstanding; AI-authored and AI-judged records remain preliminary",
+  "human_review": "Original QASPER/HotpotQA human annotations now supply independent references. Scientific pairs are programmatic; fresh expert review of application answers remains outstanding.",
   "published_latency": "Original baseline/post-cache runs preserved, plus a post-review 50-candidate check with 20 timed requests per mode; sequential shared-workstation observations"
 }

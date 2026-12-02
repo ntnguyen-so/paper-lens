@@ -1,0 +1,183 @@
+# Running and maintaining Paper Lens
+
+I keep corpus preparation separate from serving requests. A release contains a
+verified database and its matching vector snapshot. Each investigation borrows
+one release through retrieval, generation and review.
+
+## Local inference
+
+The workstation demo uses the authenticated, project-local Copilot CLI.
+It binds to loopback. The inference sessions have no tools, MCP servers or
+repository instructions. An answer can use one query plan, a draft and a
+separate review, with one shared contract-repair allowance. History rewriting
+shares the same four-attempt, 110-second application budget.
+
+The default answer model is `gpt-6.1-sol`; the separate reviewer is
+`claude-haiku-5.5`. Receipts record actual observed calls, models and usage.
+Provider-internal activity and dollar cost are reported only when observed.
+Failed or cancelled later stages retain earlier usage; unknown usage remains
+explicit.
+
+Run `uv sync --locked` before starting the application. On Windows, stop the
+running console application before updating its editable installation.
+`tools\check.ps1` uses the existing environment with `uv run --no-sync`.
+
+## Prepare a corpus release
+
+PDF ingestion is the optional `corpus` extra; the development environment
+already includes it. The serving image leaves out PyMuPDF.
+
+```powershell
+uv sync --locked --extra corpus
+uv run --no-sync python tools\setup-ocr.py
+$env:PAPER_LENS_TESSDATA = (Resolve-Path runtime\ocr\tessdata).Path
+
+# Prepare a separate database; keep the serving release unchanged.
+uv run --no-sync paper-lens corpus parse `
+  --database data\index\corpus-next.sqlite --data data `
+  --ocr auto --allow-partial --limit 1000
+uv run --no-sync paper-lens corpus index `
+  --database data\index\corpus-next.sqlite `
+  --previous-database data\index\corpus.sqlite
+
+uv run --no-sync paper-lens release publish `
+  --root data\releases --database data\index\corpus-next.sqlite `
+  --release-id corpus-next
+uv run --no-sync paper-lens release verify `
+  --root data\releases --release-id corpus-next
+uv run --no-sync paper-lens release activate `
+  --root data\releases --release-id corpus-next
+$env:PAPER_LENS_RELEASES = (Resolve-Path data\releases).Path
+uv run --no-sync paper-lens serve --port 8090
+```
+
+The staging database needs the discovered paper records and download metadata.
+Create it with SQLite's online backup API from the previous mutable ingestion
+database, or run discovery/download against that database first. Keep published
+release files immutable.
+
+Parsing resumes from per-paper keys containing the PDF checksum, parser and OCR
+configuration. Each paper commits atomically. Native tables preserve rows,
+columns and page locators where extraction can be qualified. Complex or
+unqualified layouts retain native text and explicit warnings. OCR handles
+raster-only pages using pinned local language data.
+
+`--allow-partial` records `parsed_partial`, selected-page warnings and the
+remaining extraction gap. Without that flag, incomplete extraction fails
+explicitly. Figures, equations and difficult reading order still benefit from
+opening the original page. Source-panel notes and model evidence carry the
+recorded qualifications.
+
+Incremental indexing reuses vectors only when the exact embedding input and
+pinned encoder identity match. Changed IDs alone do not force re-embedding;
+changed text does. Publication verifies checksums, database integrity, source
+signature and vector alignment before an atomic active-pointer change.
+
+```powershell
+uv run --no-sync paper-lens release active --root data\releases
+uv run --no-sync paper-lens release rollback --root data\releases
+```
+
+In-flight requests finish against their borrowed release. Citation requests
+include its `release_id`, so an older answer can still open its original
+evidence after activation or rollback.
+
+## Authenticated service
+
+Service mode uses an owned HTTPS, OpenAI-compatible endpoint supporting the
+configured model IDs and strict structured output. It requires separate
+provider credentials. The owner's Copilot login stays on the workstation.
+
+The service serves one shared public-paper corpus. Principal tokens control
+access and accounting; every authenticated principal sees the same collection.
+Browser login exchanges a token for an opaque, expiring, Secure/HttpOnly session
+cookie. Cookie-authenticated writes require the configured origin and CSRF
+checks. Bearer clients use the API directly. Authenticated service APIs require
+HTTPS at the ASGI scope before credentials are checked. The application does
+not trust forwarded headers itself; isolate a trusted TLS proxy's plaintext
+backend rather than exposing it publicly.
+
+Create an ignored `.env.service` with operator-supplied values:
+
+```dotenv
+PAPER_LENS_MODE=service
+PAPER_LENS_PROVIDER=openai
+PAPER_LENS_OPENAI_URL=https://owned-provider.example/v1
+PAPER_LENS_OPENAI_KEY=REPLACE_WITH_OWNED_PROVIDER_KEY
+PAPER_LENS_MODEL=REPLACE_WITH_PROVIDER_MODEL_ID
+PAPER_LENS_REVIEW_MODEL=REPLACE_WITH_PROVIDER_REVIEW_MODEL_ID
+PAPER_LENS_TOKENS={"reader":"REPLACE_WITH_A_RANDOM_TOKEN_OF_AT_LEAST_32_CHARACTERS"}
+PAPER_LENS_ORIGIN=https://localhost:8443
+PAPER_LENS_RELEASES=/corpus
+PAPER_LENS_METRICS_PATH=/app/runtime/operations.sqlite
+PAPER_LENS_ASK_PER_DAY=100
+PAPER_LENS_TLS_CERT=/tls/server.pem
+PAPER_LENS_TLS_KEY=/tls/server.key
+WEB_CONCURRENCY=1
+UVICORN_WORKERS=1
+```
+
+Dense is the application/browser/CLI default. `PAPER_LENS_RETRIEVAL_MODE`
+overrides the API and CLI default; an explicit request mode or CLI `--mode`
+takes precedence. BM25 remains available for lexical-only diagnostics.
+
+Build the pinned image and run one instance. Mount releases and TLS files
+read-only, and pre-populate the model cache at `/app/data/index/models` before
+mounting it read-only. Keep a separate persistent writable volume at `/app/runtime`.
+Prefer a Linux-native named-volume copy for the model cache: cold model reads
+through Windows bind mounts proved very slow (`p9_client_rpc`). Model-backed
+dense/rerank CLI calls were qualified using a Linux-native copy without inference.
+The image runs as UID/GID 10001. Give that identity appropriate private-key
+read access. Publish the TLS port on loopback for local qualification; public
+DNS, routing and trusted certificates are deployment inputs.
+
+Admission control bounds active requests, queued requests, queue waiting and
+per-principal pending work. Daily per-principal UTC-day quotas reserve atomically
+after admission and before provider creation. Reservations survive restarts and
+are retained after dispatched failures, cancellation or retrieval-only abstention.
+Unavailable quota storage rejects asks with 503, not an in-memory fallback.
+Reads, search and metrics do not spend the daily answer allowance. Provider-side
+spending limits complement these request quotas; request ceilings are not dollar
+cost estimates.
+
+`/api/health` is public; `/api/ready` and `/api/metrics` require service
+authentication. They distinguish local configuration from the last observed
+provider outcome, without fresh provider probes or inference. Plain HTTP allows
+public UI/health access only and ignores credentials there.
+
+Metrics store request IDs, outcomes, latency, observed usage and explicit
+accounting gaps in SQLite. Buffered request telemetry is best-effort and may be
+dropped when saturated; durable daily quota reservations are never buffered.
+Only reported token counts are summed; `unknown_usage_calls` and
+`missing_call_ledgers` identify gaps rather than zero usage or dollar estimates.
+Logs use safe error categories.
+
+Sessions, per-minute rate windows and admission queues reset on restart.
+Daily reservations and request metrics survive in the persistent operations
+volume. Deleting that database resets its budgets; protect and back it up.
+Single-process ownership locks also live beside the operations database, never
+inside read-only releases.
+
+This deployment supports one worker and one service instance. Shared admission
+control, database topology and routing need a separate design when moving to
+multiple replicas.
+
+## Reproduce the service qualification
+
+```powershell
+docker build --tag paper-lens:qualification .
+uv run --no-sync python tools\qualify-service.py `
+  --image paper-lens:qualification `
+  --output runtime\service-qualification-fresh
+```
+
+The harness uses disposable certificates with explicit client-side CA trust,
+synthetic credentials and an intentionally unreachable local provider. It
+explicitly requests BM25 for its synthetic lexical-only fixture; it does not
+qualify dense models or embedding quality. It
+checks actual HTTPS, access control, browser sessions, read-only corpus access,
+non-root execution, persisted quota and metrics across a container restart.
+It cleans up its own containers, volumes and keys.
+
+These are transport and operations checks. Live Copilot answer quality has
+separate frozen development/test observations in `eval\results`.

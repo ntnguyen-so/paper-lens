@@ -128,3 +128,43 @@ async def test_missing_runtime_cannot_claim_session_deleted(tmp_path):
         await provider._delete_session(None, "session", True, receipt)
     assert receipt["session_deleted"] is False
     assert receipt["cleanup_errors"] == [{"operation": "delete", "error_class": "InferenceError"}]
+
+
+@pytest.mark.parametrize("disconnect_fails", [False, True])
+async def test_completed_session_detaches_before_deletion_and_retains_failures(
+    tmp_path, disconnect_fails
+):
+    from paper_lens.inference.copilot import CopilotProvider
+
+    operations = []
+
+    async def disconnect():
+        operations.append("disconnect")
+        if disconnect_fails:
+            raise RuntimeError("Detach failed")
+
+    async def delete(session_id):
+        assert session_id == "session"
+        assert operations == ["disconnect"]
+        operations.append("delete")
+
+    executable = tmp_path / "fixture.exe"
+    executable.write_bytes(b"fixture")
+    provider = CopilotProvider(executable)
+    provider._client = SimpleNamespace(delete_session=delete)
+    receipt = {"session_deleted": False}
+    cleanup = provider._delete_session(
+        SimpleNamespace(disconnect=disconnect), "session", True, receipt
+    )
+    if disconnect_fails:
+        with pytest.raises(InferenceError, match="Session cleanup failed"):
+            await cleanup
+        assert provider._poisoned
+        assert receipt["cleanup_errors"] == [
+            {"operation": "disconnect", "error_class": "RuntimeError"}
+        ]
+    else:
+        await cleanup
+        assert receipt["session_disconnected"]
+    assert receipt["session_deleted"]
+    assert operations == ["disconnect", "delete"]

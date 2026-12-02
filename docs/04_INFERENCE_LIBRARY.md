@@ -15,6 +15,12 @@ The local changes are namespace/import formatting, preserving authentication
 errors and keeping caller cancellation authoritative when cleanup also fails.
 Explicit JSON-root and runtime guards support full-package type checking. The
 shutdown call follows SDK 1.0.35's exception-based, `None`-returning API.
+Completed sessions explicitly disconnect before deletion, releasing runtime
+handlers before removing saved state. Development exposed delete timeouts;
+failed cleanup remains terminal and retains known usage. The subsequent
+six-question smoke completed all 15 observed calls with acknowledged disconnect
+and deletion. Those observations qualify the changed lifecycle without replacing
+earlier failed runs.
 Focused regression tests cover cancellation, failure and missing-runtime paths.
 
 ## Session boundary
@@ -68,7 +74,6 @@ Copilot usage accounting, call duration and cleanup status. Copilot credits or
 premium-request units are not USD. `usd_cost` remains unknown unless an actual
 billing conversion is available. The project makes no Azure calls.
 
-The current deployment is a loopback workstation demo using the owner's
-authenticated Copilot session. Exposing that session as an unrestricted public
-inference endpoint would require a separate access, service-authentication and
-usage-policy review.
+The workstation deployment uses the owner's authenticated Copilot session on
+loopback. The separate [service configuration](06_OPERATIONS.md) requires an
+owned HTTPS provider and service credentials, keeping that personal login local.

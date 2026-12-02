@@ -13,10 +13,10 @@ function Invoke-Check {
 
 Push-Location $root
 try {
-    Invoke-Check "Lint" "uv" @("run", "ruff", "check", ".")
-    Invoke-Check "Formatting" "uv" @("run", "ruff", "format", "--check", ".")
-    Invoke-Check "Types" "uv" @("run", "mypy", "src\paper_lens")
-    Invoke-Check "Offline regression" "uv" @("run", "pytest", "-m", "not live", "-q")
+    Invoke-Check "Lint" "uv" @("run", "--no-sync", "ruff", "check", ".")
+    Invoke-Check "Formatting" "uv" @("run", "--no-sync", "ruff", "format", "--check", ".")
+    Invoke-Check "Types" "uv" @("run", "--no-sync", "mypy", "src")
+    Invoke-Check "Offline regression" "uv" @("run", "--no-sync", "pytest", "-m", "not live", "-q")
     if ($Browser) {
         Invoke-Check "Browser fixtures" "npm" @("run", "test:browser")
     }

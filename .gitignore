@@ -10,6 +10,7 @@ data/raw/
 data/parsed/
 data/index/
 data/metadata/
+data/releases/
 runtime/
 *.sqlite
 *.sqlite3

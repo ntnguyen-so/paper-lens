@@ -129,21 +129,31 @@ def matches(evidence: Evidence, hit: SearchHit) -> bool:
         and (
             evidence.page_start is None
             or (
-                chunk.page_start <= (evidence.page_end or evidence.page_start)
+                chunk.page_start is not None
+                and chunk.page_end is not None
+                and chunk.page_start <= (evidence.page_end or evidence.page_start)
                 and chunk.page_end >= evidence.page_start
             )
         )
     )
 
 
-def retrieval_metrics(case: EvalCase, hits: list[SearchHit], *, limit: int = 20) -> dict:
+def retrieval_metrics(
+    case: EvalCase,
+    hits: list[SearchHit],
+    *,
+    limit: int = 20,
+    ranking_limit: int | None = None,
+) -> dict:
     evidence = unique_evidence(case)
     eligible = case.answerable and bool(evidence)
     found: set[int] = set()
     ranked_found: set[int] = set()
     papers: set[str] = set()
     dcg, reciprocal, passage_rank = 0.0, 0.0, 0
-    ranking_limit = min(10, limit)
+    ranking_limit = min(10, limit) if ranking_limit is None else ranking_limit
+    if not 1 <= ranking_limit <= limit:
+        raise ValueError("Ranking cutoff must be within the retrieval cutoff")
     for rank, hit in enumerate(hits[:limit], 1):
         matched = {i for i, passage in enumerate(evidence) if matches(passage, hit)}
         found.update(matched)
@@ -375,6 +385,7 @@ class RunWriter:
 def error_record(error: Exception) -> dict:
     return {
         "type": type(error).__name__,
+        "code": getattr(error, "code", None),
         "message": str(error),
         "receipt": getattr(error, "receipt", {}),
     }
@@ -440,7 +451,7 @@ async def _condition_answer(
 
     if mode == "oracle":
         service = AnswerService(
-            _FixedEvidenceIndex(oracle_hits(database, case)), provider, model=model
+            _FixedEvidenceIndex(oracle_hits(database, case)), provider, model=model, pipeline="flat"
         )
         return await service.answer(case.question, paper_ids=case.scope_paper_ids)
     # AnswerService intentionally skips inference on zero hits. The B0 ablation

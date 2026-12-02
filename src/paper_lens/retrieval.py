@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import threading
@@ -14,11 +15,12 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 from zipfile import BadZipFile
 
 import numpy as np
 
-from paper_lens.models import Chunk, Paper, RetrievalResult, SearchHit
+from paper_lens.models import Chunk, ExtractionQuality, Paper, RetrievalResult, SearchHit
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -107,6 +109,7 @@ class _CorpusCache:
     by_id: dict[str, Chunk]
     signature: str
     generation: tuple[int, int, int]
+    extraction: dict[str, ExtractionQuality]
 
 
 class _PinnedEncoder:
@@ -240,7 +243,12 @@ def _normalize(matrix: Any) -> np.ndarray:
 
 
 def build_embeddings(
-    database: str | Path, *, model: str = MODEL, encoder: Any = None, force: bool = False
+    database: str | Path,
+    *,
+    model: str = MODEL,
+    encoder: Any = None,
+    force: bool = False,
+    previous_database: str | Path | None = None,
 ) -> dict:
     """Publish one atomic NPZ containing vectors, ordered IDs and corpus fingerprint."""
     chunks = _chunks(database)
@@ -264,7 +272,52 @@ def build_embeddings(
     if hasattr(encoder, "model"):
         if any(token_count(encoder, text) > 512 for text in texts):
             raise ValueError("Chunk exceeds the encoder's 512-token input limit; reparse")
-    matrix = _normalize(list(encoder.embed(texts, batch_size=32)))
+    reuse: dict[str, Any] | None = None
+    if previous_database is None:
+        matrix = _normalize(list(encoder.embed(texts, batch_size=32)))
+    else:
+        previous = RetrievalIndex(previous_database, model=model)
+        try:
+            previous_corpus = previous._corpus()
+            old_matrix = previous._load_vectors(
+                previous_corpus.chunks, signature=previous_corpus.signature
+            )
+            if previous._manifest["encoder_identity"] != identity:
+                raise IndexUnavailable("Cannot reuse vectors from different encoder artifacts")
+            positions = {
+                hashlib.sha256(embedding_text(chunk).encode()).digest(): position
+                for position, chunk in enumerate(previous_corpus.chunks)
+            }
+            matrix = np.empty((len(chunks), old_matrix.shape[1]), dtype=np.float32)
+            new_positions = []
+            for position, text in enumerate(texts):
+                old = positions.get(hashlib.sha256(text.encode()).digest())
+                if (
+                    old is not None
+                    and embedding_text(previous_corpus.chunks[old]) == texts[position]
+                ):
+                    matrix[position] = old_matrix[old]
+                else:
+                    new_positions.append(position)
+            if new_positions:
+                encoded = _normalize(
+                    list(
+                        encoder.embed(
+                            [texts[position] for position in new_positions], batch_size=32
+                        )
+                    )
+                )
+                if encoded.shape != (len(new_positions), old_matrix.shape[1]):
+                    raise IndexUnavailable("Incremental embeddings changed dimension or row count")
+                matrix[new_positions] = encoded
+            previous._assert_generation(previous_corpus)
+            reuse = {
+                "previous_signature": previous_corpus.signature,
+                "reused_chunks": len(chunks) - len(new_positions),
+                "embedded_chunks": len(new_positions),
+            }
+        finally:
+            previous.close()
     if matrix.shape[0] != len(chunks) or matrix.shape[1] < 1:
         raise IndexUnavailable("Encoder returned an unexpected number or dimension of vectors")
     manifest = {
@@ -275,10 +328,14 @@ def build_embeddings(
         "chunk_ids": [chunk.id for chunk in chunks],
         "encoder_identity": identity,
     }
-    temporary = path.with_suffix(".npz.part")
+    if reuse is not None:
+        manifest["reuse"] = reuse
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.part")
     try:
         with temporary.open("wb") as stream:
             np.savez_compressed(stream, vectors=matrix, manifest=json.dumps(manifest))
+            stream.flush()
+            os.fsync(stream.fileno())
         # Refuse publication if another process changed the corpus during the build.
         if corpus_signature(_chunks(database)) != signature:
             raise IndexUnavailable("Corpus changed during embedding; retry the index command")
@@ -294,6 +351,7 @@ def build_embeddings(
         "signature": signature,
         "path": str(path),
         "encoder_identity": identity,
+        "reuse": reuse,
     }
 
 
@@ -362,11 +420,28 @@ class RetrievalIndex:
                     Chunk.model_validate_json(row[0])
                     for row in self._cache_db.execute("SELECT payload FROM chunks ORDER BY id")
                 ]
+                extraction = {}
+                for key, payload in self._cache_db.execute(
+                    "SELECT key,value FROM corpus_meta WHERE key LIKE 'parse:%'"
+                ):
+                    try:
+                        report = json.loads(payload)
+                        if not isinstance(report, dict):
+                            raise ValueError("Extraction report must be an object")
+                        if report.get("qualification") is not None:
+                            extraction[key.removeprefix("parse:")] = ExtractionQuality(
+                                parser=report["parser"],
+                                paper_qualification=report["qualification"],
+                                warnings=report.get("extraction_flags", []),
+                            )
+                    except (ValueError, KeyError, TypeError) as error:
+                        raise IndexUnavailable("Invalid source extraction qualification") from error
                 cache = _CorpusCache(
                     chunks=chunks,
                     by_id={chunk.id: chunk for chunk in chunks},
                     signature=corpus_signature(chunks),
                     generation=generation,
+                    extraction=extraction,
                 )
                 if self._generation() != generation:
                     self._cache = None
@@ -566,8 +641,13 @@ class RetrievalIndex:
                     clause = " AND c.paper_id IN (SELECT value FROM json_each(?))"
                     params.append(json.dumps(sorted(allowed)))
                 with connect(self.database) as db:
+                    ranker = (
+                        "bm25(chunks_fts,0.0,0.0,1.0,1.0)"
+                        if allowed is not None
+                        else "bm25(chunks_fts)"
+                    )
                     rows = db.execute(
-                        "SELECT f.id,bm25(chunks_fts) AS rank FROM chunks_fts f "
+                        "SELECT f.id," + ranker + " AS rank FROM chunks_fts f "
                         "JOIN chunks c ON c.id=f.id WHERE chunks_fts MATCH ?"
                         + clause
                         + " ORDER BY rank,f.id LIMIT ?",
@@ -672,6 +752,23 @@ class RetrievalIndex:
             timings["rerank_seconds"] = time.perf_counter() - before
         self._assert_generation(corpus)
         hits = [hit.model_copy(deep=True) for hit in result[:limit]]
+        for hit in hits:
+            quality = corpus.extraction.get(hit.chunk.paper_id)
+            if quality is not None:
+                warnings = []
+                for warning in quality.warnings:
+                    page = re.match(r"page:(\d+):", warning)
+                    if (
+                        page is None
+                        or hit.chunk.page_start is None
+                        or hit.chunk.page_start
+                        <= int(page[1])
+                        <= (hit.chunk.page_end or hit.chunk.page_start)
+                    ):
+                        warnings.append(warning)
+                hit.extraction = quality.model_copy(
+                    update={"warnings": warnings[:8], "omitted_warnings": max(0, len(warnings) - 8)}
+                )
         timings["total_seconds"] = time.perf_counter() - started
         return RetrievalResult(
             hits=hits,

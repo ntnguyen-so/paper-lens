@@ -9,7 +9,11 @@ permissions:
 
 jobs:
   offline:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -18,5 +22,38 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src\paper_lens
+      - run: uv run mypy src
       - run: uv run pytest -m "not live" -q
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: uv sync --locked
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked --no-dev
+      - run: docker build --tag paper-lens:ci .
+      - run: uv run --no-sync python tools/qualify-service.py --image paper-lens:ci --output runtime/ci-service-qualification
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: service-qualification
+          path: runtime/ci-service-qualification
+          if-no-files-found: ignore

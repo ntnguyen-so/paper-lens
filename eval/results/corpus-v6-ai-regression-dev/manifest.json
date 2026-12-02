@@ -1,0 +1,291 @@
+{
+  "created_utc": "2026-12-02T18:15:50Z",
+  "config": {
+    "task": "retrieval",
+    "split": "dev",
+    "modes": [
+      "bm25",
+      "dense"
+    ],
+    "limit": 8,
+    "limit_count": null,
+    "requested_model": null,
+    "annotations": {
+      "dev-insufficient-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-insufficient-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-false_premise-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-017": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-009": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-false_premise-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-022": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-014": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-019": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-016": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-adversarial_query-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-015": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-adversarial_query-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-010": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-008": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-015": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-014": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-012": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-insufficient-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-021": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-012": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-010": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-013": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-insufficient-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-013": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-adversarial_query-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-018": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-023": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-numeric-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-false_premise-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-008": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-insufficient-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-020": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-false_premise-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-insufficient-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-009": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-011": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-insufficient-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-011": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-single-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-cross-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "dev-adversarial_query-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      }
+    },
+    "condition_note": "none forces same grounded prompt with no evidence; oracle uses gold-selected real chunks with unchanged AnswerService, maximum eight passages; evaluator only"
+  },
+  "database": "C:\\Users\\thanh\\paper-lens\\data\\releases\\corpus-v6-qualified-20261203\\corpus.sqlite",
+  "database_bytes": 316583936,
+  "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+  "git_commit": "7e023f73f78fd6ea168c6c1f43e452c91d4b86bd",
+  "git_dirty": true,
+  "evaluator_sha256": "a5a2f67008d0676656cf7742997210f009046bbbd2c94826622b6045aafd9248",
+  "retrieval_sha256": "7f00b408c0184995b45c60a498c87dd2503e3d236e63af201119ad43c254659b",
+  "answering_sha256": "3d9190ced946f4b9b35bc5ef4abbb310b12a34d3e5030ba3689ae70637f08c18",
+  "hardware": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+    "logical_cpus": 14,
+    "python": "3.12.13 (main, Mar 24 2026, 22:57:53) [MSC v.1944 64 bit (AMD64)]",
+    "packages": {
+      "paper-lens": "0.1.0",
+      "numpy": "2.5.5",
+      "fastembed": "0.9.1",
+      "github-copilot-sdk": "1.0.35",
+      "pymupdf": "2.2"
+    }
+  },
+  "runtime": {
+    "concurrency": 1,
+    "cache_policy": "sequential; no warmup or cache reset",
+    "thread_env": {
+      "OMP_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": null
+    }
+  },
+  "cost_usd": null,
+  "cost_note": "Unknown; retain provider usage/credit receipts, not USD estimates.",
+  "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence."
+}

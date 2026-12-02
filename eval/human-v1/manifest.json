@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "selection_seed": "paper-lens-human-v1",
+  "selection": "SHA256(seed:original_question_id), predeclared type quotas; one QASPER question per paper; no HotpotQA context title reused anywhere; no model outcome used.",
+  "counts": {
+    "qasper_dev": 30,
+    "qasper_test": 40,
+    "hotpotqa_dev": 20,
+    "hotpotqa_test": 30
+  },
+  "files": {
+    "qasper-train-dev-v0.3.tgz": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+    "hotpot-000.json": "d2d4806c1337dc8e60958ac06647c630716479695bac029336f0e8ae3ba2234b",
+    "hotpot-100.json": "442a605c314ce2e4554b8b65e4e822ccee0d27918ad9734107e33046797ca79c",
+    "hotpot-200.json": "576d3d3e67a2df3ed7b91cb4dcb962afc8787b1197855e43f5ae651f28a2d231",
+    "cases.jsonl": "e28cbf311510df0453c135bf95589e46164d9cfe194619b7a7c3005032854502"
+  },
+  "source_urls": [
+    "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+    "https://datasets-server.huggingface.co/rows?dataset=hotpotqa%2Fhotpot_qa&config=distractor&split=validation&offset=0&length=100",
+    "https://datasets-server.huggingface.co/rows?dataset=hotpotqa%2Fhotpot_qa&config=distractor&split=validation&offset=100&length=100",
+    "https://datasets-server.huggingface.co/rows?dataset=hotpotqa%2Fhotpot_qa&config=distractor&split=validation&offset=200&length=100"
+  ],
+  "licenses": {
+    "qasper": "https://creativecommons.org/licenses/by/4.0/",
+    "hotpotqa": "https://creativecommons.org/licenses/by-sa/4.0/"
+  },
+  "attribution": [
+    "Dasigi et al. (2021), A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers, QASPER v0.3, Allen Institute for AI.",
+    "Yang et al. (2018), HotpotQA: A Dataset for Diverse, Explainable Multi-hop Question Answering, https://hotpotqa.github.io/."
+  ],
+  "qasper_exclusions_before_sampling_completed": {
+    "no_complete_text_evidence_annotation": 9,
+    "annotator_answerability_disagreement": 10
+  },
+  "protocol": {
+    "baseline": "flat: original one-query/top-eight evidence selection, with the SAME new grounded answer contract as adaptive; this is a controlled ablation, not a replay of the historical generation release.",
+    "candidate": "adaptive: bounded evidence-aware query decomposition and selection",
+    "mode": "bm25",
+    "context_limit": 8,
+    "primary_retrieval": "mean human evidence recall@8 and complete required sources@8",
+    "primary_generation": "human-reference token F1, answerability, gold evidence cited",
+    "secondary": "errors, abstentions, witness validity, observed calls, tokens, latency",
+    "selection": "Development only. Freeze implementation/config selection before running test; report test even if it loses. No retry-based score replacement.",
+    "scope": "QASPER supplies the corresponding paper as its original task does. HotpotQA uses pooled selected paragraphs, NOT its official ten-paragraph setting."
+  },
+  "limitations": [
+    "Human annotations are from original dataset authors, not new expert review.",
+    "Public historical benchmarks may be in model pretraining; not model-unseen data.",
+    "QASPER is a consensus-answerability, text-evidence-resolvable subset; no image QA.",
+    "HotpotQA is a Wikipedia multi-hop diagnostic, not scientific-paper QA.",
+    "All source paragraphs are dataset text; section/paragraph locators are NOT PDF pages.",
+    "Lexical answer F1 and cited evidence coverage are not semantic correctness proofs.",
+    "Selected benchmark source text remains separate from the licensed demo PDF corpus."
+  ]
+}

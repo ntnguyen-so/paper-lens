@@ -1,7 +1,7 @@
 """Conservative, resumable arXiv OAI acquisition and page/block PDF extraction.
 
-PyMuPDF text blocks are not a layout model: tables, equations, figures and complex
-column order require manual review. Failed extraction is never replaced by abstracts.
+Native tables and optional integrated OCR retain page locators, not semantic guarantees.
+Equations, figures and complex column order still require review. No abstract fallback.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from functools import partial
@@ -24,20 +25,23 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from paper_lens.extraction import ExtractionError, extract_pages, ocr_capability
 from paper_lens.models import Chunk, Paper
 from paper_lens.retrieval import (
+    ENCODER_REPOSITORY,
+    ENCODER_REVISION,
     MODEL,
     RetrievalIndex,
+    _model_directory,
     build_embeddings,
     connect,
     embedding_text,
     initialize,
-    load_encoder,
     token_count,
 )
 
 OAI = "https://oaipmh.arxiv.org/oai"
-PARSER_VERSION = "pymupdf-native-blocks-v4"
+PARSER_VERSION = "pymupdf-native-tables-ocr-v6"
 USER_AGENT = "PaperLens/0.1 (research corpus; serial requests; local evidence search)"
 NS = {"o": "http://www.openarchives.org/OAI/2.0/", "a": "http://arxiv.org/OAI/arXiv/"}
 TOPICS = {
@@ -94,9 +98,16 @@ def save_paper(database: str | Path, paper: Paper) -> None:
 
 
 def _clear_chunks(db: Any, paper_id: str) -> None:
-    for row in db.execute("SELECT id FROM chunks WHERE paper_id=?", (paper_id,)).fetchall():
-        db.execute("DELETE FROM chunks_fts WHERE id=?", (row[0],))
-        db.execute("DELETE FROM provenance WHERE chunk_id=?", (row[0],))
+    if db.execute("SELECT 1 FROM chunks WHERE paper_id=? LIMIT 1", (paper_id,)).fetchone():
+        # FTS id is UNINDEXED: one set-based scan, not one full scan per old passage.
+        db.execute(
+            "DELETE FROM chunks_fts WHERE id IN (SELECT id FROM chunks WHERE paper_id=?)",
+            (paper_id,),
+        )
+        db.execute(
+            "DELETE FROM provenance WHERE chunk_id IN (SELECT id FROM chunks WHERE paper_id=?)",
+            (paper_id,),
+        )
     db.execute("DELETE FROM chunks WHERE paper_id=?", (paper_id,))
     db.execute("UPDATE papers SET parse_key=NULL WHERE id=?", (paper_id,))
 
@@ -568,47 +579,12 @@ def _heading_details(
     return first, "\n".join(lines[consumed:]), consumed
 
 
-def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Chunk], dict]:
-    import pymupdf
-
-    pages = []
-    font_weights: Counter = Counter()
-    with pymupdf.open(path) as document:
-        if document.needs_pass or len(document) == 0:
-            raise ValueError("PDF is encrypted or empty")
-        for page_number, page in enumerate(document, 1):
-            blocks = []
-            styles = {}
-            for block in page.get_text("dict")["blocks"]:
-                if block["type"] != 0:
-                    continue
-                line_styles = []
-                for line in block["lines"]:
-                    line_style = []
-                    for span in line["spans"]:
-                        weight = len(span["text"].strip())
-                        size = round(float(span["size"]), 1)
-                        font_weights[size] += weight
-                        line_style.append((size, int(span["flags"]), weight))
-                    if any(weight for _, _, weight in line_style):
-                        line_styles.append(line_style)
-                styles[block["number"]] = line_styles
-            # Geometric y-sorting interleaves adjacent columns, equations and table fragments.
-            # Keep the publisher's content stream instead; it is still not a layout guarantee.
-            for block in page.get_text("blocks", sort=False):
-                text = str(block[4]).strip()
-                if text and block[6] == 0:
-                    blocks.append(
-                        (
-                            page_number,
-                            int(block[5]),
-                            list(block[:4]),
-                            text,
-                            float(page.rect.height),
-                            styles.get(int(block[5]), []),
-                        )
-                    )
-            pages.append(blocks)
+def extract_chunks(
+    path: Path, paper: Paper, count_tokens: Any, *, ocr: str = "auto", allow_partial: bool = False
+) -> tuple[list[Chunk], dict]:
+    pages, font_weights, extraction_report = extract_pages(
+        path, ocr=ocr, allow_partial=allow_partial
+    )
     body_size = font_weights.most_common(1)[0][0] if font_weights else 0
     furniture: Counter = Counter()
     for blocks in pages:
@@ -628,12 +604,13 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
     buffer: list[str] = []
     locators: list[dict] = []
     warnings = {
-        "empty_pages": [i for i, blocks in enumerate(pages, 1) if not blocks],
+        **extraction_report,
         "removed_furniture": len(repeated),
         "parser": PARSER_VERSION,
         "reading_order": "Native PDF content stream; no geometric row sorting",
-        "limitations": "No OCR, table structure, equation/figure understanding or "
-        "guaranteed multi-column reading order",
+        "limitations": "Native detected table rows/columns; optional integrated Tesseract OCR. "
+        "No equation/figure understanding or guaranteed multi-column reading order. "
+        "Extraction completeness is not semantic or human verification.",
     }
 
     def make(text: str, location: list[dict]) -> Chunk:
@@ -664,15 +641,17 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
     if count_tokens(paper.title) > 160:
         raise ValueError("Title metadata too long for safe passage token budget")
     for blocks in pages:
-        for page, block_id, bbox, text, height, block_styles in blocks:
+        for page, block_id, bbox, text, height, block_styles, extraction in blocks:
             if section.casefold() == "abstract" and page > section_page:
                 emit()
                 section = ""
-            if (bbox[1] < 60 or bbox[3] > height - 60) and (
-                re.sub(r"\d+", "#", text).strip() in repeated
+            if (
+                extraction["kind"] == "text"
+                and (bbox[1] < 60 or bbox[3] > height - 60)
+                and (re.sub(r"\d+", "#", text).strip() in repeated)
             ):
                 continue
-            while text:
+            while text and extraction["kind"] != "table":
                 in_references = bool(
                     re.fullmatch(
                         r"(?:\d+[.\s]*)?(?:references|bibliography)",
@@ -698,23 +677,38 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
                 continue
             if re.fullmatch(r"(?:\d+[.\s]*)?(?:references|bibliography)", section, re.I):
                 continue
-            location = {"page": page, "block": block_id, "bbox": bbox}
+            location = {"page": page, "block": block_id, "bbox": bbox, **extraction}
             pieces = [text]
             if not fits(text):
                 pieces = []
-                part = ""
-                for word in re.findall(r"\S+\s*", text):
-                    if fits(part + word):
-                        part += word
+                units = re.findall(r"\S+\s*", text)
+                if extraction["kind"] == "table":
+                    rows = text.splitlines(keepends=True)
+                    if all(fits(row) for row in rows):
+                        units = rows
                     else:
-                        if part:
-                            pieces.append(part.rstrip())
-                        # No overlap avoids presenting duplicated source as extra evidence.
-                        part = word
-                        if not fits(part):
-                            raise ValueError("Unbreakable PDF token exceeds passage budget")
-                if part.strip():
-                    pieces.append(part.rstrip())
+                        warnings["qualification"] = "partial"
+                        warnings["extraction_flags"].append(f"page:{page}:table_row_fragmented")
+                        location["table_row_fragmented"] = True
+                        if not allow_partial:
+                            raise ExtractionError(
+                                "Detected table row exceeds the passage token budget; inspect "
+                                "the table or explicitly qualify with allow_partial=True",
+                                warnings,
+                            )
+                start = 0
+                while start < len(units):
+                    if not fits(units[start]):
+                        raise ValueError("Unbreakable PDF token exceeds passage budget")
+                    low, high = start + 1, len(units)
+                    while low < high:
+                        middle = (low + high + 1) // 2
+                        if fits("".join(units[start:middle]).rstrip()):
+                            low = middle
+                        else:
+                            high = middle - 1
+                    pieces.append("".join(units[start:low]).rstrip())
+                    start = low
             for piece in pieces:
                 if buffer and not fits("\n\n".join([*buffer, piece])):
                     emit()
@@ -722,11 +716,29 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
                 locators.append(location)
     emit()
     if not chunks or sum(len(chunk.text) for chunk in chunks) < 100:
-        raise ValueError("PDF has insufficient extractable text; no abstract fallback")
+        raise ExtractionError(
+            "PDF has insufficient extractable text; no abstract fallback", warnings
+        )
     if any(count_tokens(embedding_text(chunk)) > 512 for chunk in chunks):
         raise ValueError("Chunk exceeds model input budget")
     warnings["chunks"] = len(chunks)
     return chunks, {"chunks": provenance, "report": warnings}
+
+
+def load_parse_token_counter(encoder: Any = None) -> Callable[[str], int]:
+    """Load the same pinned tokenizer without allocating an ONNX inference session."""
+    if encoder is not None:
+        return partial(token_count, encoder)
+    from tokenizers import Tokenizer
+
+    root = _model_directory(ENCODER_REPOSITORY, ENCODER_REVISION, ("tokenizer.json",))
+    tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
+    tokenizer.no_truncation()
+
+    def count(text: str) -> int:
+        return len(tokenizer.encode(text).ids)
+
+    return count
 
 
 def parse(
@@ -737,10 +749,26 @@ def parse(
     encoder: Any = None,
     count_tokens: Any = None,
     force: bool = False,
+    ocr: str = "auto",
+    allow_partial: bool = False,
+    paper_ids: list[str] | None = None,
 ) -> dict:
     import pymupdf
 
-    papers = RetrievalIndex(database).list_papers(limit=limit)
+    if ocr not in {"auto", "off", "required"}:
+        raise ValueError("ocr must be auto, off or required")
+    if paper_ids is None:
+        papers = RetrievalIndex(database).list_papers(limit=limit)
+    else:
+        papers = []
+        with connect(database) as db:
+            for paper_id in dict.fromkeys(paper_ids):
+                row = db.execute("SELECT payload FROM papers WHERE id=?", (paper_id,)).fetchone()
+                if row is None:
+                    raise ValueError(f"Unknown paper ID: {paper_id}")
+                papers.append(Paper.model_validate_json(row[0]))
+        papers = papers[: max(0, min(limit, 10000))]
+    ocr_identity = ocr_capability().get("model") if ocr != "off" else None
     counts: Counter = Counter()
     counter = count_tokens
     for paper in papers:
@@ -758,22 +786,35 @@ def parse(
                     paper.title,
                     paper.source_url,
                     paper.license,
+                    ocr,
+                    allow_partial,
+                    ocr_identity,
                 ]
             ).encode()
         ).hexdigest()
         with connect(database) as db:
             previous = db.execute("SELECT parse_key FROM papers WHERE id=?", (paper.id,)).fetchone()
-        if not force and previous and previous[0] == key and paper.status == "parsed":
+        if (
+            not force
+            and previous
+            and previous[0] == key
+            and paper.status in {"parsed", "parsed_partial"}
+        ):
             counts["cached"] += 1
             continue
         try:
             if checksum != paper.sha256:
                 raise ValueError("PDF checksum differs from downloaded manifest; redownload")
             if counter is None:
-                encoder = encoder if encoder is not None else load_encoder()
-                counter = partial(token_count, encoder)
-            chunks, provenance = extract_chunks(path, paper, counter)
-            paper.status, paper.error = "parsed", None
+                counter = load_parse_token_counter(encoder)
+            chunks, provenance = extract_chunks(
+                path, paper, counter, ocr=ocr, allow_partial=allow_partial
+            )
+            partial_extraction = provenance["report"]["qualification"] != "complete"
+            paper.status = "parsed_partial" if partial_extraction else "parsed"
+            paper.error = (
+                "Partial extraction; inspect persisted parse report" if partial_extraction else None
+            )
             with connect(database) as db:
                 _clear_chunks(db, paper.id)
                 for chunk in chunks:
@@ -797,12 +838,25 @@ def parse(
                     "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
                     (f"parse:{paper.id}", json.dumps(provenance["report"])),
                 )
-            counts["parsed"] += 1
+            counts["partial" if partial_extraction else "parsed"] += 1
         except Exception as error:
             paper.status, paper.error = "parse_failed", str(error)[:1000]
             save_paper(database, paper)
             with connect(database) as db:
                 _clear_chunks(db, paper.id)
+                report = (
+                    {**error.report, "parser": PARSER_VERSION, "error": str(error)[:1000]}
+                    if isinstance(error, ExtractionError)
+                    else {
+                        "parser": PARSER_VERSION,
+                        "qualification": "failed",
+                        "error": str(error)[:1000],
+                    }
+                )
+                db.execute(
+                    "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                    (f"parse:{paper.id}", json.dumps(report)),
+                )
             counts["failed"] += 1
     return dict(counts)
 
@@ -816,6 +870,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--since", default="2025-01-01")
     parser.add_argument("--max-pages", type=int, default=100)
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--ocr", choices=["auto", "off", "required"], default="auto")
+    parser.add_argument("--allow-partial", action="store_true")
+    parser.add_argument("--paper-id", action="append", dest="paper_ids")
+    parser.add_argument("--previous-database", type=Path)
     args = parser.parse_args(argv)
     initialize(args.database)
     if args.command == "discover":
@@ -825,9 +883,19 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "download":
         result = download(args.database, args.data, limit=args.limit)
     elif args.command == "parse":
-        result = parse(args.database, args.data, limit=args.limit, force=args.force)
+        result = parse(
+            args.database,
+            args.data,
+            limit=args.limit,
+            force=args.force,
+            ocr=args.ocr,
+            allow_partial=args.allow_partial,
+            paper_ids=args.paper_ids,
+        )
     elif args.command == "index":
-        result = build_embeddings(args.database, force=args.force)
+        result = build_embeddings(
+            args.database, force=args.force, previous_database=args.previous_database
+        )
     else:
         index = RetrievalIndex(args.database)
         try:

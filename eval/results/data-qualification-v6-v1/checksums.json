@@ -1,0 +1,18 @@
+{
+  "algorithm": "sha256",
+  "files": {
+    "archived-citation.json": "bd36ed0f520eb3e0a18afc7d89feaac090a11e4cb0fb84c93c974b7ccb82341f",
+    "corpus.json": "631a1769dedbe8a5dc38c851b34558dd3f0e1e71f51630ee38d5e352eb6292d1",
+    "ocr.json": "599f12c527874026a403061181109431920b86fad31f95b4611ecd893be23dec",
+    "parse-process.log": "6f00cf9dcba39d6d2e58f10ca6415d8e53065e69ee990307e3b1ee111e67fc93",
+    "performance.json": "ecd572f3e494d6514237ea74cb19ecdae5cbfd7ae27c85df8701e7d0392f6904",
+    "process.json": "489ea6a23321f5eefcdb1c73133a8ef4e1ea70156b1a7fd6be9640e69835ccbb",
+    "regression-tests.txt": "0de0ae5b1fa9e1b80d670529a69e5a84c3951e019def3bc359f2602b49e57d42",
+    "regressions.json": "0a70b13b0d15964fe4413f099ca936cc3be6a015621dbc265c3105adb233fee9",
+    "release.json": "173a4580aab515d409746c61c9b6cb74695359899dfcdd9b14c2d68e80297785",
+    "remaining-unextracted-page.json": "9608fb194f2d78c711054468b87ebfd58e9c5226c26606f5e615d5a39aa56e89",
+    "started.json": "328778761f1dddf087c35fb0983db4f8a2fe247b21e4687402957cf13906e068",
+    "summary.json": "4f3531a29a0ed50cbea1e6fab1d772500ec0006bedc5bbb853bb5c7d49c63227",
+    "vectors.json": "1cb12fedc89b1555f1a2aa78e15581f99bc6e74c051e1422f9b17a9c6c61d037"
+  }
+}

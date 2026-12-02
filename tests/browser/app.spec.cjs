@@ -97,7 +97,7 @@ async function fixtureAPI(page, respond = ({ question }) => answer(question)) {
   await page.goto("/");
   await expect(page.locator("#corpus-status")).toContainText("6 indexed papers · 50 metadata records");
   await expect(page.locator("#scope")).toHaveText(HEALTH.scope);
-  await expect(page.getByRole("combobox", { name: "Search method" })).toHaveValue("bm25");
+  await expect(page.getByRole("combobox", { name: "Search method" })).toHaveValue("dense");
   const icon = page.locator('link[rel="icon"]');
   await expect(icon).toHaveAttribute("type", "image/svg+xml");
   const iconResponse = await page.request.get(await icon.getAttribute("href"));
@@ -130,8 +130,8 @@ test("fixture answer has keyboard-accessible citations, model receipt, and a 390
   await page.keyboard.press("Enter");
   await expect(page.locator("#answer")).toContainText(CLAIM);
   await expect(page.locator("#result-kind")).toHaveText("Citation IDs checked");
-  await expect(page.getByText("Citation checks confirm source IDs,", { exact: false })).toBeVisible();
-  expect(asks).toEqual([{ question: QUESTION, history: [], mode: "bm25" }]);
+  await expect(page.getByText("Witness quotes preserve exact source text.", { exact: false })).toBeVisible();
+  expect(asks).toEqual([{ question: QUESTION, history: [], mode: "dense" }]);
   await expect(page.locator("#receipt")).toContainText("Requested: fixture-requested-model");
   await expect(page.locator("#receipt")).toContainText("Observed: fixture-observed-model");
   await expect(page.locator("#receipt")).toContainText("retrieval: 12.50ms");
@@ -174,9 +174,7 @@ test("fixture insufficient evidence is explicit and all four search modes need n
   await page.getByRole("textbox", { name: "What are you investigating?" }).fill("rank fusion");
   const modes = ["bm25", "dense", "hybrid", "rerank"];
   for (const mode of modes) {
-    if (mode !== "bm25") {
-      await page.getByRole("combobox", { name: "Search method" }).selectOption(mode);
-    }
+    await page.getByRole("combobox", { name: "Search method" }).selectOption(mode);
     await page.getByRole("button", { name: "Search papers" }).click();
     await expect(page.locator("#result-kind")).toHaveText(`${mode} retrieval`);
     await expect(page.getByRole("heading", { name: "Search results", exact: true })).toBeVisible();

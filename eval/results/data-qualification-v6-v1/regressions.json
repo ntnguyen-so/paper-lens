@@ -1,0 +1,21 @@
+{
+  "command": ".venv\\Scripts\\python.exe -m pytest tests\\test_releases.py tests\\test_extraction.py tests\\test_ingest.py -q --tb=short",
+  "exit_code": 0,
+  "result": "........................................................................ [ 88%]\n.........                                                                [100%]\n81 passed in 24.19s",
+  "output_sha256": "0de0ae5b1fa9e1b80d670529a69e5a84c3951e019def3bc359f2602b49e57d42",
+  "ruff_format": "8 owned files formatted",
+  "ruff_check": "passed",
+  "mypy": "5 owned source modules passed",
+  "rollback_scope": "Isolated test fixtures only; real original and new release archives are verified without production pointer activation.",
+  "covered_safety": [
+    "interrupted pointer replacement",
+    "process crash releases activation lock",
+    "concurrent activation",
+    "held snapshot across hot activation",
+    "rollback and archived citations",
+    "tampered bundle fails closed",
+    "reference-counted worker draining",
+    "bulk FTS cleanup atomic rollback and other-paper preservation"
+  ],
+  "qualifier_sha256": "6fa64baca7eb06e7600d2b0dee590e13c269835f2e70a914488b21204e9439a0"
+}

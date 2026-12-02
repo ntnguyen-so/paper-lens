@@ -1,0 +1,18 @@
+{
+  "original_release": "corpus-original-7e023f7",
+  "candidate_release": "corpus-v6-qualified-20261203",
+  "activation_verified": true,
+  "rollback_verified": true,
+  "original_borrow_survived_activation": true,
+  "candidate_borrow_survived_rollback": true,
+  "original_citation_resolves_after_activation": true,
+  "candidate_citation_resolves_after_rollback": true,
+  "original_chunk_id": "cd3e952d557a346072eabdb4",
+  "candidate_chunk_id": "0000871707fe53671b74b599",
+  "indexed_papers": {
+    "original": 995,
+    "candidate": 997
+  },
+  "final_active_release": "corpus-original-7e023f7",
+  "inference_calls": 0
+}

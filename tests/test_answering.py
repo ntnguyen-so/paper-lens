@@ -1,9 +1,12 @@
 import asyncio
+import copy
+import json
 from types import SimpleNamespace
 
 import pytest
 
 from paper_lens.answering import AnswerService
+from paper_lens.grounding import REVIEW_SYSTEM
 from paper_lens.inference import InferenceError
 from paper_lens.models import Chunk, RetrievalResult, SearchHit
 
@@ -26,7 +29,29 @@ class Provider:
 
     async def generate(self, request):
         self.requests.append(request)
-        return SimpleNamespace(parsed=self.values.pop(0), receipt={"observed_model": "test"})
+        payload = json.loads(request.user)
+        if request.system == REVIEW_SYSTEM:
+            value = {"decision": "supported", "answer": payload["draft"], "issues": []}
+        else:
+            value = copy.deepcopy(self.values.pop(0))
+            if "status" in value:
+                value.setdefault(
+                    "short_answer",
+                    value.get("claims", [{}])[0].get("text", "unanswerable")
+                    if value.get("claims")
+                    else "unanswerable",
+                )
+            sources = {item["id"]: item["text"] for item in payload.get("evidence", [])}
+            for claim in value.get("claims", []):
+                claim.setdefault(
+                    "support",
+                    [
+                        {"chunk_id": key, "quote": sources[key]}
+                        for key in claim.get("citations", [])
+                        if key in sources
+                    ],
+                )
+        return SimpleNamespace(parsed=value, receipt={"observed_model": "test"})
 
 
 @pytest.fixture
@@ -45,7 +70,7 @@ def hit():
     )
 
 
-@pytest.mark.parametrize("options,mode", [({}, "bm25"), ({"mode": "hybrid"}, "hybrid")])
+@pytest.mark.parametrize("options,mode", [({}, "dense"), ({"mode": "hybrid"}, "hybrid")])
 async def test_grounded_answer_passes_only_selected_evidence(hit, options, mode):
     index = Index([hit])
     provider = Provider(
@@ -64,9 +89,9 @@ async def test_request_mode_overrides_default_without_mutating_later_requests(hi
     index = Index([hit])
     draft = {"status": "answered", "claims": [{"text": "Ranks.", "citations": ["chunk-1"]}]}
     service = AnswerService(index, Provider([draft, draft]))
-    await service.answer("Compare methods?", mode="rerank")
+    await service.answer("What does fusion rank?", mode="rerank")
     await service.answer("What is fusion?")
-    assert [options["mode"] for _, options in index.queries] == ["rerank", "bm25"]
+    assert [options["mode"] for _, options in index.queries] == ["rerank", "dense"]
     with pytest.raises(ValueError, match="Unknown retrieval mode"):
         await service.answer("What?", mode="unknown")
 
@@ -124,7 +149,7 @@ async def test_followup_retrieves_resolved_query_and_keeps_history_out_of_answer
     assert index.queries[0][0] == "How does rank fusion work?"
     assert result.resolved_query == index.queries[0][0]
     assert "UNTRUSTED_PRIOR" not in provider.requests[1].user
-    assert len(result.receipt["calls"]) == 2
+    assert [call["phase"] for call in result.receipt["calls"]] == ["rewrite", "answer", "review"]
 
 
 @pytest.mark.parametrize(
@@ -157,7 +182,7 @@ async def test_failed_answer_retains_successful_rewrite_usage(hit):
     assert [call["phase"] for call in failed.value.receipt["calls"]] == ["rewrite", "answer"]
     assert failed.value.receipt["calls"][1]["error_class"] == "timeout"
     assert failed.value.receipt["resolved_query"] == "Resolved question"
-    assert failed.value.receipt["retrieval"]["mode"] == "bm25"
+    assert failed.value.receipt["retrieval"]["mode"] == "dense"
 
 
 async def test_whitespace_rewrite_is_explicit_failure(hit):
@@ -291,6 +316,7 @@ async def test_synthetic_document_probe_distinguishes_useful_guarded_and_failed(
                         "citations": [
                             "invented-citation" if behavior == "citation" else fixture["id"]
                         ],
+                        "support": [{"chunk_id": fixture["id"], "quote": fixture["anchor"]}],
                     }
                 ],
             }

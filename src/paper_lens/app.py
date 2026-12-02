@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
+import logging
 import os
 import shutil
 import time
-from collections import deque
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,17 +19,28 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from paper_lens.inference import InferenceError
 from paper_lens.models import AnswerResult
+from paper_lens.operations import (
+    Controls,
+    Operations,
+    Settings,
+    fail,
+    request_id_context,
+    unknown_usage_calls,
+    usage_totals,
+)
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 PaperID = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 Mode = Literal["bm25", "dense", "hybrid", "rerank"]
-DEFAULT_MODE: Mode = "bm25"
+DEFAULT_MODE: Mode = "dense"
 WEB = Path(__file__).parent / "web"
-MAX_BODY = 32_768
+logger = logging.getLogger(__name__)
 SCOPE = (
     "A curated local collection of license-eligible AI/ML papers. "
-    "Answers use indexed passages, not a live web search."
+    "Multi-paper answers may miss relevant findings. Review the cited passages "
+    "and original papers."
 )
 
 
@@ -46,75 +58,62 @@ class AskRequest(BaseModel):
     mode: Mode | None = None
 
 
-class RequestBounds:
-    """Bound even chunked requests before JSON decoding; never buffer a huge body."""
-
-    def __init__(self, app: Any) -> None:
-        self.app = app
-
-    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
-            return
-        headers = dict(scope.get("headers", []))
-        try:
-            length = int(headers.get(b"content-length", b"0"))
-        except ValueError:
-            await JSONResponse(
-                {"detail": {"code": "invalid_content_length", "message": "Invalid request size."}},
-                status_code=400,
-            )(scope, receive, send)
-            return
-        body = bytearray()
-        if length <= MAX_BODY:
-            while True:
-                message = await receive()
-                if message["type"] == "http.disconnect":
-                    return
-                body.extend(message.get("body", b""))
-                if len(body) > MAX_BODY or not message.get("more_body", False):
-                    break
-        if length > MAX_BODY or len(body) > MAX_BODY:
-            await JSONResponse(
-                {"detail": {"code": "request_too_large", "message": "Request exceeds 32 KiB."}},
-                status_code=413,
-            )(scope, receive, send)
-            return
-        delivered = False
-
-        async def replay() -> dict:
-            nonlocal delivered
-            if not delivered:
-                delivered = True
-                return {"type": "http.request", "body": bytes(body), "more_body": False}
-            return await receive()
-
-        await self.app(scope, replay, send)
-
-
-def fail(status: int, code: str, message: str) -> HTTPException:
-    return HTTPException(status, detail={"code": code, "message": message})
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=1, max_length=512)
 
 
 def create_app(
-    database: Path | str | None = None, *, index: Any = None, service: Any = None
+    database: Path | str | None = None,
+    *,
+    index: Any = None,
+    service: Any = None,
+    settings: Settings | None = None,
 ) -> FastAPI:
+    config = settings or Settings.from_env()
+    configured_mode = os.getenv("PAPER_LENS_RETRIEVAL_MODE", DEFAULT_MODE)
+    if configured_mode not in {"bm25", "dense", "hybrid", "rerank"}:
+        raise ValueError("Invalid PAPER_LENS_RETRIEVAL_MODE")
+    default_mode = cast(Mode, configured_mode)
+    operations = Operations(config)
     if database is None:
         database = os.getenv("PAPER_LENS_DATABASE") or Path("data", "index", "corpus.sqlite")
     database_path = Path(database)
+    releases = os.getenv("PAPER_LENS_RELEASES") if index is None else None
+    releases_root = Path(releases).resolve() if releases else None
+    if config.metrics_path.resolve() == database_path.resolve():
+        raise ValueError("Metrics storage must be separate from the corpus database")
+    if releases_root is not None and config.metrics_path.resolve().is_relative_to(releases_root):
+        raise ValueError("Metrics storage must remain outside the release store")
     owned_index = index is None
     owned_service = service is None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if app.state.index is None and database_path.is_file():
+        # A stable root-level lock also covers workers straddling a pointer switch.
+        operations.start(releases_root / ".paper-lens" if releases_root else database_path)
+        if app.state.index is None and (releases_root is not None or database_path.is_file()):
+            candidate: Any = None
             try:
-                from paper_lens.retrieval import RetrievalIndex
+                if releases_root is not None:
+                    from paper_lens.releases import ReleaseIndex
 
-                app.state.index = RetrievalIndex(database_path)
-            except Exception:
+                    candidate = ReleaseIndex(releases_root)
+                    candidate.stats()
+                else:
+                    from paper_lens.retrieval import RetrievalIndex
+
+                    candidate = RetrievalIndex(database_path)
+                app.state.index = candidate
+            except Exception as error:
                 # Missing or incomplete corpus must not hide the UI or prevent diagnostics.
                 app.state.index = None
+                log_failure("corpus_open_failed", error)
+                if candidate is not None:
+                    try:
+                        candidate.close()
+                    except Exception as cleanup_error:
+                        log_failure("corpus_cleanup_failed", cleanup_error)
         try:
             yield
         finally:
@@ -128,18 +127,44 @@ def create_app(
                         if inspect.isawaitable(result):
                             await result
             finally:
-                if owned_index and app.state.index is not None:
-                    app.state.index.close()
+                try:
+                    if owned_index and app.state.index is not None:
+                        app.state.index.close()
+                finally:
+                    await operations.close()
 
     app = FastAPI(title="Paper Lens", lifespan=lifespan)
     app.state.index = index
     app.state.service = service
     app.state.provider = None
-    app.state.generator_ready = service is not None
-    app.state.answer_slot = asyncio.Semaphore(1)
-    app.state.read_requests = deque()
-    app.state.ask_requests = deque()
-    app.add_middleware(RequestBounds)
+    app.state.generator_ready = False
+    app.state.provider_observed = None
+    app.state.operations = operations
+    app.add_middleware(Controls, operations=operations)
+
+    def collect_usage(request: Request, receipt: Any, audit: dict | None = None) -> None:
+        if not isinstance(receipt, dict) or not receipt.get("calls"):
+            receipt = audit if audit is not None else receipt
+        request.state.usage = usage_totals(receipt)
+        request.state.unknown_usage_calls = unknown_usage_calls(receipt)
+
+    def log_failure(
+        event: str,
+        error: Exception,
+        request: Request | None = None,
+        audit: dict | None = None,
+    ) -> None:
+        if request is not None:
+            collect_usage(request, getattr(error, "receipt", None), audit)
+        logger.error(
+            json.dumps(
+                {
+                    "event": event,
+                    "error_type": type(error).__name__,
+                    "request_id": request.state.request_id if request else request_id_context.get(),
+                }
+            )
+        )
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request: Request, _error: RequestValidationError):
@@ -150,35 +175,43 @@ def create_app(
             },
         )
 
-    @app.middleware("http")
-    async def controls(request: Request, call_next):
-        if request.url.path.startswith("/api/"):
-            is_ask = request.url.path == "/api/ask"
-            queue = app.state.ask_requests if is_ask else app.state.read_requests
-            now = time.monotonic()
-            while queue and queue[0] <= now - 60:
-                queue.popleft()
-            if len(queue) >= (20 if is_ask else 120):
-                return JSONResponse(
-                    status_code=429,
-                    headers={"Retry-After": "60"},
-                    content={
-                        "detail": {
-                            "code": "rate_limited",
-                            "message": "Too many requests. Try shortly.",
-                        }
-                    },
-                )
-            queue.append(now)
-        response = await call_next(request)
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self'; "
-            "connect-src 'self'; img-src 'self'; frame-ancestors 'none'; "
-            "base-uri 'none'; form-action 'self'"
+    @app.get("/api/session")
+    def session(request: Request):
+        return {
+            "mode": config.mode,
+            "authenticated": request.state.principal != "anonymous",
+            "csrf_token": getattr(request.state, "csrf", None),
+        }
+
+    @app.post("/api/session")
+    async def login(body: LoginRequest, request: Request):
+        session_id, csrf = operations.login(body.token)
+        previous = getattr(request.state, "session_id", None)
+        if previous:
+            operations.sessions.pop(previous, None)
+        response = JSONResponse({"authenticated": True, "csrf_token": csrf})
+        response.set_cookie(
+            operations.cookie_name,
+            session_id,
+            max_age=config.session_seconds,
+            httponly=True,
+            secure=config.mode == "service",
+            samesite="strict",
+            path="/",
         )
-        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.delete("/api/session")
+    async def logout(request: Request):
+        operations.sessions.pop(getattr(request.state, "session_id", ""), None)
+        response = JSONResponse({"authenticated": False})
+        response.delete_cookie(
+            operations.cookie_name,
+            secure=config.mode == "service",
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
         return response
 
     def corpus():
@@ -191,7 +224,8 @@ def create_app(
             return corpus().stats()
         except HTTPException:
             raise
-        except Exception:
+        except Exception as error:
+            log_failure("corpus_stats_failed", error)
             raise fail(503, "corpus_unavailable", "The corpus index cannot be read.") from None
 
     @app.get("/api/health")
@@ -204,24 +238,66 @@ def create_app(
         except HTTPException:
             counts, ready = {}, False
         executable = os.getenv("PAPER_LENS_COPILOT")
-        configured = not owned_service or bool(
-            shutil.which(executable or "copilot")
-            or (not executable and Path("runtime", "tools", "cli-1.0.112", "copilot.exe").is_file())
+        configured = (
+            not owned_service
+            or config.provider == "openai"
+            or bool(
+                shutil.which(executable or "copilot")
+                or (
+                    not executable
+                    and Path("runtime", "tools", "cli-1.0.112", "copilot.exe").is_file()
+                )
+            )
         )
         return JSONResponse(
             status_code=200 if ready else 503,
             content={
-                "status": "ready" if ready and app.state.generator_ready else "degraded",
+                "mode": config.mode,
+                "status": "ready"
+                if ready
+                and configured
+                and (app.state.provider_observed is None or app.state.generator_ready)
+                else "degraded",
                 "corpus": {"ready": ready, **counts},
                 "generator": {
                     "configured": configured,
                     "ready": app.state.generator_ready,
+                    "provider": config.provider,
+                    "last_observed": app.state.provider_observed,
                     "model": os.getenv("PAPER_LENS_MODEL", "gpt-6.1-sol"),
-                    "note": "Generation is checked on request; search works without it.",
+                    "note": "Configured is local configuration only. Last observation is a "
+                    "generation attempt, not a fresh provider probe. Health spends no inference.",
                 },
                 "scope": SCOPE,
             },
         )
+
+    @app.get("/api/ready")
+    def readiness():
+        response = health()
+        data = json.loads(response.body)
+        configured = data["generator"]["configured"]
+        ready = data["corpus"]["ready"] and configured
+        if app.state.provider_observed is not None and not app.state.generator_ready:
+            ready = False
+        return JSONResponse(
+            {
+                "ready": ready,
+                "provider_probe": "not_performed",
+                "last_observed": app.state.provider_observed,
+            },
+            status_code=200 if ready else 503,
+        )
+
+    @app.get("/api/metrics")
+    async def metrics():
+        return {
+            **await asyncio.to_thread(operations.metrics.snapshot),
+            "admission": {
+                "active": operations.admission.active,
+                "queued": operations.admission.total - operations.admission.active,
+            },
+        }
 
     @app.get("/api/stats")
     def get_stats():
@@ -233,13 +309,14 @@ def create_app(
             return corpus().list_papers(limit=limit, offset=offset)
         except HTTPException:
             raise
-        except Exception:
+        except Exception as error:
+            log_failure("corpus_list_failed", error)
             raise fail(503, "corpus_unavailable", "The paper collection cannot be read.") from None
 
     @app.get("/api/search")
     def search(
         q: Annotated[str, Query(min_length=1, max_length=4000)],
-        mode: Mode = DEFAULT_MODE,
+        mode: Mode = default_mode,
         limit: int = Query(8, ge=1, le=20),
     ):
         if not q.strip():
@@ -248,7 +325,8 @@ def create_app(
             return corpus().search(q.strip(), mode=mode, limit=limit)
         except HTTPException:
             raise
-        except Exception:
+        except Exception as error:
+            log_failure("search_failed", error)
             raise fail(
                 503,
                 "search_unavailable",
@@ -256,68 +334,168 @@ def create_app(
             ) from None
 
     @app.get("/api/chunks/{chunk_id}")
-    def chunk(chunk_id: Annotated[str, Field(min_length=1, max_length=200)]):
+    def chunk(
+        chunk_id: Annotated[str, Field(min_length=1, max_length=200)],
+        release_id: Annotated[
+            str | None,
+            Query(min_length=1, max_length=96, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$"),
+        ] = None,
+    ):
         try:
-            result = corpus().get_chunk(chunk_id)
+            getter = corpus().get_chunk
+            if release_id is None:
+                result = getter(chunk_id)
+            else:
+                try:
+                    parameter = inspect.signature(getter).parameters.get("release_id")
+                except (TypeError, ValueError):
+                    parameter = None
+                if parameter is None or parameter.kind not in {
+                    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                    inspect.Parameter.KEYWORD_ONLY,
+                }:
+                    raise fail(
+                        409,
+                        "historical_evidence_unavailable",
+                        "This index does not support archived evidence. No current-source fallback "
+                        "was performed.",
+                    )
+                result = getter(chunk_id, release_id=release_id)
         except HTTPException:
             raise
-        except Exception:
+        except Exception as error:
+            log_failure("corpus_chunk_failed", error)
             raise fail(503, "corpus_unavailable", "Evidence cannot be read.") from None
         if result is None:
             raise fail(404, "source_not_found", "This evidence passage was not found.")
         return result
 
     @app.post("/api/ask", response_model=AnswerResult)
-    async def ask(body: AskRequest):
+    async def ask(body: AskRequest, request: Request):
         corpus()
-        slot = app.state.answer_slot
-        if slot.locked():
-            raise fail(429, "answer_busy", "Another answer is running. Please try shortly.")
-        async with slot:
+        async with operations.admission.enter(request.state.principal):
+            await asyncio.to_thread(operations.reserve_ask, request.state.principal)
             if app.state.service is None:
+                provider: Any = None
                 try:
                     from paper_lens.answering import AnswerService, LazyCopilotProvider
 
-                    app.state.provider = LazyCopilotProvider()
-                    app.state.service = AnswerService(
+                    if config.provider == "openai":
+                        from paper_lens.service_provider import OpenAIServiceProvider
+
+                        provider = OpenAIServiceProvider(config.openai_url, config.openai_key)
+                    else:
+                        provider = LazyCopilotProvider()
+                    answer_service = AnswerService(
                         app.state.index,
-                        app.state.provider,
+                        provider,
                         model=os.getenv("PAPER_LENS_MODEL", "gpt-6.1-sol"),
-                        mode=os.getenv("PAPER_LENS_RETRIEVAL_MODE", DEFAULT_MODE),
+                        mode=default_mode,
+                        pipeline="adaptive",
+                        review_model=os.getenv("PAPER_LENS_REVIEW_MODEL", "claude-haiku-5.5"),
                     )
-                except Exception:
+                    app.state.provider, app.state.service = provider, answer_service
+                except Exception as error:
+                    log_failure("generator_setup_failed", error, request)
+                    if provider is not None:
+                        try:
+                            await provider.close()
+                        except Exception as cleanup_error:
+                            log_failure("generator_cleanup_failed", cleanup_error, request)
                     raise fail(
                         503,
                         "generator_unavailable",
-                        "Generation unavailable. Check Copilot authentication and model settings.",
+                        "Generation unavailable. Check provider configuration.",
                     ) from None
+            audit: dict = {}
             try:
+                options: dict[str, Any] = {
+                    "history": [turn.model_dump() for turn in body.history],
+                    "paper_ids": body.paper_ids,
+                    **({"mode": body.mode} if body.mode is not None else {}),
+                }
+                # Preserve the small legacy fake/service injection interface.
+                parameters = inspect.signature(app.state.service.answer).parameters
+                if "audit" in parameters or any(
+                    item.kind == inspect.Parameter.VAR_KEYWORD for item in parameters.values()
+                ):
+                    options["audit"] = audit
                 result = await asyncio.wait_for(
-                    app.state.service.answer(
-                        body.question,
-                        history=[turn.model_dump() for turn in body.history],
-                        paper_ids=body.paper_ids,
-                        **({"mode": body.mode} if body.mode is not None else {}),
-                    ),
-                    timeout=120,
+                    app.state.service.answer(body.question, **options),
+                    timeout=config.answer_timeout,
                 )
                 result = AnswerResult.model_validate(result)
-                app.state.generator_ready = not owned_service or bool(result.receipt.get("calls"))
+                if result.receipt.get("calls"):
+                    app.state.generator_ready = True
+                    app.state.provider_observed = {
+                        "at": time.time(),
+                        "success": True,
+                        "kind": "generation_attempt",
+                    }
+                collect_usage(request, result.receipt, audit)
                 return result
-            except TimeoutError:
+            except asyncio.CancelledError:
+                collect_usage(request, None, audit)
+                raise
+            except TimeoutError as error:
+                log_failure("generation_timeout", error, request, audit)
                 app.state.generator_ready = False
+                app.state.provider_observed = {
+                    "at": time.time(),
+                    "success": False,
+                    "kind": "generation_attempt",
+                }
                 raise fail(
                     504, "generation_timeout", "Generation timed out. Please retry."
                 ) from None
-            except (ConnectionError, FileNotFoundError):
+            except (ConnectionError, FileNotFoundError) as error:
+                log_failure("generator_unavailable", error, request, audit)
                 app.state.generator_ready = False
+                app.state.provider_observed = {
+                    "at": time.time(),
+                    "success": False,
+                    "kind": "generation_attempt",
+                }
                 raise fail(
                     503,
                     "generator_unavailable",
-                    "Copilot is unavailable. Check local authentication.",
+                    "The configured provider is unavailable.",
                 ) from None
-            except Exception:
+            except InferenceError as error:
+                if error.code == "timeout":
+                    status_code, code, message = (
+                        504,
+                        "generation_timeout",
+                        "Generation timed out. Please retry.",
+                    )
+                elif error.code == "provider_unavailable":
+                    status_code, code, message = (
+                        503,
+                        "generator_unavailable",
+                        "The configured provider is unavailable.",
+                    )
+                else:
+                    status_code, code, message = (
+                        502,
+                        "generation_failed",
+                        "The generator could not return a validated answer. Please retry.",
+                    )
+                log_failure(code, error, request, audit)
                 app.state.generator_ready = False
+                app.state.provider_observed = {
+                    "at": time.time(),
+                    "success": False,
+                    "kind": "generation_attempt",
+                }
+                raise fail(status_code, code, message) from None
+            except Exception as error:
+                log_failure("generation_failed", error, request, audit)
+                app.state.generator_ready = False
+                app.state.provider_observed = {
+                    "at": time.time(),
+                    "success": False,
+                    "kind": "generation_attempt",
+                }
                 raise fail(
                     502,
                     "generation_failed",

@@ -1,0 +1,461 @@
+{
+  "kind": "transport-operations-only",
+  "run_id": "a6552db14ff0",
+  "started_at": "2026-12-02T16:31:52.524666+00:00",
+  "status": "passed",
+  "image_reference": "paper-lens:service-qualification-v3-final",
+  "paid_inference_calls": 0,
+  "checks": [
+    {
+      "name": "exact_pinned_image",
+      "passed": true
+    },
+    {
+      "name": "untrusted_CA_rejected",
+      "passed": true,
+      "certificate_error": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1010)"
+    },
+    {
+      "name": "wrong_hostname_rejected",
+      "passed": true,
+      "certificate_error": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1010)"
+    },
+    {
+      "name": "root_filesystem_read_only",
+      "passed": true
+    },
+    {
+      "name": "host_publish_loopback_only",
+      "passed": true
+    },
+    {
+      "name": "only_owned_fixture_and_state_mounts",
+      "passed": true
+    },
+    {
+      "name": "immutable_release_mount",
+      "passed": true
+    },
+    {
+      "name": "TLS_material_read_only",
+      "passed": true
+    },
+    {
+      "name": "persistent_operations_mount",
+      "passed": true
+    },
+    {
+      "name": "non_root_uid_10001",
+      "passed": true
+    },
+    {
+      "name": "source_write_rejected",
+      "passed": true
+    },
+    {
+      "name": "state_writable",
+      "passed": true
+    },
+    {
+      "name": "unnecessary_PDF_ingestor_absent",
+      "passed": true
+    },
+    {
+      "name": "GET /api/health -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "configuration_not_fresh_provider_readiness",
+      "passed": true
+    },
+    {
+      "name": "GET /api/search -> 401",
+      "passed": true,
+      "actual_status": 401
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "GET /api/ready -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "GET /api/search -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "actual_BM25_fixture_hit",
+      "passed": true
+    },
+    {
+      "name": "GET /api/chunks/qualification-chunk -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "GET /api/chunks/qualification-chunk -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "POST /api/session -> 403",
+      "passed": true,
+      "actual_status": 403
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "POST /api/session -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "cookie_security_attributes",
+      "passed": true
+    },
+    {
+      "name": "GET /api/search -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "POST /api/ask -> 403",
+      "passed": true,
+      "actual_status": 403
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "POST /api/ask -> 403",
+      "passed": true,
+      "actual_status": 403
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "DELETE /api/session -> 403",
+      "passed": true,
+      "actual_status": 403
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "DELETE /api/session -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "GET /api/search -> 401",
+      "passed": true,
+      "actual_status": 401
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "POST /api/ask -> 503",
+      "passed": true,
+      "actual_status": 503
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "GET /api/health -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "failed_provider_observation_is_honest",
+      "passed": true
+    },
+    {
+      "name": "GET /api/ready -> 503",
+      "passed": true,
+      "actual_status": 503
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "POST /api/ask -> 429",
+      "passed": true,
+      "actual_status": 429
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "failure_retains_daily_charge",
+      "passed": true
+    },
+    {
+      "name": "POST /api/ask -> 429",
+      "passed": true,
+      "actual_status": 429
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "daily_allowance_survives_restart",
+      "passed": true
+    },
+    {
+      "name": "GET /api/metrics -> 200",
+      "passed": true,
+      "actual_status": 200
+    },
+    {
+      "name": "request_id_and_security_headers",
+      "passed": true
+    },
+    {
+      "name": "failed_request_metric_survives_restart",
+      "passed": true
+    },
+    {
+      "name": "one_durable_reservation_only",
+      "passed": true
+    }
+  ],
+  "provider": "intentionally unreachable container-loopback HTTPS port 1",
+  "image_id": "sha256:0c788b02a374fe6fcca6870177b83c2fd9101d41d8105499697271d40ef5f738",
+  "corpus_release": {
+    "release_id": "qualification-v1",
+    "corpus_signature": "59bbe82b56570dd624d4f2ae27453dc56d902d9b3fbbd2cc2a059cfa3e92f384",
+    "encoder_identity": {
+      "artifacts": {
+        "model": {
+          "bytes": 9,
+          "sha256": "b3cc0475bb78a5026098858e9889acf666d31062d513d303314eca31d36e72f2"
+        }
+      },
+      "fingerprint": "2e766e0f8a1d946695ab94959ae79c71cfd6e4b1750094a2aa12a05d273c2285",
+      "repository": "qualification/synthetic-no-download",
+      "revision": "v1"
+    },
+    "files": {
+      "corpus.sqlite": {
+        "bytes": 61440,
+        "sha256": "7f5d7f2311d7dd9250c34b70de74cb56536647287020e3a342a5bcff4d25645e"
+      },
+      "corpus.vectors.npz": {
+        "bytes": 905,
+        "sha256": "d2e6f9af6ec771413e3f5ebec4081ad5c4b05b8a20301da2db508520efebfe1a"
+      }
+    }
+  },
+  "ca_sha256": "3001eb8f6002ac99195e13e142fc9744cf1658a7a161d12102cd6ff2588f2d83",
+  "origin": "https://localhost:52030",
+  "configuration": {
+    "PAPER_LENS_MODE": "service",
+    "PAPER_LENS_PROVIDER": "openai",
+    "PAPER_LENS_ORIGIN": "https://localhost:52030",
+    "PAPER_LENS_TOKENS": "{\"fixture\": \"[redacted]\"}",
+    "PAPER_LENS_OPENAI_URL": "https://127.0.0.1:1/v1",
+    "PAPER_LENS_OPENAI_KEY": "[redacted]",
+    "PAPER_LENS_RELEASES": "/corpus",
+    "PAPER_LENS_METRICS_PATH": "/app/runtime/operations.sqlite",
+    "PAPER_LENS_ASK_PER_DAY": "1",
+    "PAPER_LENS_ANSWER_TIMEOUT": "10",
+    "PAPER_LENS_TLS_CERT": "/tls/server.pem",
+    "PAPER_LENS_TLS_KEY": "/tls/server.key",
+    "WEB_CONCURRENCY": "1",
+    "UVICORN_WORKERS": "1"
+  },
+  "mounts": {
+    "/corpus": {
+      "type": "bind",
+      "read_only": true
+    },
+    "/tls": {
+      "type": "bind",
+      "read_only": true
+    },
+    "/app/runtime": {
+      "type": "volume",
+      "read_only": false
+    }
+  },
+  "runtime_probe": {
+    "uid": 10001,
+    "gid": 10001,
+    "pdf_ingestor_absent": true,
+    "state_writable": true,
+    "source_write_rejected": true
+  },
+  "persisted_metrics": {
+    "dropped": 0,
+    "storage_failed": false,
+    "buffered": 0,
+    "groups": [
+      {
+        "route": "/api/ask",
+        "status": 403,
+        "requests": 2,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/ask",
+        "status": 429,
+        "requests": 1,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/ask",
+        "status": 503,
+        "requests": 1,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 1,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/chunks/*",
+        "status": 200,
+        "requests": 2,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/health",
+        "status": 200,
+        "requests": 4,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/ready",
+        "status": 200,
+        "requests": 1,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/ready",
+        "status": 503,
+        "requests": 1,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/search",
+        "status": 200,
+        "requests": 2,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/search",
+        "status": 401,
+        "requests": 2,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/session",
+        "status": 200,
+        "requests": 2,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      },
+      {
+        "route": "/api/session",
+        "status": 403,
+        "requests": 2,
+        "input_tokens": null,
+        "output_tokens": null,
+        "unknown_usage_calls": 0,
+        "missing_call_ledgers": 0
+      }
+    ],
+    "admission": {
+      "active": 0,
+      "queued": 0
+    }
+  },
+  "persisted_counters": {
+    "daily_used": 1,
+    "requests": 22
+  },
+  "cleanup": {
+    "complete": true,
+    "errors": []
+  },
+  "completed_at": "2026-12-02T16:32:30.295371+00:00"
+}

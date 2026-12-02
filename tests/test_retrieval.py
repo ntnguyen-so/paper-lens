@@ -101,6 +101,66 @@ def corpus(monkeypatch):
         shutil.rmtree(root)
 
 
+def test_scoped_ranking_prefers_content_over_repeated_paper_titles(corpus):
+    template = RetrievalIndex(corpus).get_chunk("c1")
+    target = template.model_copy(update={"id": "target", "text": "detail " * 200 + "baseline"})
+    distractors = [
+        template.model_copy(
+            update={
+                "id": f"distractor-{number}",
+                "paper_id": "p2",
+                "title": "Unrelated discussion",
+                "text": "baseline",
+            }
+        )
+        for number in range(20)
+    ]
+    with connect(corpus) as db:
+        for chunk in [target, *distractors]:
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+    index = RetrievalIndex(corpus)
+    assert index.search("Study", mode="bm25", paper_ids=["p1"])
+    assert index.search("Study baseline", mode="bm25", paper_ids=["p1"])[0].chunk.id == "target"
+
+
+def test_extraction_notes_follow_selected_pages_without_changing_corpus_chunks(corpus):
+    index = RetrievalIndex(corpus)
+    before = index.search("retrieval", mode="bm25")[0]
+    with connect(corpus) as db:
+        db.execute(
+            "INSERT INTO corpus_meta VALUES (?,?)",
+            (
+                "parse:p1",
+                json.dumps(
+                    {
+                        "parser": "native-tables-ocr-v6",
+                        "qualification": "partial",
+                        "extraction_flags": [
+                            "page:1:table_text_coverage_unqualified",
+                            "page:9:ocr_unavailable",
+                        ],
+                    }
+                ),
+            ),
+        )
+    after = index.search("retrieval", mode="bm25")[0]
+    assert after.chunk == before.chunk
+    assert after.score == before.score
+    assert after.extraction.paper_qualification == "partial"
+    assert after.extraction.warnings == ["page:1:table_text_coverage_unqualified"]
+    after.extraction.warnings.append("client-side mutation")
+    assert index.search("retrieval", mode="bm25")[0].extraction.warnings == [
+        "page:1:table_text_coverage_unqualified"
+    ]
+
+
 def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
     index = RetrievalIndex(corpus)
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -121,6 +181,70 @@ def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
     assert index.stats()["chunks"] == 2
     with pytest.raises(IndexUnavailable, match="missing"):
         index.search("retrieval", mode="hybrid")
+
+
+def _copy_snapshot(database, target):
+    with connect(database) as source, sqlite3.connect(target) as destination:
+        source.backup(destination)
+    shutil.copyfile(snapshot_path(database), snapshot_path(target))
+
+
+def test_incremental_embeddings_reuse_only_identical_inputs(corpus, tmp_path):
+    build_embeddings(corpus, encoder=Encoder())
+    previous = tmp_path / "previous.sqlite"
+    _copy_snapshot(corpus, previous)
+    with connect(corpus) as db:
+        value = Chunk.model_validate_json(
+            db.execute("SELECT payload FROM chunks WHERE id='c1'").fetchone()[0]
+        )
+        value.text = "A changed measurement with no earlier ranking term."
+        db.execute("UPDATE chunks SET payload=? WHERE id='c1'", (value.model_dump_json(),))
+    encoder = Encoder()
+    result = build_embeddings(corpus, encoder=encoder, previous_database=previous)
+    assert result["reuse"]["reused_chunks"] == 1
+    assert result["reuse"]["embedded_chunks"] == 1
+    assert encoder.calls == 1
+    with np.load(snapshot_path(corpus), allow_pickle=False) as data:
+        assert np.array_equal(data["vectors"][0], [0, 1])
+
+
+def test_incremental_metadata_change_needs_no_new_inference(corpus, tmp_path):
+    build_embeddings(corpus, encoder=Encoder())
+    previous = tmp_path / "previous.sqlite"
+    _copy_snapshot(corpus, previous)
+    with connect(corpus) as db:
+        value = Chunk.model_validate_json(
+            db.execute("SELECT payload FROM chunks WHERE id='c1'").fetchone()[0]
+        )
+        value.page_start = value.page_end = 2
+        db.execute("UPDATE chunks SET payload=? WHERE id='c1'", (value.model_dump_json(),))
+    encoder = Encoder()
+    result = build_embeddings(corpus, encoder=encoder, previous_database=previous)
+    assert result["reuse"]["reused_chunks"] == 2
+    assert result["reuse"]["embedded_chunks"] == encoder.calls == 0
+    with pytest.raises(IndexUnavailable, match="different encoder"):
+        build_embeddings(
+            corpus, encoder=Encoder(weights=b"different"), previous_database=previous, force=True
+        )
+
+
+def test_incremental_embeddings_survive_content_locator_id_changes(corpus, tmp_path):
+    build_embeddings(corpus, encoder=Encoder())
+    previous = tmp_path / "previous.sqlite"
+    _copy_snapshot(corpus, previous)
+    with connect(corpus) as db:
+        rows = list(db.execute("SELECT id,payload FROM chunks"))
+        for old_id, payload in rows:
+            value = Chunk.model_validate_json(payload)
+            value.id = f"new-parser-{old_id}"
+            db.execute(
+                "UPDATE chunks SET id=?,payload=? WHERE id=?",
+                (value.id, value.model_dump_json(), old_id),
+            )
+    encoder = Encoder()
+    result = build_embeddings(corpus, encoder=encoder, previous_database=previous)
+    assert result["reuse"]["reused_chunks"] == 2
+    assert result["reuse"]["embedded_chunks"] == encoder.calls == 0
 
 
 def test_dense_hybrid_filters_dedup_and_snapshot_resume(corpus):

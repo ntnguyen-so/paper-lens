@@ -32,7 +32,7 @@ existing result's rank. The merged pool was then capped at 30 before reranking.
 This made the first stage unnecessarily narrow and obscured where evidence was
 lost.
 
-Candidate depth is now independent of the eight-passage answer context:
+Candidate depth is independent of the bounded answer context:
 
 ```mermaid
 flowchart TD
@@ -45,12 +45,13 @@ flowchart TD
     B --> F[Hybrid: deduplicate by chunk ID and apply RRF]
     D --> F
     F --> R[Optional pinned cross-encoder: up to 50 candidates]
-    B --> C[Top 8 passages and 32000-character evidence budget]
-    D --> C
-    F --> C
-    R --> C
+    B --> P[Optional bounded plan and scoped searches]
+    D --> P
+    F --> P
+    R --> P
+    P --> C[Source-scoped context and 32000-byte evidence budget]
     C --> A[Tool-free answer or explicit missing evidence]
-    A --> V[Validate supplied citation IDs]
+    A --> V[Exact witness checks and separate answer review]
 ```
 
 The selected method determines which branches execute. BM25 and dense remain
@@ -67,6 +68,32 @@ identity. Corpus changes during reranking produce an explicit error.
 The browser's method selection now applies to answers as well as search.
 The answer receipt identifies the method actually used. Per-request overrides
 leave subsequent requests and the configured server default unchanged.
+
+## Bounded multi-source answering
+
+The adaptive workflow plans at most three independently searchable intents.
+Explicit paper scopes remain enforced throughout planning and retrieval.
+Missing subjects receive their own search; a source catalog supplies identity
+without requiring a title-heavy query.
+
+Evidence selection reserves distinct passages per intent. Hybrid selection also
+preserves lexical and dense branch candidates, so fusion consensus cannot consume
+every reserved slot. For a planned comparison, discovery results identify
+subjects but leave final ranking to the scoped searches. Duplicate passages and
+near-identical text are removed before context packing. The budget starts at
+eight passages and allows eight per explicitly selected paper, capped at 24.
+The same 32,000-byte ceiling bounds drafting and review evidence. Flat and
+adaptive conditions share this policy.
+
+The complete workflow shares a four-call ceiling and a 110-second deadline.
+A single repair allowance covers malformed answer or review output. Generation
+and review receive source-qualified evidence and must provide exact quotations.
+Literal validation checks quotation identity; the separate model review assesses
+semantic support. Both stages retain receipts and failures.
+
+The flat control uses one retrieval query with the same answer/review contract
+and evidence budget. Development measurements therefore separate retrieval
+planning from changes to the generation prompt.
 
 ## Why a more complex method can lose
 
@@ -92,16 +119,23 @@ cases are regression measurements, not a new untouched holdout.
 
 ## Production boundary
 
-At 56,866 passages, exact dense search and SQLite remain a useful, measurable
+At this collection's scale, exact dense search and SQLite remain a measurable
 baseline. A separate vector service or agent framework should address a measured
 constraint. Query expansion is also an experiment: useful reformulations must
 earn their extra calls through better evidence coverage and answer quality.
 
-This is a single-user workstation application. Public service delivery still
-requires authentication, per-tenant access control, shared admission control,
-deployment operations and dependency-license review. Human review of benchmark
-labels and answers remains outstanding. More retrieval stages alone establish
-neither production readiness nor expert accuracy.
+The [single-instance service](06_OPERATIONS.md) now provides authentication,
+HTTPS enforcement, CSRF protection, bounded admission, persistent daily quotas
+and request metrics. Its container qualification exercises actual HTTPS requests,
+provider failures and restart persistence. The service uses one shared corpus;
+document-level tenant isolation and distributed scheduling require a separate
+design if the product needs them.
+
+Independent human annotations now come from QASPER and HotpotQA. A separate
+human-label-derived cohort measures scientific two-paper questions. The
+[evaluation record](../eval/RESULTS.md) keeps these populations separate.
+Scientific complete-evidence coverage and fresh expert answer review remain
+explicit limits on the product's claims.
 
 ## References
 

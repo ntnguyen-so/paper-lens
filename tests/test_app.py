@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from paper_lens.app import create_app
 from paper_lens.models import AnswerDraft, AnswerResult, Chunk, Claim, Paper, SearchHit
+from paper_lens.operations import Settings
 
 CHUNK = Chunk(
     id="paper-c1",
@@ -62,6 +63,12 @@ class FakeService:
         return RESULT
 
 
+@pytest.fixture(autouse=True)
+def isolate_metrics(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAPER_LENS_METRICS_PATH", str(tmp_path / "operations.sqlite"))
+    monkeypatch.delenv("PAPER_LENS_RETRIEVAL_MODE", raising=False)
+
+
 @pytest.fixture
 def service():
     return FakeService()
@@ -97,6 +104,111 @@ def test_health_search_papers_and_evidence(client):
     assert client.get(f"/api/chunks/{CHUNK.id}").json()["page_start"] == 2
     assert client.get("/api/chunks/missing").status_code == 404
     assert "script-src 'self'" in search.headers["content-security-policy"]
+
+
+def test_archived_evidence_never_silently_uses_a_legacy_current_index(client):
+    response = client.get(f"/api/chunks/{CHUNK.id}", params={"release_id": "release-1"})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "historical_evidence_unavailable"
+    assert client.get(f"/api/chunks/{CHUNK.id}").status_code == 200
+
+
+@pytest.mark.parametrize("release_id", ["", "../release", "a.b", "-bad", "r" * 97, "r/1"])
+def test_archived_evidence_rejects_invalid_release_ids(client, release_id):
+    response = client.get(f"/api/chunks/{CHUNK.id}", params={"release_id": release_id})
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "invalid_input"
+
+
+def test_configured_release_manager_takes_precedence_and_archived_citations_remain_exact(
+    tmp_path,
+    monkeypatch,
+):
+    root = tmp_path / "releases"
+    mutable = tmp_path / "mutable.sqlite"
+    mutable.write_bytes(b"must not be opened or initialized")
+    managers, calls = [], []
+    module = ModuleType("paper_lens.releases")
+
+    class Manager(FakeIndex):
+        def __init__(self, path):
+            assert path == root
+            self.closed = False
+            managers.append(self)
+
+        def get_chunk(self, chunk_id, release_id=None):
+            calls.append((chunk_id, release_id))
+            if release_id == "unavailable":
+                raise RuntimeError("private release path; never fall back to current")
+            return CHUNK.model_copy(update={"text": release_id or "current"})
+
+        def close(self):
+            self.closed = True
+
+    module.ReleaseIndex = Manager
+    monkeypatch.setitem(sys.modules, "paper_lens.releases", module)
+    monkeypatch.setenv("PAPER_LENS_RELEASES", str(root))
+    with TestClient(create_app(mutable, service=FakeService())) as client:
+        assert client.get("/api/health").status_code == 200
+        assert client.get(f"/api/chunks/{CHUNK.id}").json()["text"] == "current"
+        assert (
+            client.get(
+                f"/api/chunks/{CHUNK.id}",
+                params={"release_id": "release-1"},
+            ).json()["text"]
+            == "release-1"
+        )
+        response = client.get(
+            f"/api/chunks/{CHUNK.id}",
+            params={"release_id": "unavailable"},
+        )
+        assert response.status_code == 503 and "private" not in response.text
+        assert calls == [
+            (CHUNK.id, None),
+            (CHUNK.id, "release-1"),
+            (CHUNK.id, "unavailable"),
+        ]
+    assert managers[0].closed
+    assert mutable.read_bytes() == b"must not be opened or initialized"
+
+
+def test_invalid_configured_release_fails_closed_even_when_mutable_database_exists(
+    tmp_path,
+    monkeypatch,
+):
+    mutable = tmp_path / "mutable.sqlite"
+    mutable.write_bytes(b"legacy database must remain untouched")
+    module = ModuleType("paper_lens.releases")
+    closed = []
+
+    class Unavailable:
+        def __init__(self, root):
+            pass
+
+        def stats(self):
+            raise RuntimeError("private active pointer path")
+
+        def close(self):
+            closed.append(True)
+
+    module.ReleaseIndex = Unavailable
+    monkeypatch.setitem(sys.modules, "paper_lens.releases", module)
+    monkeypatch.setenv("PAPER_LENS_RELEASES", str(tmp_path / "bad-releases"))
+    with TestClient(create_app(mutable, service=FakeService())) as client:
+        assert client.get("/api/health").status_code == 503
+        assert client.get("/").status_code == 200
+        assert client.get("/api/search", params={"q": "anything"}).status_code == 503
+        assert client.get("/api/ready").status_code == 503
+    assert closed == [True]
+    assert mutable.read_bytes() == b"legacy database must remain untouched"
+
+
+def test_metrics_storage_cannot_write_into_immutable_release_store(tmp_path, monkeypatch):
+    root = tmp_path / "releases"
+    monkeypatch.setenv("PAPER_LENS_RELEASES", str(root))
+    with pytest.raises(ValueError, match="outside"):
+        create_app(settings=Settings(metrics_path=root / "release-1" / "corpus.sqlite"))
+    assert not root.exists()
 
 
 def test_brand_icon_is_linked_served_and_available_at_legacy_url(client):
@@ -145,7 +257,29 @@ def test_search_default_and_explicit_modes_reach_index(client, monkeypatch, mode
         params["mode"] = mode
     response = client.get("/api/search", params=params)
     assert response.status_code == 200
-    assert calls == [("retrieval", mode or "bm25", 5)]
+    assert calls == [("retrieval", mode or "dense", 5)]
+
+
+@pytest.mark.parametrize("configured_mode", ["bm25", "hybrid"])
+def test_search_default_respects_configured_retrieval_mode(monkeypatch, configured_mode):
+    monkeypatch.setenv("PAPER_LENS_RETRIEVAL_MODE", configured_mode)
+    seen = []
+    index = FakeIndex()
+
+    def search(query, *, mode, limit):
+        seen.append(mode)
+        return []
+
+    monkeypatch.setattr(index, "search", search)
+    with TestClient(create_app(index=index, service=FakeService())) as client:
+        assert client.get("/api/search", params={"q": "fixture"}).status_code == 200
+    assert seen == [configured_mode]
+
+
+def test_invalid_configured_retrieval_mode_fails_startup(monkeypatch):
+    monkeypatch.setenv("PAPER_LENS_RETRIEVAL_MODE", "invalid-mode")
+    with pytest.raises(ValueError, match="PAPER_LENS_RETRIEVAL_MODE"):
+        create_app(index=FakeIndex(), service=FakeService())
 
 
 @pytest.mark.parametrize(
@@ -204,7 +338,8 @@ def test_chunked_body_limit_and_invalid_json(client):
 
 
 @pytest.mark.parametrize(
-    ("configured_mode", "expected_mode"), [(None, "bm25"), ("hybrid", "hybrid")]
+    ("configured_mode", "expected_mode"),
+    [(None, "dense"), ("bm25", "bm25"), ("hybrid", "hybrid")],
 )
 def test_service_configuration_is_lazy_and_provider_closed(
     monkeypatch, configured_mode, expected_mode
@@ -220,15 +355,18 @@ def test_service_configuration_is_lazy_and_provider_closed(
             closed.append(self)
 
     class Service(FakeService):
-        def __init__(self, index, provider, model, mode):
+        def __init__(self, index, provider, model, mode, pipeline, review_model):
             super().__init__()
             assert model == "explicit-test-model"
             assert mode == expected_mode
+            assert pipeline == "adaptive"
+            assert review_model == "fixture-review-model"
 
     module.LazyCopilotProvider = Provider
     module.AnswerService = Service
     monkeypatch.setitem(sys.modules, "paper_lens.answering", module)
     monkeypatch.setenv("PAPER_LENS_MODEL", "explicit-test-model")
+    monkeypatch.setenv("PAPER_LENS_REVIEW_MODEL", "fixture-review-model")
     if configured_mode is None:
         monkeypatch.delenv("PAPER_LENS_RETRIEVAL_MODE", raising=False)
     else:
@@ -242,6 +380,31 @@ def test_service_configuration_is_lazy_and_provider_closed(
         assert client.post("/api/ask", json={"question": "Again?"}).status_code == 200
         assert len(created) == 1
     assert closed == created
+
+
+def test_failed_service_setup_closes_provider_before_retry(monkeypatch):
+    created, closed = [], []
+    module = ModuleType("paper_lens.answering")
+
+    class Provider:
+        def __init__(self):
+            created.append(self)
+
+        async def close(self):
+            closed.append(self)
+
+    class Service:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("private setup details")
+
+    module.LazyCopilotProvider, module.AnswerService = Provider, Service
+    monkeypatch.setitem(sys.modules, "paper_lens.answering", module)
+    with TestClient(create_app(index=FakeIndex())) as client:
+        for _ in range(2):
+            response = client.post("/api/ask", json={"question": "q"})
+            assert response.status_code == 503
+            assert "private" not in response.text
+        assert len(created) == 2 and created == closed
 
 
 def test_ask_fake_and_no_server_history(client, service):
@@ -275,7 +438,7 @@ def test_provider_errors_are_sanitized(client, service, error, status, code):
     assert client.post("/api/ask", json={"question": "Retry?"}).status_code == 200
 
 
-async def test_busy_rejects_without_queuing_and_releases_slot():
+async def test_busy_rejects_without_queuing_and_releases_slot(tmp_path):
     started, release = asyncio.Event(), asyncio.Event()
 
     class SlowService:
@@ -284,9 +447,13 @@ async def test_busy_rejects_without_queuing_and_releases_slot():
             await release.wait()
             return RESULT
 
-    app = create_app(index=FakeIndex(), service=SlowService())
+    app = create_app(
+        index=FakeIndex(),
+        service=SlowService(),
+        settings=Settings(queue_size=0, metrics_path=tmp_path / "operations.sqlite"),
+    )
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
     ) as client:
         first = asyncio.create_task(client.post("/api/ask", json={"question": "First?"}))
         await asyncio.wait_for(started.wait(), timeout=2)

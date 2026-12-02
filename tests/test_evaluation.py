@@ -604,6 +604,17 @@ async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
 
     class Provider:
         async def generate(self, request):
+            from paper_lens.grounding import REVIEW_SYSTEM
+
+            if request.system == REVIEW_SYSTEM:
+                return SimpleNamespace(
+                    parsed={
+                        "decision": "supported",
+                        "answer": json.loads(request.user)["draft"],
+                        "issues": [],
+                    },
+                    receipt={"credits": 1},
+                )
             assert request.system == SYSTEM
             assert "SECRET_REFERENCE_POINT" not in request.user
             evidence = json.loads(request.user)["evidence"]
@@ -611,8 +622,15 @@ async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
             draft = AnswerDraft(
                 status="answered",
                 claims=[
-                    Claim(text="Supported statement", citations=["c1", "c2"]),
+                    Claim(
+                        text="Supported statement",
+                        citations=["c1", "c2"],
+                        support=[
+                            {"chunk_id": item["id"], "quote": item["text"]} for item in evidence
+                        ],
+                    ),
                 ],
+                short_answer="Supported statement",
             )
             return SimpleNamespace(
                 parsed=draft.model_dump(), text=draft.model_dump_json(), receipt={"credits": 1}

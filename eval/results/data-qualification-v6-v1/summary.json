@@ -1,0 +1,64 @@
+{
+  "qualification_status": "qualified_with_explicit_partial_extraction_not_activated",
+  "bundle": "C:\\Users\\thanh\\paper-lens\\data\\releases\\corpus-v6-qualified-20261203",
+  "corpus_signature": "140598651901352e4389796770d4e14d440aa49761091147a3cd6d8117a3e19f",
+  "counts": {
+    "accepted_papers": 997,
+    "chunks": 57860,
+    "fts_rows": 57860,
+    "pages": 18965,
+    "papers": 1000,
+    "parse_failed": 0,
+    "parsed_complete": 114,
+    "parsed_partial": 883,
+    "provenance_locators": 290168,
+    "provenance_rows": 57860,
+    "tables": 2612,
+    "unavailable": 3,
+    "valid_parse_cache_keys": 997
+  },
+  "vector_reuse": {
+    "embedded_chunks": 13674,
+    "previous_signature": "4034cdac3a209c5f4f5dd6947b143be7d1eb8db2a9fa687bdb29fdda2274c704",
+    "reused_chunks": 44186
+  },
+  "embedding_elapsed_seconds": 2482.316464799922,
+  "active_pointer_sha256": "eb01fd2c5abef9af3cfb88d4315b8fb8413526557e582a60341a4ade61d4a9e3",
+  "active_pointer_unchanged": true,
+  "production_activation_or_rollback_executed": false,
+  "original_release_verified_unchanged": true,
+  "source_hashes_unchanged_since_build_started": {
+    "extraction.py": true,
+    "ingest.py": true,
+    "models.py": true,
+    "releases.py": true,
+    "retrieval.py": true
+  },
+  "limitations": [
+    "883 papers explicitly partial, primarily conservative native-table qualification.",
+    "3 unavailable source PDFs returned HTTP 404.",
+    "27 pages use OCR; 10 of 11 formerly empty pages recovered.",
+    "One explicitly unextracted page renders entirely white; not human/semantic verification.",
+    "71 unscoped MuPDF engine log warnings cannot all be attributed to individual page reports.",
+    "Production pointer never activated or rolled back; rollback mechanism tested only with isolated fixtures."
+  ],
+  "checksums": {
+    "manifest.json": "19330e8b485c6789d7df1bfc2b6113aea905b16d535c4aaf737930ecfa2266ed",
+    "corpus.sqlite": "739bdfd23b3c99fd34155cf9d4dff7c060cffc86852d6ac43dcb65935fb410e3",
+    "corpus.vectors.npz": "ba0217c6c32dbbbaadbed86e01e96debe8742a260a51803eca5592aba2ca9a92"
+  },
+  "code_head_at_qualification_completion": "7e023f73f78fd6ea168c6c1f43e452c91d4b86bd",
+  "implementation_was_uncommitted_at_qualification": true,
+  "source_freeze_commit_created_by_this_job": false,
+  "server_8090_preserved_pid": 39320,
+  "performance_measured": {
+    "native_extraction_speedup_two_pdfs": [
+      12.544818779617417,
+      4.266939789360503
+    ],
+    "isolated_full_parse_before_seconds": 22.282,
+    "isolated_full_parse_after_seconds": 5.064,
+    "fts_delete_before_seconds": 17.242,
+    "fts_delete_after_seconds": 0.194
+  }
+}

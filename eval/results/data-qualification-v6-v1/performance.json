@@ -1,0 +1,260 @@
+{
+  "bulk_sql_after": {
+    "before_seconds": 22.282310500042513,
+    "components_seconds": {
+      "clear_chunks": 0.19850600000000002,
+      "load_token_counter": 1.0431095000000001,
+      "native_extraction": 3.0572227,
+      "tokenizer_encode": 0.40441360000000004
+    },
+    "configuration": {
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "2",
+      "OPENBLAS_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "2",
+      "TOKENIZERS_PARALLELISM": "false",
+      "allow_partial": true,
+      "ocr": "auto"
+    },
+    "counts": {
+      "chunks": 57040,
+      "chunks_fts": 57040,
+      "provenance": 57040
+    },
+    "elapsed_seconds": 5.063827899983153,
+    "identical_chunk_payloads": true,
+    "identical_provenance": true,
+    "paper_id": "2406.11278",
+    "profile": "         3300501 function calls (3288607 primitive calls) in 5.054 seconds\n\n   Ordered by: cumulative time\n   List reduced from 3089 to 16 due to restriction <16>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.002    0.002    5.056    5.056 ingest.py:744(parse)\n        1    0.006    0.006    3.558    3.558 ingest.py:582(extract_chunks)\n        1    0.051    0.051    3.057    3.057 extraction.py:189(extract_pages)\n       12    0.000    0.000    2.443    0.204 __init__.py:12058(find_tables)\n       12    0.025    0.002    2.443    0.204 table.py:3164(find_tables)\n       12    0.281    0.023    2.061    0.172 table.py:2447(make_chars)\n       31    0.005    0.000    1.201    0.039 __init__.py:1(<module>)\n    335/5    0.005    0.000    1.170    0.234 <frozen importlib._bootstrap>:1349(_find_and_load)\n    248/4    0.003    0.000    1.170    0.292 <frozen importlib._bootstrap>:1304(_find_and_load_unlocked)\n    234/4    0.002    0.000    1.163    0.291 <frozen importlib._bootstrap>:911(_load_unlocked)\n    225/4    0.002    0.000    1.162    0.291 <frozen importlib._bootstrap_external>:993(exec_module)\n   545/32    0.002    0.000    1.134    0.035 <frozen importlib._bootstrap>:480(_call_with_frames_removed)\n    536/4    0.060    0.000    1.134    0.284 {built-in method builtins.exec}\n        1    0.000    0.000    1.043    1.043 ingest.py:728(load_parse_token_counter)\n   250/60    0.001    0.000    1.015    0.017 <frozen importlib._bootstrap>:1390(_handle_fromlist)\n123408/121475    0.042    0.000    0.931    0.000 {built-in method builtins.hasattr}\n\n\n",
+    "result": {
+      "partial": 1
+    },
+    "speedup": 4.400289847946184,
+    "sql": {
+      "CLOSE_CHECKPOINT": [
+        3,
+        0.03337499999906868
+      ],
+      "DELETE FROM chunks WHERE paper_id=?": [
+        1,
+        0.0011369000421836972
+      ],
+      "DELETE FROM chunks_fts WHERE id IN (SELECT id FROM chunks WHERE paper_id=?)": [
+        1,
+        0.19355229998473078
+      ],
+      "DELETE FROM provenance WHERE chunk_id IN (SELECT id FROM chunks WHERE paper_id=?)": [
+        1,
+        0.0019546999828889966
+      ],
+      "INSERT INTO chunks VALUES (?,?,?)": [
+        96,
+        0.0013861998450011015
+      ],
+      "INSERT INTO chunks_fts VALUES (?,?,?,?)": [
+        96,
+        0.004786099190823734
+      ],
+      "INSERT INTO provenance VALUES (?,?)": [
+        96,
+        0.0011212999233976007
+      ],
+      "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)": [
+        1,
+        0.00016569998115301132
+      ],
+      "SELECT 1 FROM chunks WHERE paper_id=? LIMIT 1": [
+        1,
+        0.0016453999560326338
+      ],
+      "SELECT parse_key FROM papers WHERE id=?": [
+        1,
+        0.00231890007853508
+      ],
+      "SELECT payload FROM papers WHERE id=?": [
+        1,
+        0.0013165000127628446
+      ],
+      "TRANSACTION_EXIT": [
+        3,
+        0.01638479996472597
+      ],
+      "UPDATE papers SET parse_key=NULL WHERE id=?": [
+        1,
+        0.00014849996659904718
+      ],
+      "UPDATE papers SET payload=?,parse_key=? WHERE id=?": [
+        1,
+        7.269997149705887e-05
+      ]
+    },
+    "target_fts_ids_match": true
+  },
+  "bulk_sql_before": {
+    "components_seconds": {
+      "clear_chunks": 17.2588516,
+      "load_token_counter": 1.2242246,
+      "native_extraction": 3.0246109000000003,
+      "tokenizer_encode": 0.49519670000000005
+    },
+    "database": "runtime\\qualification\\write-profile.sqlite",
+    "elapsed_seconds": 22.282310500042513,
+    "old_chunks": 96,
+    "paper_id": "2406.11278",
+    "profile": "         3271071 function calls (3259626 primitive calls) in 22.274 seconds\n\n   Ordered by: cumulative time\n   List reduced from 1864 to 18 due to restriction <18>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.012    0.012   22.277   22.277 ingest.py:737(parse)\n      487    0.005    0.000   17.284    0.035 <stdin>:16(execute)\n      487   17.278    0.035   17.278    0.035 {function Timed.execute at 0x000001102B9C1620}\n        1    0.001    0.001   17.259   17.259 ingest.py:100(_clear_chunks)\n        1    0.008    0.008    3.649    3.649 ingest.py:575(extract_chunks)\n        1    0.048    0.048    3.025    3.025 extraction.py:189(extract_pages)\n       12    0.000    0.000    2.434    0.203 __init__.py:12058(find_tables)\n       12    0.027    0.002    2.434    0.203 table.py:3164(find_tables)\n       12    0.271    0.023    2.054    0.171 table.py:2447(make_chars)\n        1    0.000    0.000    1.224    1.224 ingest.py:721(load_parse_token_counter)\n    315/4    0.006    0.000    1.167    0.292 <frozen importlib._bootstrap>:1349(_find_and_load)\n    228/3    0.003    0.000    1.166    0.389 <frozen importlib._bootstrap>:1304(_find_and_load_unlocked)\n    217/3    0.002    0.000    1.162    0.387 <frozen importlib._bootstrap>:911(_load_unlocked)\n    211/3    0.002    0.000    1.162    0.387 <frozen importlib._bootstrap_external>:993(exec_module)\n       30    0.002    0.000    1.158    0.039 __init__.py:1(<module>)\n   498/30    0.002    0.000    1.153    0.038 <frozen importlib._bootstrap>:480(_call_with_frames_removed)\n    513/3    0.068    0.000    1.153    0.384 {built-in method builtins.exec}\n123338/121405    0.042    0.000    1.141    0.000 {built-in method builtins.hasattr}\n\n\n",
+    "result": {
+      "partial": 1
+    },
+    "sql": {
+      "CLOSE_CHECKPOINT": [
+        3,
+        0.0507988000754267
+      ],
+      "DELETE FROM chunks WHERE paper_id=?": [
+        1,
+        0.0020274000708013773
+      ],
+      "DELETE FROM chunks_fts WHERE id=?": [
+        96,
+        17.241975499666296
+      ],
+      "DELETE FROM provenance WHERE chunk_id=?": [
+        96,
+        0.00954270048532635
+      ],
+      "INSERT INTO chunks VALUES (?,?,?)": [
+        96,
+        0.013445600285194814
+      ],
+      "INSERT INTO chunks_fts VALUES (?,?,?,?)": [
+        96,
+        0.004844699753448367
+      ],
+      "INSERT INTO provenance VALUES (?,?)": [
+        96,
+        0.004341399879194796
+      ],
+      "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)": [
+        1,
+        0.0003461999585852027
+      ],
+      "SELECT id FROM chunks WHERE paper_id=?": [
+        1,
+        0.002737400005571544
+      ],
+      "SELECT parse_key FROM papers WHERE id=?": [
+        1,
+        0.001943000010214746
+      ],
+      "SELECT payload FROM papers WHERE id=?": [
+        1,
+        0.00198529998306185
+      ],
+      "TRANSACTION_EXIT": [
+        3,
+        0.030243700020946562
+      ],
+      "UPDATE papers SET parse_key=NULL WHERE id=?": [
+        1,
+        0.0001832999987527728
+      ],
+      "UPDATE papers SET payload=?,parse_key=? WHERE id=?": [
+        1,
+        0.00019489997066557407
+      ]
+    }
+  },
+  "limitations": [
+    "Native-only timing baseline explicitly disabled PyMuPDF ML layout inference.",
+    "Native token preservation was measured on the two profiled PDFs, not all papers.",
+    "Tables without provable native token coverage retain native text and partial warnings.",
+    "OCR recovers text, not scientific equations, figures, or guaranteed table structure.",
+    "Extraction completeness is not semantic correctness or human verification."
+  ],
+  "native_extraction": {
+    "configuration": {
+      "MKL_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1",
+      "TOKENIZERS_PARALLELISM": "false",
+      "allow_partial": true,
+      "layout_inference": false,
+      "max_table_intersections": 25000,
+      "max_table_segments": 1000,
+      "ocr": "auto",
+      "tokenizer_only": true
+    },
+    "onnxruntime_imported": false,
+    "papers": [
+      {
+        "baseline_native_chunks_profiled_seconds": 5.549075799994171,
+        "baseline_native_pages_seconds": 2.8404906999785453,
+        "baseline_tokenizer_calls": 175,
+        "chunks_profiled_seconds": 0.5873297000071034,
+        "chunks_seconds": 0.30041470006108284,
+        "extra_nonseparator_tokens": 0,
+        "flags": [
+          "page:3:table_unqualified_caption",
+          "page:6:table_text_coverage_unqualified",
+          "page:8:table_text_coverage_unqualified"
+        ],
+        "missing_native_tokens": 0,
+        "page_bbox_provenance_valid": true,
+        "pages": 10,
+        "pages_seconds": 0.22642740001901984,
+        "pages_speedup": 12.544818779617417,
+        "paper": "2112.04886",
+        "profile": "         632444 function calls (631307 primitive calls) in 0.586 seconds\n\n   Ordered by: cumulative time\n   List reduced from 484 to 8 due to restriction <8>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.002    0.002    0.586    0.586 ingest.py:575(extract_chunks)\n        1    0.013    0.013    0.456    0.456 extraction.py:189(extract_pages)\n        4    0.000    0.000    0.301    0.075 <stdin>:10(measured)\n        4    0.000    0.000    0.301    0.075 __init__.py:12058(find_tables)\n        4    0.003    0.001    0.301    0.075 table.py:3164(find_tables)\n        4    0.035    0.009    0.261    0.065 table.py:2447(make_chars)\n      180    0.000    0.000    0.110    0.001 <stdin>:30(count)\n      180    0.003    0.000    0.109    0.001 ingest.py:731(count)\n\n\n",
+        "profiled_speedup": 9.447974110498853,
+        "qualification": "partial",
+        "source_pdf_unchanged": true,
+        "table_calls_per_pass": 4,
+        "tables": 1,
+        "tokenizer_calls": 180,
+        "tokenizer_seconds": 0.10969839966855943
+      },
+      {
+        "baseline_native_chunks_profiled_seconds": 20.125949899898842,
+        "baseline_native_pages_seconds": 8.987479600007646,
+        "baseline_tokenizer_calls": 2262,
+        "chunks_profiled_seconds": 5.085526100010611,
+        "chunks_seconds": 2.400300999986939,
+        "extra_nonseparator_tokens": 0,
+        "flags": [
+          "page:1:table_text_coverage_unqualified",
+          "page:7:table_text_coverage_unqualified",
+          "page:9:table_text_coverage_unqualified",
+          "page:10:table_text_coverage_unqualified",
+          "page:22:table_unqualified_caption",
+          "page:23:table_unqualified_caption",
+          "page:24:table_unqualified_caption",
+          "page:26:table_text_coverage_unqualified"
+        ],
+        "missing_native_tokens": 0,
+        "page_bbox_provenance_valid": true,
+        "pages": 31,
+        "pages_seconds": 2.106305700028315,
+        "pages_speedup": 4.266939789360503,
+        "paper": "2306.00398",
+        "profile": "         4932320 function calls (4928260 primitive calls) in 5.082 seconds\n\n   Ordered by: cumulative time\n   List reduced from 489 to 8 due to restriction <8>\n\n   ncalls  tottime  percall  cumtime  percall filename:lineno(function)\n        1    0.010    0.010    5.083    5.083 ingest.py:575(extract_chunks)\n        1    0.105    0.105    4.463    4.463 extraction.py:189(extract_pages)\n       13    0.000    0.000    2.832    0.218 <stdin>:10(measured)\n       13    0.000    0.000    2.832    0.218 __init__.py:12058(find_tables)\n       13    0.020    0.002    2.832    0.218 table.py:3164(find_tables)\n       13    0.288    0.022    2.204    0.170 table.py:2447(make_chars)\n       11    0.209    0.019    0.934    0.085 table.py:1802(extract)\n    26665    0.053    0.000    0.742    0.000 __init__.py:15062(__mul__)\n\n\n",
+        "profiled_speedup": 3.9574961378837186,
+        "qualification": "partial",
+        "source_pdf_unchanged": true,
+        "table_calls_per_pass": 13,
+        "tables": 4,
+        "tokenizer_calls": 1179,
+        "tokenizer_seconds": 0.5196152988355607
+      }
+    ],
+    "parser": "pymupdf-native-tables-ocr-v6",
+    "staging_versions_after": {
+      "pymupdf-native-blocks-v4": 985,
+      "pymupdf-native-tables-ocr-v5": 10
+    },
+    "staging_versions_before": {
+      "pymupdf-native-blocks-v4": 985,
+      "pymupdf-native-tables-ocr-v5": 10
+    }
+  }
+}

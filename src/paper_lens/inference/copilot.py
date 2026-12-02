@@ -378,6 +378,13 @@ class CopilotProvider:
                     await session.abort()
             except (Exception, asyncio.CancelledError) as error:
                 errors.append({"operation": "abort", "error_class": type(error).__name__})
+        if session is not None and completed:
+            try:
+                async with asyncio.timeout(5):
+                    await session.disconnect()
+                    receipt["session_disconnected"] = True
+            except (Exception, asyncio.CancelledError) as error:
+                errors.append({"operation": "disconnect", "error_class": type(error).__name__})
         try:
             async with asyncio.timeout(10):
                 client = self._client

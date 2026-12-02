@@ -1,0 +1,14 @@
+{
+  "source_results": "results/human-dev-adaptive-v3/results.jsonl",
+  "source_results_sha256": "fc3988319ffccc14d597d9b9d45f5b0d5b1ff3e18b39e16302b047a04598f606",
+  "cases": "human-v1/cases.jsonl",
+  "corpus": "human-v1/corpus.jsonl",
+  "split": "dev",
+  "dataset": "hotpotqa",
+  "count": 20,
+  "mode": "bm25",
+  "minimum_evidence_recall": 0.95,
+  "minimum_complete_sources": 0.95,
+  "scope": "Development regression using actual SQLite retrieval, original human evidence and previously observed gold-free plans. No fresh model call, semantic judgment or test-set quality claim.",
+  "threshold_policy": "Floors set from development observations before human test evaluation; candidate must also preserve the flat control's evidence coverage."
+}

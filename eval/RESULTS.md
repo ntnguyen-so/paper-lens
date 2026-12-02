@@ -4,8 +4,119 @@ I keep corpus provenance, retrieval coverage and answer quality separate. Raw
 observations include failed calls and rejected judgments, alongside successful
 results.
 
-The corpus and frozen development/test experiments are complete. Original
-observations and failed judgments remain preserved.
+## Current hardening qualification
+
+The current workflow has bounded query planning, source-scoped evidence
+selection, exact witness quotations and a separate review. The
+[v3 protocol](protocol-v3.json) freezes the selected configuration before its
+held-out comparison. Historical AI-authored experiments remain below as a
+separate record.
+
+### Corpus and operations
+
+The [v6 data qualification](results/data-qualification-v6-v1/summary.json)
+accepted **997 papers and 57,860 passages**, with aligned FTS/provenance rows,
+18,965 pages and 2,612 qualified native tables. Three source URLs returned 404;
+no downloaded paper failed parsing. Incremental indexing reused 44,186 vectors
+and encoded 13,674 changed inputs in 2,482.3 seconds.
+
+Extraction reports mark **114 papers complete and 883 partial**, primarily
+because complex table layouts could not be qualified. Native text remains
+available with selected-page warnings. OCR recovered text from 10 of the 11
+previously empty pages; the remaining page renders white and is explicitly
+flagged. Seventy-one unscoped MuPDF engine log warnings remain in the retained
+process log. These extraction checks establish traceability, rather than
+scientific or semantic correctness.
+
+[Actual activation and rollback](results/release-activation-v3/qualification.json)
+used both full corpus releases. Borrowed investigations retained their original
+sources across pointer changes, and citations from both releases remained
+resolvable after rollback.
+
+The local integrated gate passed **358 offline tests**, Ruff, formatting and
+mypy. Service qualification passed **12 browser fixtures and 61 actual HTTPS
+container checks**, including authentication, CSRF, read-only/non-root execution,
+provider failures, quota accounting and restart persistence. The service test
+uses a synthetic lexical fixture and an unreachable provider; it makes no
+answer-quality claim.
+
+Separate [model-backed Linux checks](results/container-retrieval-v3)
+exercised actual dense and cross-encoder search against the original 995-paper
+release, without inference. On a two-CPU container, one persistent process took
+26.03 seconds to open/inspect the release. Its first/warm dense searches took
+13.01/1.03 seconds; first/warm reranked searches took 37.30/39.63 seconds.
+These are individual cold/warm observations, not p95 estimates. Slow Windows
+bind-mounted I/O was retained as a failed attempt; the measured runs used a
+Linux-native volume.
+
+### Independent development evidence
+
+The [original-human cohort](human-v1) has 50 development and 70 test cases.
+QASPER supplies scientific questions over explicitly selected papers; HotpotQA
+supplies pooled Wikipedia comparison/bridge diagnostics. The
+[scientific two-paper cohort](human-derived-cross-v1) has ten development and ten
+test pairs, with original human facts/evidence and programmatic compound
+questions. Its outcomes stay separate.
+
+The final-code [direct retrieval comparison](results/human-retrieval-dev-v5)
+used all 50 original-human development cases:
+
+| Method | Human evidence recall@8 | Complete HotpotQA sources | Errors |
+| --- | ---: | ---: | ---: |
+| BM25 | 75.62% | 17/20 | 0 |
+| Dense | 83.46% | 20/20 | 0 |
+| Hybrid | 82.28% | 19/20 | 0 |
+| Rerank | 83.04% | 19/20 | 0 |
+
+Dense is the development-selected default. Its independent-label result differs
+from the original AI-draft BM25 ranking. Reranking had similar recall with much
+higher CPU latency; extra stages earn their place through measured outcomes.
+
+Earlier eight-passage dense generation completed 49/50 cases per condition:
+flat/adaptive all-attempt token F1 was 0.3629/0.3725, with evidence recall
+0.8123/0.8346. These are development observations from the recorded v4 source.
+The [v5 hybrid run](results/human-dev-adaptive-hybrid-v5) retained eight cleanup
+failures in 50 attempts, reducing all-attempt F1 to 0.2924. Those failures are
+transport outcomes, rather than evidence that hybrid ranking itself caused the
+loss.
+
+Completed Copilot sessions now disconnect before deletion. A subsequent
+[six-question real smoke](results/human-dev-runtime-smoke-v6) completed every
+case; all 15 observed calls acknowledged both disconnect and deletion. This
+small qualification preserves the earlier failures and supplies no reliability
+guarantee.
+
+Scientific two-paper answering remains harder. The earlier dense adaptive
+development run found complete annotated sources in 0/10 cases; the hybrid v5
+run found 2/10. A separate verbatim-subquestion reranking diagnostic reached
+4/10 with no planning or generation calls. It measures the supplied original
+subquestions, rather than fresh model planning or answer quality.
+
+Development context probes exposed unused byte capacity. The final protocol
+allocates eight passages per explicitly selected paper, capped at 24, within
+the same 32,000-byte ceiling for flat and adaptive conditions. Original-human
+cases retain eight passages; scientific pairs use sixteen. Earlier results
+remain labeled with their original cutoff.
+
+The final matched scientific development ablation used that sixteen-passage
+policy:
+
+| Adaptive method | Completed | Human evidence recall@16 | Complete sources@16 | All-attempt answer F1 |
+| --- | ---: | ---: | ---: | ---: |
+| [Dense](results/scientific-cross-dev-dense-scoped-v6) | 10/10 | 45.83% | 3/10 | 0.2088 |
+| [Hybrid](results/scientific-cross-dev-hybrid-scoped-v6) | 10/10 | 50.83% | 4/10 | 0.1883 |
+
+All 61 observed calls acknowledged cleanup. Dense stays the default based on
+the combined development evidence; hybrid retains a scientific evidence-coverage
+advantage in this small sample. Neither result supports a claim of strong
+scientific comparison accuracy. The website and product scope keep that
+limitation visible.
+
+## Historical AI-authored qualification
+
+The following measurements describe the original implementation, corpus and
+AI-authored benchmark. Their original observations and failed judgments stay
+unchanged.
 
 ## Collection
 

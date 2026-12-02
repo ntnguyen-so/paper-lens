@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "derived": true,
+  "counts": {
+    "dev": 10,
+    "test": 10,
+    "papers": 40
+  },
+  "files": {
+    "cases.jsonl": "4d0e8eda07bc02d08731c5b9ee4b4419524dcebb21903e528ee0d06077ffa4d6",
+    "corpus.jsonl": "f1c67f4efb9b763c3b92256ed40e06c55fa96502b7c191c1d837f174592da38b"
+  },
+  "source_sha256": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+  "excluded_cases_sha256": "e28cbf311510df0453c135bf95589e46164d9cfe194619b7a7c3005032854502",
+  "source_url": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Dasigi et al. (2021), QASPER v0.3, Allen Institute for AI.",
+  "annotation_policy": "Original questions, answers and evidence are from human NLP practitioners. Questions are paired programmatically, preferring shared topics. The compound question/pairing has NOT been human reviewed.",
+  "selection": "Original seeded QASPER sampler, excluding every family in human-v1; one pair per paper, official train->dev and dev->test. First10 pairs per split; no retrieval/generation outcomes used.",
+  "exclusions": {
+    "no_complete_text_evidence_annotation": 20,
+    "annotator_answerability_disagreement": 23
+  },
+  "protocol": {
+    "control": "flat",
+    "candidate": "adaptive",
+    "mode": "bm25",
+    "context_limit": 8,
+    "primary": "complete required scientific sources@8 and cited human evidence",
+    "secondary": "human-reference lexical F1, errors, abstentions, latency and usage",
+    "selection": "Development only; freeze candidate before one test observation per condition. Keep all earlier failed experiments."
+  },
+  "limitations": [
+    "This is a human-label-derived two-paper task, not human-authored comparison QA.",
+    "Scores are separate from the original-human QASPER/HotpotQA cohort.",
+    "Pairs ask two concrete source-grounded questions, not open-ended method recommendations.",
+    "Historical public papers/answers may occur in model pretraining."
+  ]
+}

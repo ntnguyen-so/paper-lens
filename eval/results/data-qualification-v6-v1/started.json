@@ -1,0 +1,53 @@
+{
+  "active_pointer_sha256": "eb01fd2c5abef9af3cfb88d4315b8fb8413526557e582a60341a4ade61d4a9e3",
+  "code_head": "7e023f73f78fd6ea168c6c1f43e452c91d4b86bd",
+  "code_sha256": {
+    "extraction.py": "f875bc695d8e8fbac729e0e8eb05ce3b0140aa36a0dbd7d47ba2e4260665d6f5",
+    "ingest.py": "539584406c9edea0461a401848a90c9b8c654103a555209921723d078f6f60d4",
+    "models.py": "d06c79d3ee777cec43e08cf76a959480535d9b4ae1986c4fdac090fb38155bd8",
+    "releases.py": "d2f02d817bc421938b0ee8372d2fc478cbc055ca4784914db40bdc46e959081e",
+    "retrieval.py": "7f00b408c0184995b45c60a498c87dd2503e3d236e63af201119ad43c254659b"
+  },
+  "created_at": "2026-12-02T17:20:32.057242+00:00",
+  "previous": {
+    "corpus_signature": "4034cdac3a209c5f4f5dd6947b143be7d1eb8db2a9fa687bdb29fdda2274c704",
+    "encoder_identity": {
+      "artifacts": {
+        "config.json": {
+          "bytes": 706,
+          "sha256": "13582bcf2effc85b7bf3d3f5532e686bc1c9ce86bb009d10f0ec33cbe92299dd"
+        },
+        "model_optimized.onnx": {
+          "bytes": 66465124,
+          "sha256": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431"
+        },
+        "special_tokens_map.json": {
+          "bytes": 695,
+          "sha256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a"
+        },
+        "tokenizer.json": {
+          "bytes": 711396,
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+        },
+        "tokenizer_config.json": {
+          "bytes": 1242,
+          "sha256": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53"
+        }
+      },
+      "fingerprint": "9c1244abdd683a44dabeaa52955d1c1fac88f233288b672c5c307f12dff296ca",
+      "repository": "Qdrant/bge-small-en-v1.5-onnx-Q",
+      "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+    },
+    "files": {
+      "corpus.sqlite": {
+        "bytes": 248819712,
+        "sha256": "faa1b180e986e0347a99afb43586f8c4f5c98f327a59da1d683bdeb117227049"
+      },
+      "corpus.vectors.npz": {
+        "bytes": 79971228,
+        "sha256": "ffb51d7bedd5ad44ff006d56c4e4cc9ad5d01c7c606ef33e26880fea0c64ca11"
+      }
+    },
+    "release_id": "corpus-original-7e023f7"
+  }
+}
