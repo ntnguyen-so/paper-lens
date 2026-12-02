@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "status": "identical",
+  "split": "dev",
+  "limit": 8,
+  "comparison": "exact JSON-decoded equality; no numeric tolerance",
+  "excluded": [
+    "elapsed_seconds",
+    "summary latency_seconds",
+    "runtime/provenance metadata"
+  ],
+  "command": [
+    "C:\\Users\\thanh\\paper-lens\\.venv\\Scripts\\python.exe",
+    "-m",
+    "paper_lens.evaluation",
+    "retrieval",
+    "--database",
+    "data\\index\\corpus.sqlite",
+    "--cases",
+    "eval\\cases\\papers.jsonl",
+    "--output",
+    "eval\\results\\retrieval-dev-cached",
+    "--split",
+    "dev",
+    "--modes",
+    "bm25,dense,hybrid,rerank",
+    "--limit",
+    "8"
+  ],
+  "input_sha256_before": {
+    "data\\index\\corpus.sqlite": "8f1182c60cc0b242082f96aeae4caf847404e9a442f72b764fab976378885b1b",
+    "data\\index\\corpus.vectors.npz": "ffb51d7bedd5ad44ff006d56c4e4cc9ad5d01c7c606ef33e26880fea0c64ca11",
+    "eval\\cases\\papers.jsonl": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+    "eval\\selection.json": "4759b30f27be85f83dbd27e99746996db8b98865d53917a3713349c80492af27",
+    "src\\paper_lens\\retrieval.py": "6a964eee4ad35d6cdd6638c00f99e6930ed8bfb0b593452fdae16a931558aed6",
+    "src\\paper_lens\\evaluation.py": "f4d97754bec08112983fb786fd864090109d43b6ad8a821e233c20c2701ed075",
+    "pyproject.toml": "9c81c1412fdbffdda63a058a4289d3eed6b7098c4771db0e2b1705e48f9a34d3",
+    "uv.lock": "36ec625e8076f3b9ad0d65bab35556d6da8eb822563c7d3fd7462774467076b7",
+    "eval\\results\\retrieval-dev\\manifest.json": "9104923266ad2e7d165bd261e33e267164dae20e6df84cff7144c258c1ff9671",
+    "eval\\results\\retrieval-dev\\results.jsonl": "51a677b81c24df499df607a383ae9d5c781bffe230ce03f88151d8bf32005293",
+    "eval\\results\\retrieval-dev\\summary.json": "d4a00fd5740c610068f03a018936d7422ee09faa28af4c286ea705f8c7f87112"
+  },
+  "git_commit": "83c744ce3cc5d8a3346bcdb630419aca78c2fb3d",
+  "local_gate": {
+    "lint": "passed",
+    "format": "passed",
+    "mypy": "passed",
+    "offline_pytest_passed": 163,
+    "offline_pytest_warnings": 1
+  },
+  "evaluation_exit_code": 0,
+  "evaluation_wall_seconds": 503.8646889999509,
+  "input_sha256_after": {
+    "data\\index\\corpus.sqlite": "8f1182c60cc0b242082f96aeae4caf847404e9a442f72b764fab976378885b1b",
+    "data\\index\\corpus.vectors.npz": "ffb51d7bedd5ad44ff006d56c4e4cc9ad5d01c7c606ef33e26880fea0c64ca11",
+    "eval\\cases\\papers.jsonl": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+    "eval\\selection.json": "4759b30f27be85f83dbd27e99746996db8b98865d53917a3713349c80492af27",
+    "src\\paper_lens\\retrieval.py": "6a964eee4ad35d6cdd6638c00f99e6930ed8bfb0b593452fdae16a931558aed6",
+    "src\\paper_lens\\evaluation.py": "f4d97754bec08112983fb786fd864090109d43b6ad8a821e233c20c2701ed075",
+    "pyproject.toml": "9c81c1412fdbffdda63a058a4289d3eed6b7098c4771db0e2b1705e48f9a34d3",
+    "uv.lock": "36ec625e8076f3b9ad0d65bab35556d6da8eb822563c7d3fd7462774467076b7",
+    "eval\\results\\retrieval-dev\\manifest.json": "9104923266ad2e7d165bd261e33e267164dae20e6df84cff7144c258c1ff9671",
+    "eval\\results\\retrieval-dev\\results.jsonl": "51a677b81c24df499df607a383ae9d5c781bffe230ce03f88151d8bf32005293",
+    "eval\\results\\retrieval-dev\\summary.json": "d4a00fd5740c610068f03a018936d7422ee09faa28af4c286ea705f8c7f87112"
+  },
+  "inputs_unchanged": true,
+  "rows_compared": 240,
+  "cases_compared": 60,
+  "rows_by_mode": {
+    "bm25": 60,
+    "dense": 60,
+    "hybrid": 60,
+    "rerank": 60
+  },
+  "ranked_hits_compared": 1920,
+  "matching_rows_by_field": {
+    "hits": 240,
+    "metrics": 240,
+    "error": 240,
+    "retrieval_limit": 240,
+    "kind": 240,
+    "task": 240
+  },
+  "mismatches": [],
+  "aggregate_quality_metrics_identical": true,
+  "evaluation_errors": 0,
+  "output_sha256": {
+    "eval\\results\\retrieval-dev-cached\\manifest.json": "e72112ab4b69378fb4b7f8cdba88db5a225ed16ca83b286bd8d23c7bf64da934",
+    "eval\\results\\retrieval-dev-cached\\results.jsonl": "60a99dbe20dd3d740bb7fa20bed9e6c69dac3230f125c92ae646f106a3455463",
+    "eval\\results\\retrieval-dev-cached\\summary.json": "f36fb47cd0643a04264effc508b0ee9ce284e3de9c547c85b468260029f2fd24"
+  }
+}

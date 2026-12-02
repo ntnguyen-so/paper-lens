@@ -1,0 +1,451 @@
+{
+  "created_utc": "2026-12-02T12:38:07Z",
+  "config": {
+    "task": "retrieval",
+    "split": "test",
+    "modes": [
+      "bm25",
+      "dense",
+      "hybrid",
+      "rerank"
+    ],
+    "limit": 8,
+    "limit_count": 100,
+    "requested_model": null,
+    "annotations": {
+      "test-single-030": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-012": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-013": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-013": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-024": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-false_premise-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-010": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-034": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-019": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-032": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-026": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-017": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-022": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-adversarial_query-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-009": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-adversarial_query-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-017": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-009": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-016": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-036": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-008": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-011": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-adversarial_query-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-010": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-020": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-012": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-025": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-014": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-023": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-010": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-014": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-029": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-018": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-023": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-021": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-016": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-019": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-013": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-007": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-028": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-015": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-024": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-adversarial_query-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-false_premise-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-010": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-false_premise-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-033": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-009": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-013": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-037": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-adversarial_query-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-020": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-011": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-adversarial_query-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-011": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-031": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-012": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-027": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-false_premise-006": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-false_premise-002": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-false_premise-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-004": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-008": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-insufficient-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-025": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-035": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-021": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-022": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-018": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-009": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-008": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-001": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-single-015": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-005": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-008": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-cross-003": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-012": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      },
+      "test-numeric-011": {
+        "method": "AI_source_grounded_draft",
+        "reviewed_by_human": false
+      }
+    },
+    "condition_note": "none forces same grounded prompt with no evidence; oracle uses gold-selected real chunks with unchanged AnswerService, maximum eight passages; evaluator only"
+  },
+  "database": "C:\\Users\\thanh\\paper-lens\\data\\index\\corpus.sqlite",
+  "database_bytes": 248819712,
+  "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+  "git_commit": "83c744ce3cc5d8a3346bcdb630419aca78c2fb3d",
+  "git_dirty": true,
+  "evaluator_sha256": "f4d97754bec08112983fb786fd864090109d43b6ad8a821e233c20c2701ed075",
+  "hardware": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+    "logical_cpus": 14,
+    "python": "3.12.13 (main, Mar 24 2026, 22:57:53) [MSC v.1944 64 bit (AMD64)]",
+    "packages": {
+      "paper-lens": "0.1.0",
+      "numpy": "2.5.5",
+      "fastembed": "0.9.1",
+      "github-copilot-sdk": "1.0.35",
+      "pymupdf": "2.2"
+    }
+  },
+  "runtime": {
+    "concurrency": 1,
+    "cache_policy": "sequential; no warmup or cache reset",
+    "thread_env": {
+      "OMP_NUM_THREADS": null,
+      "OPENBLAS_NUM_THREADS": null,
+      "MKL_NUM_THREADS": null
+    }
+  },
+  "cost_usd": null,
+  "cost_note": "Unknown; retain provider usage/credit receipts, not USD estimates.",
+  "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence."
+}

@@ -1,6 +1,8 @@
 import asyncio
+import re
 import sys
 from types import ModuleType
+from xml.etree import ElementTree
 
 import httpx
 import pytest
@@ -95,6 +97,19 @@ def test_health_search_papers_and_evidence(client):
     assert client.get(f"/api/chunks/{CHUNK.id}").json()["page_start"] == 2
     assert client.get("/api/chunks/missing").status_code == 404
     assert "script-src 'self'" in search.headers["content-security-policy"]
+
+
+def test_brand_icon_is_linked_served_and_available_at_legacy_url(client):
+    home = client.get("/")
+    icon_link = re.search(r'<link\s+rel="icon"\s+href="([^"]+)"', home.text)
+    assert icon_link is not None
+    icon = client.get(icon_link.group(1))
+    assert icon.status_code == 200
+    assert icon.headers["content-type"].split(";")[0] == "image/svg+xml"
+    assert ElementTree.fromstring(icon.content).tag == "{http://www.w3.org/2000/svg}svg"
+    legacy = client.get("/favicon.ico", follow_redirects=False)
+    assert legacy.status_code == 308
+    assert legacy.headers["location"] == icon_link.group(1)
 
 
 @pytest.mark.parametrize("mode", [None, "bm25", "dense", "hybrid", "rerank"])

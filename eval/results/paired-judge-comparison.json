@@ -1,0 +1,65 @@
+{
+  "scope": "Post-hoc descriptive common-valid subset of the predeclared paired first 20 test cases",
+  "ai_proxy": true,
+  "expert_verified": false,
+  "paired_cases": 20,
+  "common_valid_cases": 17,
+  "common_case_ids": [
+    "test-single-030",
+    "test-single-012",
+    "test-single-001",
+    "test-numeric-013",
+    "test-cross-024",
+    "test-false_premise-004",
+    "test-cross-010",
+    "test-insufficient-007",
+    "test-numeric-002",
+    "test-single-034",
+    "test-single-032",
+    "test-single-026",
+    "test-numeric-007",
+    "test-cross-017",
+    "test-adversarial_query-003",
+    "test-single-009",
+    "test-adversarial_query-001"
+  ],
+  "excluded_case_ids": [
+    "test-insufficient-013",
+    "test-single-019",
+    "test-cross-022"
+  ],
+  "inputs": {
+    "oracle": {
+      "path": "eval\\results\\judge-oracle\\results.jsonl",
+      "sha256": "9ddb7f90f23edb7e4c12dee08d960f9471bbdcb9303db77d3f56b9226139bc3e"
+    },
+    "bm25": {
+      "path": "eval\\results\\judge-test-bm25-20\\results.jsonl",
+      "sha256": "83f3856ccc5c4fd231ff7667c5d2fb8ac3ef608d06eeed34ea903c25ef14d6e5"
+    }
+  },
+  "by_condition": {
+    "oracle": {
+      "claims": 28,
+      "supported_claims": 28,
+      "expected_points": 39,
+      "covered_points": 37,
+      "claim_support_proxy": 1.0,
+      "expected_point_coverage_proxy": 0.9487179487179487
+    },
+    "bm25": {
+      "claims": 29,
+      "supported_claims": 28,
+      "expected_points": 39,
+      "covered_points": 27,
+      "claim_support_proxy": 0.9655172413793104,
+      "expected_point_coverage_proxy": 0.6923076923076923
+    }
+  },
+  "limitations": [
+    "Conditioning on valid judgments can introduce selection bias.",
+    "Use alongside full 20-case judgment coverage and missing-point counts.",
+    "Different answers can emit different numbers of claims; support denominators are not paired claims.",
+    "Same-family AI judgments and source-authored labels require independent human review."
+  ]
+}

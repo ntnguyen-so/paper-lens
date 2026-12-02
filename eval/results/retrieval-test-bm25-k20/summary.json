@@ -1,0 +1,604 @@
+{
+  "by_mode": {
+    "bm25": {
+      "attempted": 100,
+      "completed": 100,
+      "errors": 0,
+      "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+      "all_evidence_coverage_at_20": {
+        "numerator": 65,
+        "denominator": 87,
+        "value": 0.7471264367816092
+      },
+      "all_required_sources_at_10": {
+        "numerator": 3,
+        "denominator": 25,
+        "value": 0.12
+      },
+      "evidence_recall_at_20": {
+        "numerator": 70.91666666666667,
+        "denominator": 87,
+        "value": 0.8151340996168583
+      },
+      "mrr_at_10": {
+        "numerator": 52.24166666666667,
+        "denominator": 87,
+        "value": 0.6004789272030652
+      },
+      "ndcg_at_10": {
+        "numerator": 54.39177471163219,
+        "denominator": 87,
+        "value": 0.6251928127773815
+      },
+      "evidence_recall_micro_at_20": {
+        "numerator": 117,
+        "denominator": 154,
+        "value": 0.7597402597402597
+      },
+      "latency_seconds": {
+        "count": 100,
+        "p50": 0.753955899970606,
+        "p95": 1.139230809925357,
+        "includes_errors": true
+      }
+    }
+  },
+  "metadata": {
+    "created_utc": "2026-12-02T12:49:49Z",
+    "config": {
+      "task": "retrieval",
+      "split": "test",
+      "modes": [
+        "bm25"
+      ],
+      "limit": 20,
+      "limit_count": 100,
+      "requested_model": null,
+      "annotations": {
+        "test-single-030": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-012": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-001": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-013": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-013": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-024": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-false_premise-004": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-010": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-007": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-002": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-034": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-019": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-032": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-026": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-007": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-017": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-022": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-adversarial_query-003": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-009": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-adversarial_query-001": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-002": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-017": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-009": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-005": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-016": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-036": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-008": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-011": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-adversarial_query-002": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-010": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-020": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-012": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-025": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-003": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-014": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-004": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-023": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-007": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-010": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-014": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-029": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-018": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-006": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-006": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-023": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-021": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-003": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-016": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-019": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-006": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-013": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-007": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-028": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-015": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-024": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-adversarial_query-006": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-false_premise-003": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-010": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-false_premise-005": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-033": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-009": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-013": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-005": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-006": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-037": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-adversarial_query-004": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-004": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-001": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-020": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-011": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-003": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-adversarial_query-005": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-011": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-004": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-031": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-012": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-002": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-027": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-false_premise-006": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-002": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-false_premise-002": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-false_premise-001": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-004": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-008": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-001": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-insufficient-005": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-025": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-035": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-021": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-022": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-018": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-009": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-008": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-001": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-single-015": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-005": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-008": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-cross-003": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-012": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        },
+        "test-numeric-011": {
+          "method": "AI_source_grounded_draft",
+          "reviewed_by_human": false
+        }
+      },
+      "condition_note": "none forces same grounded prompt with no evidence; oracle uses gold-selected real chunks with unchanged AnswerService, maximum eight passages; evaluator only"
+    },
+    "database": "C:\\Users\\thanh\\paper-lens\\data\\index\\corpus.sqlite",
+    "database_bytes": 248819712,
+    "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+    "git_commit": "83c744ce3cc5d8a3346bcdb630419aca78c2fb3d",
+    "git_dirty": true,
+    "evaluator_sha256": "f4d97754bec08112983fb786fd864090109d43b6ad8a821e233c20c2701ed075",
+    "hardware": {
+      "os": "Windows-11-10.0.26200-SP0",
+      "machine": "AMD64",
+      "processor": "Intel64 Family 6 Model 170 Stepping 4, GenuineIntel",
+      "logical_cpus": 14,
+      "python": "3.12.13 (main, Mar 24 2026, 22:57:53) [MSC v.1944 64 bit (AMD64)]",
+      "packages": {
+        "paper-lens": "0.1.0",
+        "numpy": "2.5.5",
+        "fastembed": "0.9.1",
+        "github-copilot-sdk": "1.0.35",
+        "pymupdf": "2.2"
+      }
+    },
+    "runtime": {
+      "concurrency": 1,
+      "cache_policy": "sequential; no warmup or cache reset",
+      "thread_env": {
+        "OMP_NUM_THREADS": null,
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null
+      }
+    },
+    "cost_usd": null,
+    "cost_note": "Unknown; retain provider usage/credit receipts, not USD estimates.",
+    "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence.",
+    "index": {
+      "papers": 1000,
+      "indexed_papers": 995,
+      "chunks": 56866,
+      "statuses": {
+        "parsed": 995,
+        "parse_failed": 2,
+        "download_failed": 3
+      },
+      "topics": {
+        "evaluation": 260,
+        "adaptation": 400,
+        "retrieval": 177,
+        "rag": 163
+      },
+      "years": {
+        "2024": 45,
+        "2025": 951,
+        "2022": 1,
+        "2023": 2,
+        "2021": 1
+      },
+      "dense": "ready",
+      "model": "BAAI/bge-small-en-v1.5",
+      "encoder_identity": {
+        "repository": "Qdrant/bge-small-en-v1.5-onnx-Q",
+        "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+        "artifacts": {
+          "model_optimized.onnx": {
+            "sha256": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+            "bytes": 66465124
+          },
+          "config.json": {
+            "sha256": "13582bcf2effc85b7bf3d3f5532e686bc1c9ce86bb009d10f0ec33cbe92299dd",
+            "bytes": 706
+          },
+          "tokenizer.json": {
+            "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+            "bytes": 711396
+          },
+          "tokenizer_config.json": {
+            "sha256": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53",
+            "bytes": 1242
+          },
+          "special_tokens_map.json": {
+            "sha256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+            "bytes": 695
+          }
+        },
+        "fingerprint": "9c1244abdd683a44dabeaa52955d1c1fac88f233288b672c5c307f12dff296ca"
+      },
+      "database": "data\\index\\corpus.sqlite",
+      "vectors": "data\\index\\corpus.vectors.npz",
+      "metadata": {
+        "table": "corpus_meta",
+        "paper_records": 1000,
+        "download_records": 997,
+        "parse_reports": 995,
+        "selection_rule": {
+          "categories": [
+            "cs.AI",
+            "cs.CL",
+            "cs.IR",
+            "cs.LG",
+            "stat.ML"
+          ],
+          "requires_language_or_text_context_or_cs_IR": true,
+          "title_then_abstract_patterns": {
+            "rag": "\\bretrieval.augmented\\b|\\bgrounded generation\\b|\\bgrounding\\b.*\\blanguage\\b",
+            "retrieval": "\\bretrieval\\b|\\brerank\\w*\\b|\\bbi.encoder\\b|\\bdense passage\\b",
+            "adaptation": "\\blora\\b|\\bparameter.efficient\\b|\\bfine.tun\\w*\\b|\\bquantiz\\w*\\b|\\bspeculative decod\\w*\\b|\\blanguage model inference\\b",
+            "evaluation": "\\b(?:evaluat\\w*|benchmark\\w*|robustness)\\b.*\\b(?:language model|llm|retrieval|rag)\\b"
+          },
+          "target_topic_fraction": 0.4,
+          "per_topic_admission_cap": 400,
+          "cap_scope": "New admissions only; existing papers are never evicted",
+          "preexisting_topic_excess": {},
+          "since_oai_datestamp": "2025-01-01",
+          "target": 1000
+        }
+      },
+      "errors": [
+        {
+          "id": "2405.16325",
+          "status": "parse_failed",
+          "error": "Unbreakable PDF token exceeds passage budget"
+        },
+        {
+          "id": "2410.13498",
+          "status": "download_failed",
+          "error": "Client error '404 Not Found' for url 'https://arxiv.org/pdf/2410.13498'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+        },
+        {
+          "id": "2502.09782",
+          "status": "download_failed",
+          "error": "Client error '404 Not Found' for url 'https://arxiv.org/pdf/2502.09782'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+        },
+        {
+          "id": "2501.17187",
+          "status": "download_failed",
+          "error": "Client error '404 Not Found' for url 'https://arxiv.org/pdf/2501.17187'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404"
+        },
+        {
+          "id": "2502.18877",
+          "status": "parse_failed",
+          "error": "Unbreakable PDF token exceeds passage budget"
+        }
+      ]
+    }
+  },
+  "caveat": "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. Citation resolution is mechanical, not semantic groundedness. Automatic annotations and AI judgments are not expert verification. Answerability metrics compare supplied labels; unreviewed negative labels do not establish corpus-wide absence."
+}

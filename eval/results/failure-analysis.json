@@ -1,0 +1,1652 @@
+{
+  "created_utc": "2026-12-02T13:18:00Z",
+  "status": "all_five_authorized_stages_completed; two_AI_judge_rubric_failures_retained",
+  "selected_mode": "bm25",
+  "selection_unchanged": true,
+  "test_used_to_retune": false,
+  "run_exit_codes": {
+    "retrieval-test-k8": 0,
+    "retrieval-test-bm25-k20": 0,
+    "generation-dev-bm25": 0,
+    "generation-test-bm25": 0,
+    "judge-test-bm25-20": 1
+  },
+  "cases": {
+    "total": 160,
+    "by_split": {
+      "dev": 60,
+      "test": 100
+    },
+    "by_kind": {
+      "insufficient": 20,
+      "numeric": 20,
+      "false_premise": 10,
+      "single": 60,
+      "cross": 40,
+      "adversarial_query": 10
+    },
+    "annotation": "AI_source_grounded_draft",
+    "reviewed_by_human": false
+  },
+  "corpus": {
+    "metadata_papers": 1000,
+    "paper_statuses": {
+      "parsed": 995,
+      "parse_failed": 2,
+      "download_failed": 3
+    },
+    "chunks": 56866,
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "logical_sha256_from_selection": "12b7bf6c5df2827abe6e3f164d3d19e7a4d5ea7d47d7de474aed337eaab4e223"
+  },
+  "provenance_sha256": {
+    "eval/cases/papers.jsonl": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+    "eval/protocol.json": "dbf9adec25202d0d77a362c7a4cb8a5486c44ef05580e5601f9b80374c4d9a48",
+    "eval/selection.json": "4759b30f27be85f83dbd27e99746996db8b98865d53917a3713349c80492af27",
+    "eval\\results\\retrieval-dev-cached\\manifest.json": "e72112ab4b69378fb4b7f8cdba88db5a225ed16ca83b286bd8d23c7bf64da934",
+    "eval\\results\\retrieval-dev-cached\\results.jsonl": "60a99dbe20dd3d740bb7fa20bed9e6c69dac3230f125c92ae646f106a3455463",
+    "eval\\results\\retrieval-dev-cached\\summary.json": "f36fb47cd0643a04264effc508b0ee9ce284e3de9c547c85b468260029f2fd24",
+    "eval\\results\\retrieval-test-k8\\manifest.json": "5dc5de6a6775ff8446dee6a6e48dd648ac64677f66c6b886763f438aa9361aa1",
+    "eval\\results\\retrieval-test-k8\\results.jsonl": "ddfede5295aca47f1034baf135eee3ac2efca3fd0850810626d9161c4f9228de",
+    "eval\\results\\retrieval-test-k8\\summary.json": "3284dd9bf6fe16ecb1603ea8e1e991e0102cc81f3aa90ab386f0138c7478ed9f",
+    "eval\\results\\retrieval-test-bm25-k20\\manifest.json": "fc6f4ae32bbb5faf07c070c935887029824c797f4c40148471abc4145aabaa56",
+    "eval\\results\\retrieval-test-bm25-k20\\results.jsonl": "47200aef49e4410728839bf7e84fd84fb8b73cf36ff4864be6d807e685f96082",
+    "eval\\results\\retrieval-test-bm25-k20\\summary.json": "fd7642e554b03bf890dc559ec29253a6e315795cee190df9906f4b064810f0bb",
+    "eval\\results\\generation-dev-bm25\\manifest.json": "f8cc6ceafbd1f002724e0d67b51344568a26b203b58749a14ca73dcd69d2c56e",
+    "eval\\results\\generation-dev-bm25\\results.jsonl": "1a317b851d476480f8cdcee7916de97bea18b3c4b6b6424132e54896bc0cbe83",
+    "eval\\results\\generation-dev-bm25\\summary.json": "72ac2560be35f517d731a5cc4e9d9ec8a40b82d2d14a9968af854c218f8372e2",
+    "eval\\results\\generation-test-bm25\\manifest.json": "53d4bba6e9cf74c19c821aa4e338d0486e45e23f3b420008329fb181f5cdd743",
+    "eval\\results\\generation-test-bm25\\results.jsonl": "a59f16d6a20631cc0b81e65ef681c17f3876d0efd1fc12e582a19d40690d3159",
+    "eval\\results\\generation-test-bm25\\summary.json": "52db2206f1ebcfb771c5f4ce39865ce7a51be15e54d30eacb8c89cf882931aa1",
+    "eval\\results\\judge-test-bm25-20\\manifest.json": "ede9dc5d0f5c087d3581d848c47c63bedcb6d01fcebd36f5ebe416e205f2cf03",
+    "eval\\results\\judge-test-bm25-20\\results.jsonl": "83f3856ccc5c4fd231ff7667c5d2fb8ac3ef608d06eeed34ea903c25ef14d6e5",
+    "eval\\results\\judge-test-bm25-20\\summary.json": "22b911a619619b83b6c3956ce902e5971af31b30ac27b5598c12f3137604c881"
+  },
+  "protocol_matches_selection": true,
+  "development_cache_equivalence": {
+    "observations": 240,
+    "ranked_hits_scores_and_metrics_identical": true
+  },
+  "retrieval_k8": {
+    "dev": {
+      "bm25": {
+        "attempted": 60,
+        "completed": 60,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 37,
+          "denominator": 53,
+          "value": 0.6981132075471698
+        },
+        "all_required_sources_at_8": {
+          "numerator": 1,
+          "denominator": 15,
+          "value": 0.06666666666666667
+        },
+        "evidence_recall_at_8": {
+          "numerator": 41.333333333333336,
+          "denominator": 53,
+          "value": 0.779874213836478
+        },
+        "mrr_at_8": {
+          "numerator": 35.40238095238095,
+          "denominator": 53,
+          "value": 0.6679694519317161
+        },
+        "ndcg_at_8": {
+          "numerator": 36.03025762181049,
+          "denominator": 53,
+          "value": 0.6798161815435941
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 62,
+          "denominator": 92,
+          "value": 0.6739130434782609
+        },
+        "latency_seconds": {
+          "count": 60,
+          "p50": 0.7342670500511304,
+          "p95": 1.3163410599459893,
+          "includes_errors": true
+        }
+      },
+      "dense": {
+        "attempted": 60,
+        "completed": 60,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 32,
+          "denominator": 53,
+          "value": 0.6037735849056604
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 15,
+          "value": 0.0
+        },
+        "evidence_recall_at_8": {
+          "numerator": 37.5,
+          "denominator": 53,
+          "value": 0.7075471698113207
+        },
+        "mrr_at_8": {
+          "numerator": 24.91190476190476,
+          "denominator": 53,
+          "value": 0.4700359389038634
+        },
+        "ndcg_at_8": {
+          "numerator": 27.194526683750382,
+          "denominator": 53,
+          "value": 0.513104277051894
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 57,
+          "denominator": 92,
+          "value": 0.6195652173913043
+        },
+        "latency_seconds": {
+          "count": 60,
+          "p50": 0.1907249999931082,
+          "p95": 0.22915046503185293,
+          "includes_errors": true
+        }
+      },
+      "hybrid": {
+        "attempted": 60,
+        "completed": 60,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 35,
+          "denominator": 53,
+          "value": 0.660377358490566
+        },
+        "all_required_sources_at_8": {
+          "numerator": 1,
+          "denominator": 15,
+          "value": 0.06666666666666667
+        },
+        "evidence_recall_at_8": {
+          "numerator": 40.666666666666664,
+          "denominator": 53,
+          "value": 0.7672955974842767
+        },
+        "mrr_at_8": {
+          "numerator": 33.18333333333333,
+          "denominator": 53,
+          "value": 0.6261006289308175
+        },
+        "ndcg_at_8": {
+          "numerator": 34.11355317865064,
+          "denominator": 53,
+          "value": 0.6436519467669932
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 62,
+          "denominator": 92,
+          "value": 0.6739130434782609
+        },
+        "latency_seconds": {
+          "count": 60,
+          "p50": 0.9376813999842852,
+          "p95": 1.3259435999614653,
+          "includes_errors": true
+        }
+      },
+      "rerank": {
+        "attempted": 60,
+        "completed": 60,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 35,
+          "denominator": 53,
+          "value": 0.660377358490566
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 15,
+          "value": 0.0
+        },
+        "evidence_recall_at_8": {
+          "numerator": 40.166666666666664,
+          "denominator": 53,
+          "value": 0.7578616352201257
+        },
+        "mrr_at_8": {
+          "numerator": 34.2,
+          "denominator": 53,
+          "value": 0.6452830188679246
+        },
+        "ndcg_at_8": {
+          "numerator": 34.57468660621821,
+          "denominator": 53,
+          "value": 0.6523525774758152
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 62,
+          "denominator": 92,
+          "value": 0.6739130434782609
+        },
+        "latency_seconds": {
+          "count": 60,
+          "p50": 6.1395793500123546,
+          "p95": 8.396013940009288,
+          "includes_errors": true
+        }
+      }
+    },
+    "test": {
+      "bm25": {
+        "attempted": 100,
+        "completed": 100,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 58,
+          "denominator": 87,
+          "value": 0.6666666666666666
+        },
+        "all_required_sources_at_8": {
+          "numerator": 2,
+          "denominator": 25,
+          "value": 0.08
+        },
+        "evidence_recall_at_8": {
+          "numerator": 65.25,
+          "denominator": 87,
+          "value": 0.75
+        },
+        "mrr_at_8": {
+          "numerator": 52.24166666666667,
+          "denominator": 87,
+          "value": 0.6004789272030652
+        },
+        "ndcg_at_8": {
+          "numerator": 53.81276396380392,
+          "denominator": 87,
+          "value": 0.6185375168253324
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 107,
+          "denominator": 154,
+          "value": 0.6948051948051948
+        },
+        "latency_seconds": {
+          "count": 100,
+          "p50": 0.5117033500573598,
+          "p95": 0.754262274963548,
+          "includes_errors": true
+        }
+      },
+      "dense": {
+        "attempted": 100,
+        "completed": 100,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 56,
+          "denominator": 87,
+          "value": 0.6436781609195402
+        },
+        "all_required_sources_at_8": {
+          "numerator": 3,
+          "denominator": 25,
+          "value": 0.12
+        },
+        "evidence_recall_at_8": {
+          "numerator": 62.166666666666664,
+          "denominator": 87,
+          "value": 0.71455938697318
+        },
+        "mrr_at_8": {
+          "numerator": 42.74285714285714,
+          "denominator": 87,
+          "value": 0.4912972085385878
+        },
+        "ndcg_at_8": {
+          "numerator": 47.13121204919475,
+          "denominator": 87,
+          "value": 0.5417380695309741
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 99,
+          "denominator": 154,
+          "value": 0.6428571428571429
+        },
+        "latency_seconds": {
+          "count": 100,
+          "p50": 0.15801014995668083,
+          "p95": 0.2609484950080514,
+          "includes_errors": true
+        }
+      },
+      "hybrid": {
+        "attempted": 100,
+        "completed": 100,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 59,
+          "denominator": 87,
+          "value": 0.6781609195402298
+        },
+        "all_required_sources_at_8": {
+          "numerator": 3,
+          "denominator": 25,
+          "value": 0.12
+        },
+        "evidence_recall_at_8": {
+          "numerator": 64.83333333333333,
+          "denominator": 87,
+          "value": 0.7452107279693486
+        },
+        "mrr_at_8": {
+          "numerator": 49.267857142857146,
+          "denominator": 87,
+          "value": 0.5662972085385879
+        },
+        "ndcg_at_8": {
+          "numerator": 52.3999045862491,
+          "denominator": 87,
+          "value": 0.6022977538649322
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 104,
+          "denominator": 154,
+          "value": 0.6753246753246753
+        },
+        "latency_seconds": {
+          "count": 100,
+          "p50": 0.6661450500250794,
+          "p95": 1.082901990052778,
+          "includes_errors": true
+        }
+      },
+      "rerank": {
+        "attempted": 100,
+        "completed": 100,
+        "errors": 0,
+        "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+        "all_evidence_coverage_at_8": {
+          "numerator": 61,
+          "denominator": 87,
+          "value": 0.7011494252873564
+        },
+        "all_required_sources_at_8": {
+          "numerator": 4,
+          "denominator": 25,
+          "value": 0.16
+        },
+        "evidence_recall_at_8": {
+          "numerator": 68.5,
+          "denominator": 87,
+          "value": 0.7873563218390804
+        },
+        "mrr_at_8": {
+          "numerator": 58.68452380952381,
+          "denominator": 87,
+          "value": 0.6745347564313081
+        },
+        "ndcg_at_8": {
+          "numerator": 58.93607308158273,
+          "denominator": 87,
+          "value": 0.6774261273745141
+        },
+        "evidence_recall_micro_at_8": {
+          "numerator": 114,
+          "denominator": 154,
+          "value": 0.7402597402597403
+        },
+        "latency_seconds": {
+          "count": 100,
+          "p50": 4.654932849982288,
+          "p95": 7.290873424924211,
+          "includes_errors": true
+        }
+      }
+    }
+  },
+  "retrieval_by_kind_selected_bm25": {
+    "dev": {
+      "adversarial_query": {
+        "cases": 4,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 4.0,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "mrr_at_8": {
+          "numerator": 4.0,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "ndcg_at_8": {
+          "numerator": 4.0,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "evidence_found": 6,
+        "evidence_total": 6
+      },
+      "cross": {
+        "cases": 15,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 1,
+          "denominator": 15,
+          "value": 0.06666666666666667
+        },
+        "all_required_sources_at_8": {
+          "numerator": 1,
+          "denominator": 15,
+          "value": 0.06666666666666667
+        },
+        "evidence_recall_at_8": {
+          "numerator": 5.333333333333333,
+          "denominator": 15,
+          "value": 0.3555555555555555
+        },
+        "mrr_at_8": {
+          "numerator": 5.035714285714286,
+          "denominator": 15,
+          "value": 0.3357142857142857
+        },
+        "ndcg_at_8": {
+          "numerator": 4.125246756829027,
+          "denominator": 15,
+          "value": 0.27501645045526846
+        },
+        "evidence_found": 13,
+        "evidence_total": 40
+      },
+      "false_premise": {
+        "cases": 4,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 4.0,
+          "denominator": 4,
+          "value": 1.0
+        },
+        "mrr_at_8": {
+          "numerator": 2.3333333333333335,
+          "denominator": 4,
+          "value": 0.5833333333333334
+        },
+        "ndcg_at_8": {
+          "numerator": 2.761859507142915,
+          "denominator": 4,
+          "value": 0.6904648767857288
+        },
+        "evidence_found": 4,
+        "evidence_total": 4
+      },
+      "insufficient": {
+        "cases": 7,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "mrr_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "ndcg_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_found": 0,
+        "evidence_total": 0
+      },
+      "numeric": {
+        "cases": 7,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 7,
+          "denominator": 7,
+          "value": 1.0
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 7.0,
+          "denominator": 7,
+          "value": 1.0
+        },
+        "mrr_at_8": {
+          "numerator": 6.5,
+          "denominator": 7,
+          "value": 0.9285714285714286
+        },
+        "ndcg_at_8": {
+          "numerator": 6.630929753571458,
+          "denominator": 7,
+          "value": 0.9472756790816368
+        },
+        "evidence_found": 10,
+        "evidence_total": 10
+      },
+      "single": {
+        "cases": 23,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 21,
+          "denominator": 23,
+          "value": 0.9130434782608695
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 21.0,
+          "denominator": 23,
+          "value": 0.9130434782608695
+        },
+        "mrr_at_8": {
+          "numerator": 17.533333333333335,
+          "denominator": 23,
+          "value": 0.7623188405797102
+        },
+        "ndcg_at_8": {
+          "numerator": 18.512221604267094,
+          "denominator": 23,
+          "value": 0.8048792001855258
+        },
+        "evidence_found": 29,
+        "evidence_total": 32
+      }
+    },
+    "test": {
+      "adversarial_query": {
+        "cases": 6,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 5,
+          "denominator": 6,
+          "value": 0.8333333333333334
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 5.0,
+          "denominator": 6,
+          "value": 0.8333333333333334
+        },
+        "mrr_at_8": {
+          "numerator": 3.0833333333333335,
+          "denominator": 6,
+          "value": 0.513888888888889
+        },
+        "ndcg_at_8": {
+          "numerator": 3.6241029616906637,
+          "denominator": 6,
+          "value": 0.6040171602817773
+        },
+        "evidence_found": 6,
+        "evidence_total": 7
+      },
+      "cross": {
+        "cases": 25,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 2,
+          "denominator": 25,
+          "value": 0.08
+        },
+        "all_required_sources_at_8": {
+          "numerator": 2,
+          "denominator": 25,
+          "value": 0.08
+        },
+        "evidence_recall_at_8": {
+          "numerator": 8.75,
+          "denominator": 25,
+          "value": 0.35
+        },
+        "mrr_at_8": {
+          "numerator": 8.4,
+          "denominator": 25,
+          "value": 0.336
+        },
+        "ndcg_at_8": {
+          "numerator": 6.598109618153314,
+          "denominator": 25,
+          "value": 0.26392438472613255
+        },
+        "evidence_found": 23,
+        "evidence_total": 64
+      },
+      "false_premise": {
+        "cases": 6,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 6,
+          "denominator": 6,
+          "value": 1.0
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 6.0,
+          "denominator": 6,
+          "value": 1.0
+        },
+        "mrr_at_8": {
+          "numerator": 5.125,
+          "denominator": 6,
+          "value": 0.8541666666666666
+        },
+        "ndcg_at_8": {
+          "numerator": 5.193426403617271,
+          "denominator": 6,
+          "value": 0.8655710672695451
+        },
+        "evidence_found": 8,
+        "evidence_total": 8
+      },
+      "insufficient": {
+        "cases": 13,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "mrr_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "ndcg_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_found": 0,
+        "evidence_total": 0
+      },
+      "numeric": {
+        "cases": 13,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 12,
+          "denominator": 13,
+          "value": 0.9230769230769231
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 12.5,
+          "denominator": 13,
+          "value": 0.9615384615384616
+        },
+        "mrr_at_8": {
+          "numerator": 12.2,
+          "denominator": 13,
+          "value": 0.9384615384615385
+        },
+        "ndcg_at_8": {
+          "numerator": 12.237197712769296,
+          "denominator": 13,
+          "value": 0.9413229009822536
+        },
+        "evidence_found": 19,
+        "evidence_total": 20
+      },
+      "single": {
+        "cases": 37,
+        "errors": 0,
+        "all_evidence_coverage_at_8": {
+          "numerator": 33,
+          "denominator": 37,
+          "value": 0.8918918918918919
+        },
+        "all_required_sources_at_8": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "evidence_recall_at_8": {
+          "numerator": 33.0,
+          "denominator": 37,
+          "value": 0.8918918918918919
+        },
+        "mrr_at_8": {
+          "numerator": 23.433333333333334,
+          "denominator": 37,
+          "value": 0.6333333333333333
+        },
+        "ndcg_at_8": {
+          "numerator": 26.159927267573373,
+          "denominator": 37,
+          "value": 0.7070250612857668
+        },
+        "evidence_found": 51,
+        "evidence_total": 55
+      }
+    }
+  },
+  "dedicated_warm_latency_cached": {
+    "bm25": {
+      "successful_requests": 100,
+      "failed_requests": 0,
+      "first_search_seconds": 1.346745299990289,
+      "warm_latency": {
+        "mean_seconds": 0.6511449570115656,
+        "p50_seconds": 0.595855150022544,
+        "p95_seconds": 0.9974753900081851,
+        "p99_seconds": 1.2125047629850456
+      }
+    },
+    "dense": {
+      "successful_requests": 100,
+      "failed_requests": 0,
+      "first_search_seconds": 2.0705865001073107,
+      "warm_latency": {
+        "mean_seconds": 0.14384321499965153,
+        "p50_seconds": 0.13247574999695644,
+        "p95_seconds": 0.22337061990401705,
+        "p99_seconds": 0.2332739960320761
+      }
+    },
+    "hybrid": {
+      "successful_requests": 100,
+      "failed_requests": 0,
+      "first_search_seconds": 0.848654399975203,
+      "warm_latency": {
+        "mean_seconds": 0.7463952289975714,
+        "p50_seconds": 0.7213176999939606,
+        "p95_seconds": 1.0178817100066226,
+        "p99_seconds": 1.209381422076841
+      }
+    },
+    "rerank": {
+      "successful_requests": 100,
+      "failed_requests": 0,
+      "first_search_seconds": 4.388766600051895,
+      "warm_latency": {
+        "mean_seconds": 4.7572407520073465,
+        "p50_seconds": 4.633513450040482,
+        "p95_seconds": 6.287934040039545,
+        "p99_seconds": 7.011461522025063
+      }
+    }
+  },
+  "test_bm25_k20_diagnostic": {
+    "attempted": 100,
+    "completed": 100,
+    "errors": 0,
+    "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
+    "all_evidence_coverage_at_20": {
+      "numerator": 65,
+      "denominator": 87,
+      "value": 0.7471264367816092
+    },
+    "all_required_sources_at_10": {
+      "numerator": 3,
+      "denominator": 25,
+      "value": 0.12
+    },
+    "evidence_recall_at_20": {
+      "numerator": 70.91666666666667,
+      "denominator": 87,
+      "value": 0.8151340996168583
+    },
+    "mrr_at_10": {
+      "numerator": 52.24166666666667,
+      "denominator": 87,
+      "value": 0.6004789272030652
+    },
+    "ndcg_at_10": {
+      "numerator": 54.39177471163219,
+      "denominator": 87,
+      "value": 0.6251928127773815
+    },
+    "evidence_recall_micro_at_20": {
+      "numerator": 117,
+      "denominator": 154,
+      "value": 0.7597402597402597
+    },
+    "latency_seconds": {
+      "count": 100,
+      "p50": 0.753955899970606,
+      "p95": 1.139230809925357,
+      "includes_errors": true
+    }
+  },
+  "original_recall20_target": {
+    "threshold": 0.9,
+    "observed_macro": 0.8151340996168583,
+    "met_on_AI_draft_labels": false,
+    "scope": "Diagnostic only; does not change primary top8 comparison or BM25 choice."
+  },
+  "generation_selected_bm25": {
+    "dev": {
+      "attempted": 60,
+      "completed": 60,
+      "errors": 0,
+      "answerability": {
+        "tp": 40,
+        "tn": 7,
+        "fp": 0,
+        "fn": 13,
+        "failed_answerable": 0,
+        "failed_unanswerable": 0,
+        "answer_precision": {
+          "numerator": 40,
+          "denominator": 40,
+          "value": 1.0
+        },
+        "answer_recall": {
+          "numerator": 40,
+          "denominator": 53,
+          "value": 0.7547169811320755
+        },
+        "abstention_precision": {
+          "numerator": 7,
+          "denominator": 20,
+          "value": 0.35
+        },
+        "abstention_recall": {
+          "numerator": 7,
+          "denominator": 7,
+          "value": 1.0
+        }
+      },
+      "mechanical_citation_resolution": {
+        "numerator": 115,
+        "denominator": 115,
+        "value": 1.0
+      },
+      "latency_seconds": {
+        "count": 60,
+        "p50": 7.242391349980608,
+        "p95": 11.059626329928863,
+        "includes_errors": true
+      },
+      "by_kind": {
+        "adversarial_query": {
+          "cases": 4,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 4,
+            "tn": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 8,
+            "denominator": 8,
+            "value": 1.0
+          },
+          "claims": 7,
+          "claims_with_citations": 7
+        },
+        "cross": {
+          "cases": 15,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 3,
+            "tn": 0,
+            "fp": 0,
+            "fn": 12
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 14,
+            "denominator": 14,
+            "value": 1.0
+          },
+          "claims": 7,
+          "claims_with_citations": 7
+        },
+        "false_premise": {
+          "cases": 4,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 4,
+            "tn": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 7,
+            "denominator": 7,
+            "value": 1.0
+          },
+          "claims": 6,
+          "claims_with_citations": 6
+        },
+        "insufficient": {
+          "cases": 7,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 0,
+            "tn": 7,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "claims": 0,
+          "claims_with_citations": 0
+        },
+        "numeric": {
+          "cases": 7,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 7,
+            "tn": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 14,
+            "denominator": 14,
+            "value": 1.0
+          },
+          "claims": 9,
+          "claims_with_citations": 9
+        },
+        "single": {
+          "cases": 23,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 22,
+            "tn": 0,
+            "fp": 0,
+            "fn": 1
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 72,
+            "denominator": 72,
+            "value": 1.0
+          },
+          "claims": 53,
+          "claims_with_citations": 53
+        }
+      },
+      "calls": {
+        "provider_call_receipts": 60,
+        "inference_calls_known_sum": 60,
+        "unknown_inference_count_receipts": 0,
+        "session_deletions_confirmed": 60,
+        "observed_models": [
+          "gpt-6.1-sol"
+        ],
+        "nonzero_observed_tool_counts": 0
+      }
+    },
+    "test": {
+      "attempted": 100,
+      "completed": 100,
+      "errors": 0,
+      "answerability": {
+        "tp": 66,
+        "tn": 13,
+        "fp": 0,
+        "fn": 21,
+        "failed_answerable": 0,
+        "failed_unanswerable": 0,
+        "answer_precision": {
+          "numerator": 66,
+          "denominator": 66,
+          "value": 1.0
+        },
+        "answer_recall": {
+          "numerator": 66,
+          "denominator": 87,
+          "value": 0.7586206896551724
+        },
+        "abstention_precision": {
+          "numerator": 13,
+          "denominator": 34,
+          "value": 0.38235294117647056
+        },
+        "abstention_recall": {
+          "numerator": 13,
+          "denominator": 13,
+          "value": 1.0
+        }
+      },
+      "mechanical_citation_resolution": {
+        "numerator": 185,
+        "denominator": 185,
+        "value": 1.0
+      },
+      "latency_seconds": {
+        "count": 100,
+        "p50": 6.482238550030161,
+        "p95": 11.426168044941733,
+        "includes_errors": true
+      },
+      "by_kind": {
+        "adversarial_query": {
+          "cases": 6,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 6,
+            "tn": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 16,
+            "denominator": 16,
+            "value": 1.0
+          },
+          "claims": 13,
+          "claims_with_citations": 13
+        },
+        "cross": {
+          "cases": 25,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 7,
+            "tn": 0,
+            "fp": 0,
+            "fn": 18
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 38,
+            "denominator": 38,
+            "value": 1.0
+          },
+          "claims": 21,
+          "claims_with_citations": 21
+        },
+        "false_premise": {
+          "cases": 6,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 6,
+            "tn": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 12,
+            "denominator": 12,
+            "value": 1.0
+          },
+          "claims": 9,
+          "claims_with_citations": 9
+        },
+        "insufficient": {
+          "cases": 13,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 0,
+            "tn": 13,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          },
+          "claims": 0,
+          "claims_with_citations": 0
+        },
+        "numeric": {
+          "cases": 13,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 13,
+            "tn": 0,
+            "fp": 0,
+            "fn": 0
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 17,
+            "denominator": 17,
+            "value": 1.0
+          },
+          "claims": 14,
+          "claims_with_citations": 14
+        },
+        "single": {
+          "cases": 37,
+          "errors": 0,
+          "label_confusion": {
+            "tp": 34,
+            "tn": 0,
+            "fp": 0,
+            "fn": 3
+          },
+          "mechanical_citation_resolution": {
+            "numerator": 102,
+            "denominator": 102,
+            "value": 1.0
+          },
+          "claims": 75,
+          "claims_with_citations": 75
+        }
+      },
+      "calls": {
+        "provider_call_receipts": 100,
+        "inference_calls_known_sum": 100,
+        "unknown_inference_count_receipts": 0,
+        "session_deletions_confirmed": 100,
+        "observed_models": [
+          "gpt-6.1-sol"
+        ],
+        "nonzero_observed_tool_counts": 0
+      }
+    }
+  },
+  "judge_selected_first20": {
+    "summary": {
+      "attempted": 20,
+      "judged": 18,
+      "errors": 2,
+      "ai_proxy": true,
+      "expert_verified": false,
+      "case_judgment_coverage": {
+        "numerator": 18,
+        "denominator": 20,
+        "value": 0.9
+      },
+      "claim_support_proxy_judged_only": {
+        "numerator": 31,
+        "denominator": 32,
+        "value": 0.96875
+      },
+      "expected_point_coverage_proxy_judged_only": {
+        "numerator": 30,
+        "denominator": 42,
+        "value": 0.7142857142857143
+      },
+      "known_claims_in_unjudged_cases": 0,
+      "unjudged_cases_unknown_claim_count": 0,
+      "expected_points_in_unjudged_cases": 3,
+      "expected_points_all_cases": 45,
+      "statuses": {
+        "judge_failed": 2,
+        "judged": 18
+      },
+      "latency_seconds": {
+        "count": 20,
+        "p50": 10.063623299996834,
+        "p95": 16.42114064493799
+      }
+    },
+    "calls": {
+      "provider_call_receipts": 20,
+      "inference_calls_known_sum": 20,
+      "unknown_inference_count_receipts": 0,
+      "session_deletions_confirmed": 20,
+      "observed_models": [
+        "gpt-6.1-sol"
+      ],
+      "nonzero_observed_tool_counts": 0
+    },
+    "frozen_case_order_matches_existing_none_oracle_controls": true,
+    "failures": [
+      {
+        "case_id": "test-insufficient-013",
+        "question": "What final observed BLEU scores did the Helsinki NLP model fine-tuned on attributive-noun-enhanced data achieve on the WMT 2028 Chinese-to-English translation benchmark, compared with its untuned baseline?",
+        "status": "judge_failed",
+        "error_type": "InferenceError",
+        "message": "AI judge returned wrong rubric lengths",
+        "raw_failure_response_retained": true,
+        "session_id": "aefe55c9-f85f-418a-b634-7c8b46589105",
+        "expected_points_unjudged": 0
+      },
+      {
+        "case_id": "test-cross-022",
+        "question": "How do the GPT-4 prompt-wording experiments in ClashEval and the confounder-gadget attacks in Rerouting LLM Routers differ in what they influence, and why might the routing attacks have competing effects on response quality?",
+        "status": "judge_failed",
+        "error_type": "InferenceError",
+        "message": "AI judge returned wrong rubric lengths",
+        "raw_failure_response_retained": true,
+        "session_id": "0e5297dd-657d-4d36-ae0b-866fe7881d04",
+        "expected_points_unjudged": 3
+      }
+    ],
+    "AI_proxy_uncovered_point_examples": [
+      {
+        "case_id": "test-single-030",
+        "question": "In \u201cLow-Resource Machine Translation through Retrieval-Augmented LLM Prompting: A Study on the Mambai Language,\u201d how are embedding-based demonstration pairs selected, and how are the prompting configurations evaluated?",
+        "AI_proxy_uncovered_reference_points": [
+          "Rank training-set English sentences by cosine similarity to the input using LASER embeddings; retrieve 0, 5, or 10 sentence pairs.",
+          "Evaluate each feature combination with BLEU and Chrf++ on two test sets: one from a language manual and one manually translated by a native speaker."
+        ],
+        "expert_verified": false
+      },
+      {
+        "case_id": "test-cross-024",
+        "question": "How do the Open and Blind splits in FACTS Grounding differ in purpose from the Top-80%, btm-50%, and btm-25% test subsets in Medical Coding with Biomedical Transformer Ensembles and Zero/Few-shot Learning?",
+        "AI_proxy_uncovered_reference_points": [
+          "FACTS Grounding distinguishes public Open examples (860) from private Blind examples (859) for evaluating long-form document-grounded generation.",
+          "The medical-coding subsets distinguish uncertainty levels using predictive entropy: the most certain 80%, least certain 50%, and least certain 25%.",
+          "Public/private access and predictive uncertainty are different partitioning criteria; the uncertainty subsets need not be disjoint."
+        ],
+        "expert_verified": false
+      },
+      {
+        "case_id": "test-cross-010",
+        "question": "What improvements do FCoReBench and EAGLE report from, respectively, adding feedback and repeated runs to SymPro-LM and applying EAGLE to LLaVA-v1.5* on MERLIM, and why should these percentages not be treated as a shared leaderboard?",
+        "AI_proxy_uncovered_reference_points": [
+          "FCoReBench reports a 21.02% performance improvement with four SymPro-LM feedback rounds and an additional 11.41% with five runs, after which gains tend to saturate.",
+          "These are improvements for different methods, interventions, and evaluation settings, not directly comparable absolute benchmark scores; do not reinterpret the reported percentages as percentage points."
+        ],
+        "expert_verified": false
+      },
+      {
+        "case_id": "test-single-032",
+        "question": "In Chain-of-Instructions: Compositional Instruction Tuning on Large Language Models, how are the subtasks of a compositional instruction connected?",
+        "AI_proxy_uncovered_reference_points": [
+          "The paper calls this setting Chain-of-Instructions (CoI)."
+        ],
+        "expert_verified": false
+      },
+      {
+        "case_id": "test-cross-017",
+        "question": "How do RetrievalAttention and SymPro-LM exploit structure to reduce computation in their respective long-context inference and FCoReBench reasoning settings?",
+        "AI_proxy_uncovered_reference_points": [
+          "RetrievalAttention exploits sparse attention by indexing KV vectors in CPU memory and retrieving relevant vectors during generation.",
+          "Its attention-aware vector search addresses the distribution mismatch between queries and keys.",
+          "SymPro-LM's solver exploits the structure of the reasoning input instance, unlike PAL programs that often use inefficient brute force.",
+          "These mechanisms address different computations and experimental settings; their efficiencies are not a shared-task performance ranking."
+        ],
+        "expert_verified": false
+      }
+    ],
+    "AI_proxy_unsupported_claim_examples": [
+      {
+        "case_id": "test-cross-010",
+        "claim": "FCoReBench reports that, with GPT-4-Turbo, SymPro-LM\u2019s performance rises from 50.94% without feedback to 71.96% after four feedback rounds in a single run: a 21.02-percentage-point gain. Its feedback analysis uses 10 solved examples.",
+        "citations": [
+          "e835f5fdf555e0cf8ff4f94f",
+          "2bf1cb5c1b0dd623750fd737"
+        ],
+        "AI_proxy_reason": "The cited table supports 50.94% and 71.96% for zero and four feedback rounds, and the figure caption specifies 10 solved examples. However, the claim reinterprets the reported 21.02% improvement as percentage points rather than preserving its reported unit.",
+        "expert_verified": false
+      }
+    ]
+  },
+  "deterministic_examples": {
+    "ordering": "First matching frozen test cases; no cherry-picking or relabeling.",
+    "incomplete_cross_source_top8": [
+      {
+        "case_id": "test-cross-024",
+        "kind": "cross",
+        "question": "How do the Open and Blind splits in FACTS Grounding differ in purpose from the Top-80%, btm-50%, and btm-25% test subsets in Medical Coding with Biomedical Transformer Ensembles and Zero/Few-shot Learning?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2501.03200",
+          "2206.02662"
+        ],
+        "retrieved_papers_rank_order": [
+          "2206.02662"
+        ],
+        "missing_expected_papers": [
+          "2501.03200"
+        ],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 0.3333333333333333,
+          "ndcg_at_8": 0.3065735963827292,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied evidence describes the medical-coding uncertainty subsets but provides no evidence about the purpose of FACTS Grounding\u2019s Open and Blind splits. Evidence defining those splits is needed to make the comparison.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-010",
+        "kind": "cross",
+        "question": "What improvements do FCoReBench and EAGLE report from, respectively, adding feedback and repeated runs to SymPro-LM and applying EAGLE to LLaVA-v1.5* on MERLIM, and why should these percentages not be treated as a shared leaderboard?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2402.02611",
+          "2501.02699"
+        ],
+        "retrieved_papers_rank_order": [
+          "2501.02699",
+          "2402.02611"
+        ],
+        "missing_expected_papers": [],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 0.2,
+          "ndcg_at_8": 0.23719771276929622,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "answered",
+        "missing_evidence_statement": "The supplied excerpts do not include SymPro-LM\u2019s numerical repeated-run results or final five-run score, so its additional repeated-run gain cannot be quantified here. They also omit the LLaVA-v1.5* MERLIM table row, preventing reconstruction of the reported 2.93% gain from baseline and final precision values.",
+        "claim_count": 4,
+        "citation_count": 10,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-017",
+        "kind": "cross",
+        "question": "How do RetrievalAttention and SymPro-LM exploit structure to reduce computation in their respective long-context inference and FCoReBench reasoning settings?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2409.10516",
+          "2402.02611"
+        ],
+        "retrieved_papers_rank_order": [
+          "2402.02611",
+          "2409.10516"
+        ],
+        "missing_expected_papers": [],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 3,
+          "evidence_recall_at_8": 0.3333333333333333,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 1.0,
+          "ndcg_at_8": 0.46927872602275644,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied RetrievalAttention excerpt states evaluation questions but does not explain its computational mechanism or what structure it exploits (7d90c56aa1941feca1c06cf9). Evidence describing that mechanism is needed to compare it with SymPro-LM\u2019s solver-based reasoning.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-022",
+        "kind": "cross",
+        "question": "How do the GPT-4 prompt-wording experiments in ClashEval and the confounder-gadget attacks in Rerouting LLM Routers differ in what they influence, and why might the routing attacks have competing effects on response quality?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2404.10198",
+          "2501.01818"
+        ],
+        "retrieved_papers_rank_order": [
+          "2501.01818"
+        ],
+        "missing_expected_papers": [
+          "2404.10198"
+        ],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 0.5,
+          "ndcg_at_8": 0.38685280723454163,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied evidence describes Rerouting LLM Routers but contains no ClashEval excerpts documenting its GPT-4 prompt-wording experiments or what they influence. Those excerpts are needed for the requested comparison.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-002",
+        "kind": "cross",
+        "question": "What makes evaluation difficult in CySecBench's discussion of jailbreak prompts and in A Survey of Large Language Models in Finance (FinLLMs)'s discussion of financial summarization?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2501.01335",
+          "2402.02315"
+        ],
+        "retrieved_papers_rank_order": [
+          "2402.02315"
+        ],
+        "missing_expected_papers": [
+          "2501.01335"
+        ],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 1.0,
+          "ndcg_at_8": 0.6131471927654584,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied evidence includes FinLLMs\u2019 financial-summarization discussion but no CySecBench passage about jailbreak prompts. That passage is needed to explain and compare the evaluation difficulties in both papers.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      }
+    ],
+    "answerable_label_but_abstained": [
+      {
+        "case_id": "test-single-030",
+        "kind": "single",
+        "question": "In \u201cLow-Resource Machine Translation through Retrieval-Augmented LLM Prompting: A Study on the Mambai Language,\u201d how are embedding-based demonstration pairs selected, and how are the prompting configurations evaluated?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2404.04809"
+        ],
+        "retrieved_papers_rank_order": [
+          "2404.04809"
+        ],
+        "missing_expected_papers": [],
+        "retrieval_metrics": {
+          "evidence_found": 0,
+          "evidence_total": 1,
+          "evidence_recall_at_8": 0.0,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 0.0,
+          "ndcg_at_8": 0.0,
+          "all_required_sources_at_8": null
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The excerpts mention semantic-embedding retrieval, TF-IDF retrieval, dictionary inclusion, and BLEU results on manual-derived and native-speaker test sets. However, they do not explain how embedding-based demonstration pairs are selected or provide the prompting-configuration evaluation protocol. The retrieval-method and experimental-setup sections are needed.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-024",
+        "kind": "cross",
+        "question": "How do the Open and Blind splits in FACTS Grounding differ in purpose from the Top-80%, btm-50%, and btm-25% test subsets in Medical Coding with Biomedical Transformer Ensembles and Zero/Few-shot Learning?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2501.03200",
+          "2206.02662"
+        ],
+        "retrieved_papers_rank_order": [
+          "2206.02662"
+        ],
+        "missing_expected_papers": [
+          "2501.03200"
+        ],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 0.3333333333333333,
+          "ndcg_at_8": 0.3065735963827292,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied evidence describes the medical-coding uncertainty subsets but provides no evidence about the purpose of FACTS Grounding\u2019s Open and Blind splits. Evidence defining those splits is needed to make the comparison.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-017",
+        "kind": "cross",
+        "question": "How do RetrievalAttention and SymPro-LM exploit structure to reduce computation in their respective long-context inference and FCoReBench reasoning settings?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2409.10516",
+          "2402.02611"
+        ],
+        "retrieved_papers_rank_order": [
+          "2402.02611",
+          "2409.10516"
+        ],
+        "missing_expected_papers": [],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 3,
+          "evidence_recall_at_8": 0.3333333333333333,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 1.0,
+          "ndcg_at_8": 0.46927872602275644,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied RetrievalAttention excerpt states evaluation questions but does not explain its computational mechanism or what structure it exploits (7d90c56aa1941feca1c06cf9). Evidence describing that mechanism is needed to compare it with SymPro-LM\u2019s solver-based reasoning.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-022",
+        "kind": "cross",
+        "question": "How do the GPT-4 prompt-wording experiments in ClashEval and the confounder-gadget attacks in Rerouting LLM Routers differ in what they influence, and why might the routing attacks have competing effects on response quality?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2404.10198",
+          "2501.01818"
+        ],
+        "retrieved_papers_rank_order": [
+          "2501.01818"
+        ],
+        "missing_expected_papers": [
+          "2404.10198"
+        ],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 0.5,
+          "ndcg_at_8": 0.38685280723454163,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied evidence describes Rerouting LLM Routers but contains no ClashEval excerpts documenting its GPT-4 prompt-wording experiments or what they influence. Those excerpts are needed for the requested comparison.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      },
+      {
+        "case_id": "test-cross-002",
+        "kind": "cross",
+        "question": "What makes evaluation difficult in CySecBench's discussion of jailbreak prompts and in A Survey of Large Language Models in Finance (FinLLMs)'s discussion of financial summarization?",
+        "answerable_label": true,
+        "expected_papers": [
+          "2501.01335",
+          "2402.02315"
+        ],
+        "retrieved_papers_rank_order": [
+          "2402.02315"
+        ],
+        "missing_expected_papers": [
+          "2501.01335"
+        ],
+        "retrieval_metrics": {
+          "evidence_found": 1,
+          "evidence_total": 2,
+          "evidence_recall_at_8": 0.5,
+          "all_evidence_coverage_at_8": 0,
+          "mrr_at_8": 1.0,
+          "ndcg_at_8": 0.6131471927654584,
+          "all_required_sources_at_8": 0
+        },
+        "answer_status": "insufficient_evidence",
+        "missing_evidence_statement": "The supplied evidence includes FinLLMs\u2019 financial-summarization discussion but no CySecBench passage about jailbreak prompts. That passage is needed to explain and compare the evaluation difficulties in both papers.",
+        "claim_count": 0,
+        "citation_count": 0,
+        "generation_error": null
+      }
+    ]
+  },
+  "untouched_existing_controls": [
+    "eval/results/test-none",
+    "eval/results/test-oracle",
+    "eval/results/judge-oracle"
+  ],
+  "application_failures_detected": [],
+  "limitations": [
+    "All annotations are AI-source-grounded drafts without independent human review. Answerability agreement is not expert correctness; negative labels do not prove corpus-wide absence.",
+    "Known evidence is incomplete. Exact whitespace-normalized quote/page/section matching can miss other supporting passages; unjudged hits are not proven irrelevant.",
+    "ndcg is the documented source-passage-expanded variant, not standard TREC chunk nDCG.",
+    "Mechanical citation resolution proves IDs/context/index identity only, not semantic claim support or completeness.",
+    "The first20 test judge sample is paired with controls, not a random representative sample. Same-family author/answer/judge models do not establish independence.",
+    "Judge ratios use judged-only denominators. Two invalid rubric-length outputs remain unjudged; their three expected points are reported separately, not silently scored.",
+    "The original Recall@20 target was missed on draft labels; production context and primary selection remain top8 BM25.",
+    "Generation/evaluation wall times include normal sequential startup/cache effects. Dedicated warm retrieval measurements are separately identified.",
+    "Real provider usage and credits remain in raw receipts. USD cost is unknown; no Azure pricing or free-cost assumption is applied.",
+    "No test-informed model/prompt/scoring/case/ranking change, retry, or existing control/judge overwrite was performed."
+  ]
+}

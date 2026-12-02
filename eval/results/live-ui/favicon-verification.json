@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "scope": "Asset-only correction and unmocked full-corpus health/search UI verification; no repeat inference or quality scoring.",
+  "started_at": "2026-12-02T13:30:45.400Z",
+  "base_url": "http://127.0.0.1:8092",
+  "mocked_api": false,
+  "inference_calls": 0,
+  "ask_requests": 0,
+  "fix": {
+    "icon": "src\\paper_lens\\web\\favicon.svg",
+    "brand": "White P / L monogram on the existing #26584b green square",
+    "html_link": "<link rel=\"icon\" href=\"/static/favicon.svg\" type=\"image/svg+xml\">",
+    "legacy_route": "GET /favicon.ico returns 308 to /static/favicon.svg, which serves the actual SVG image with HTTP 200.",
+    "dummy_response_or_console_suppression": false,
+    "rag_prompt_selection_or_scoring_changes": false
+  },
+  "validation": {
+    "command": ".\\tools\\check.ps1 -Browser",
+    "lint": "passed",
+    "formatting": "passed",
+    "types": {
+      "passed": true,
+      "source_files": 13
+    },
+    "offline_tests_passed": 164,
+    "browser_fixture_tests_passed": 5
+  },
+  "original_observation": {
+    "path": "eval\\results\\live-ui\\qualification.json",
+    "sha256": "df197dbf5736f700de288f5b52aec455afc243c2bedef9fc61bceb267795899a",
+    "outcome": "failed",
+    "actual_model_calls": 3,
+    "capture_window_utc": {
+      "started_at": "2026-12-02T13:24:34.255Z",
+      "completed_at": "2026-12-02T13:25:07.605Z"
+    },
+    "preserved_without_overwrite": true
+  },
+  "reused_screenshots": [
+    {
+      "kind": "desktop",
+      "path": "docs\\assets\\paper-lens-desktop.png",
+      "sha256": "1cb1f278bca6116eb46c5314a27e6d13c4229b12087684e69921d4b5a370dfac",
+      "captured_during_original_utc_window": {
+        "started_at": "2026-12-02T13:24:34.255Z",
+        "completed_at": "2026-12-02T13:25:07.605Z"
+      },
+      "inference_calls_in_original_observation": 3,
+      "note": "Actual first-answer screenshot retained unchanged; not a new inference result or mocked answer image."
+    },
+    {
+      "kind": "mobile",
+      "path": "docs\\assets\\paper-lens-mobile.png",
+      "sha256": "cf4359dd5a6405fd99f6e20cdae30dd3c00776e23b6c6b0c8b24865984194e39",
+      "captured_during_original_utc_window": {
+        "started_at": "2026-12-02T13:24:34.255Z",
+        "completed_at": "2026-12-02T13:25:07.605Z"
+      },
+      "inference_calls_in_original_observation": 3,
+      "note": "Actual first-answer screenshot retained unchanged; not a new inference result or mocked answer image."
+    }
+  ],
+  "checks": {
+    "actual_full_corpus_health_and_stats": true,
+    "actual_default_bm25_search": true,
+    "explicit_icon_link_and_actual_svg_200": true,
+    "legacy_favicon_redirect_resolves_to_real_image": true,
+    "actual_ui_default_bm25_search": true,
+    "mobile390_no_horizontal_overflow": true,
+    "no_console_or_page_errors": true,
+    "no_failed_browser_resources": true,
+    "no_inference_or_ask_requests": true,
+    "reset_clears_search_evidence": true,
+    "original_failed_observation_and_actual_screenshots_preserved": true,
+    "owned_helper_closed": true
+  },
+  "runtime_artifacts": "runtime\\live-ui\\favicon-2026-12-02T13-30-45-393Z",
+  "server_log": "runtime\\live-ui\\favicon-server-8092.log",
+  "outcome": "passed",
+  "browser": {
+    "channel": "chrome",
+    "version": "157.0.8103.80",
+    "isolated_context": true,
+    "headless": true
+  },
+  "endpoints": {
+    "health": "/api/health",
+    "stats": "/api/stats",
+    "search": "/api/search"
+  },
+  "corpus": {
+    "indexed_papers": 995,
+    "metadata_papers": 1000,
+    "chunks": 56866,
+    "statuses": {
+      "parsed": 995,
+      "parse_failed": 2,
+      "download_failed": 3
+    },
+    "dense_snapshot": "ready",
+    "encoder_fingerprint": "9c1244abdd683a44dabeaa52955d1c1fac88f233288b672c5c307f12dff296ca"
+  },
+  "health": {
+    "status": "degraded",
+    "corpus_ready": true,
+    "generator_configured": true,
+    "generator_ready": false,
+    "note": "Fresh helper intentionally did not initialize generation; this verification makes zero model calls."
+  },
+  "search": {
+    "query": "AnglE text embeddings",
+    "mode": "bm25",
+    "default_matches_explicit": true,
+    "hit_count": 8,
+    "source_ids": [
+      "cd3e952d557a346072eabdb4",
+      "86c2958a50c16c8b51b984ae",
+      "6c251cdaa0521dbde9c18ede",
+      "fef6f8cb16dd326341e02611",
+      "cc10f1c4119d8f109a4389ab",
+      "7b025c2b1937428d556bd087",
+      "bd27ecf9ec6b697100347685",
+      "b72997c61b3864bce4d1b8f5"
+    ]
+  },
+  "asset": {
+    "html_href": "/static/favicon.svg",
+    "http_status": 200,
+    "content_type": "image/svg+xml",
+    "bytes": 288,
+    "sha256": "9be6cd295fb3e65465a87e0c1c4d4819f351859f458c0dff39135aaa018f6223",
+    "legacy_path": "/favicon.ico",
+    "legacy_status": 308,
+    "legacy_location": "/static/favicon.svg",
+    "legacy_followed_status": 200,
+    "legacy_followed_content_type": "image/svg+xml"
+  },
+  "browser_errors": {
+    "console_errors": [],
+    "page_errors": [],
+    "failed_requests": [],
+    "http_error_responses": []
+  },
+  "functional_outcome": "passed",
+  "completed_at": "2026-12-02T13:30:56.428Z",
+  "cleanup": {
+    "owned_loopback_port": 8092,
+    "listener_closed": true,
+    "inference_calls": 0,
+    "ask_requests": 0
+  },
+  "cleanup_verified_at": "2026-12-02T13:31:34.972Z"
+}

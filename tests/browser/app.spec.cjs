@@ -98,6 +98,11 @@ async function fixtureAPI(page, respond = ({ question }) => answer(question)) {
   await expect(page.locator("#corpus-status")).toContainText("6 indexed papers · 50 metadata records");
   await expect(page.locator("#scope")).toHaveText(HEALTH.scope);
   await expect(page.getByRole("combobox", { name: "Search method" })).toHaveValue("bm25");
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon).toHaveAttribute("type", "image/svg+xml");
+  const iconResponse = await page.request.get(await icon.getAttribute("href"));
+  expect(iconResponse.status()).toBe(200);
+  expect(iconResponse.headers()["content-type"].split(";")[0]).toBe("image/svg+xml");
   return { asks, searches };
 }
 

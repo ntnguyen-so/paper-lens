@@ -149,6 +149,9 @@ coverage. It was corrected before freezing observations; no cases were altered
 to conceal this grader bug. Recall's quote-identity deduplication is unchanged.
 All-required-sources@10 uses the union of expected papers and evidence papers,
 and only cases with at least two required papers enter its denominator.
+Each required paper needs a hit matching an annotated passage, including its
+quote and any page/section constraints. Raw paper-ID presence alone is
+insufficient.
 
 Unanswerable cases and cases with no gold passages do not enter retrieval-quality
 denominators; their errors still enter reliability. Eligible failed cases receive

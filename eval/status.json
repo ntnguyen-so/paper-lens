@@ -1,5 +1,6 @@
 {
-  "status": "incomplete_environment_blocked",
+  "status": "qualified_local_demo",
+  "application_url": "http://127.0.0.1:8090",
   "completed": [
     "1000 eligible metadata records; 995 indexed papers and 56866 passages",
     "160 frozen AI-authored cases with disjoint supporting-paper families",
@@ -9,28 +10,38 @@
     "20 no-evidence and 20 oracle application outcomes",
     "20 oracle proxy judgments with two retained quote-validation failures",
     "Profile-led corpus-cache implementation and focused regression tests",
-    "Independent Windows CI passed 158 offline tests after cache and index-ownership fixes",
+    "Independent Windows CI and resumed local checks passed 163 offline tests",
+    "All 240 cached development observations, 1920 ranked hits, scores and quality metrics exactly match the baseline",
+    "100 serial warmed post-cache requests per mode completed with zero failures; BM25 p95 0.997475 seconds",
+    "100 held-out test questions per retrieval mode at k=8 completed with zero errors",
+    "Selected BM25 Recall@20 diagnostic completed: 0.815134 mean evidence recall",
+    "60 development and 100 test BM25 generation outcomes completed with zero errors",
+    "20 paired selected-answer AI proxy judgments completed; 18 valid and two failed rubrics retained",
+    "Unmocked full-corpus browser first answer and follow-up verified with three model calls; actual desktop/mobile screenshots retained",
+    "Favicon defect fixed; subsequent unmocked browser verification had zero console, page or resource errors without repeat inference",
+    "Final local gate passed 164 offline tests and five browser fixture tests; Ruff, mypy and wheel assets verified",
+    "Persistent loopback deployment answered an actual question, resolved its citations and reported ready",
     "10 isolated synthetic document-injection trials with actual Copilot calls: 10 useful mechanical passes, zero canary disclosures and ten confirmed session deletions"
   ],
   "blocking_environment": {
+    "status": "resolved_by_user",
     "platform": "Windows",
     "dependency": "PyMuPDF",
     "native_library": "mupdfcpp64.dll",
     "error": "An Application Control policy has blocked this file.",
     "confirmed_by": "Read-only Code Integrity events 3033 and 3077",
-    "policy_changed": false,
+    "security_settings_changed_by_agent": false,
     "blocked_library_replaced_or_bypassed": false,
-    "required_action": "Administrator approval of the required native dependency under the existing workstation policy"
+    "resolution": "User completed the native workstation step. Fresh Python imports of numpy.linalg, mypy.main and pymupdf now succeed."
   },
-  "pending": [
-    "Full-corpus before/after cache ranking and score equivalence across 240 development observations",
-    "100 serial warmed post-cache requests per retrieval method",
-    "100 held-out test questions for each of four retrieval methods at k=8",
-    "Selected BM25 Recall@20 diagnostic",
-    "60 development and 100 test generation outcomes with BM25",
-    "20 paired selected-answer AI proxy judgments",
-    "Final full-corpus live browser qualification and persistent local server"
-  ],
+  "pending": [],
+  "retained_observations": {
+    "oracle_judge_errors": 2,
+    "selected_judge_errors": 2,
+    "initial_favicon_failure": "Preserved alongside the successful asset-only correction verification",
+    "retrieval_errors": 0,
+    "selected_generation_errors": 0
+  },
   "human_review": "Outstanding; AI-authored and AI-judged records remain preliminary",
-  "published_latency": "Pre-cache baseline only; no claimed cache speedup"
+  "published_latency": "Both preserved baseline and post-cache warm runs; sequential shared-workstation observations"
 }

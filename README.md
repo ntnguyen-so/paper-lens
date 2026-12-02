@@ -13,6 +13,10 @@ BM25 is the default selected from the development comparison; dense, hybrid
 and reranked retrieval remain available. [Measured results](eval/RESULTS.md)
 record the comparisons, evidence controls and remaining limitations.
 
+![Paper Lens answering from the 995-paper collection](docs/assets/paper-lens-desktop.png)
+
+[Mobile layout](docs/assets/paper-lens-mobile.png)
+
 ## Run locally
 
 Requirements: Windows, Python 3.11 or 3.12, `uv`, and an authenticated GitHub
@@ -89,18 +93,25 @@ from synthesis failures. Runtime answering never reads evaluation labels.
 uv run paper-lens evaluate retrieval `
   --database data\index\corpus.sqlite `
   --cases eval\cases\papers.jsonl `
-  --output eval\results\retrieval-dev `
-  --split dev --modes bm25,dense,hybrid,rerank
+  --output runtime\eval\retrieval-dev-001 `
+  --split dev --modes bm25,dense,hybrid,rerank --limit 8
 ```
 
 Evaluation commands write a manifest, per-case outputs and a summary. Run
 directories preserve failed and partial observations. Hosted generation requires
-an explicit `--enable-live`.
+an explicit `--enable-live`. Choose a fresh output directory for each run;
+the example uses the reported eight-passage context budget.
 
 [The frozen selection](eval/selection.json) records the development-only choice
 before test retrieval. The benchmark contains 160 source-aligned AI drafts,
 split into 60 development and 100 test questions by supporting-paper family.
 Independent human review remains outstanding.
+
+On the frozen test set, BM25 retrieves 75.00% of annotated evidence at eight
+passages and answers 66/87 questions labeled answerable. Cached warm retrieval
+p95 is 0.997 seconds on the recorded workstation. Multi-paper comparisons remain
+the main limitation: 18/25 cause abstention. These are preliminary measurements
+against AI-authored labels.
 
 [Evaluation methods](eval/README.md) explains evidence coverage, ranking,
 answerability, citation-ID checks and AI-judge limits. Human review is recorded
@@ -137,6 +148,6 @@ Review those terms before distributing or publicly hosting an application that
 uses it.
 
 [The research and delivery plan](docs/PLAN.md) records the source research,
-design alternatives and original targets. The current authenticated demo binds
+design alternatives and original targets. The workstation demo binds
 to loopback; a public deployment needs its own service-authentication and usage
 review.

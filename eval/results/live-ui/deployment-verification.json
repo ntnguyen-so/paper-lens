@@ -1,0 +1,376 @@
+{
+  "scope": "One actual inference to verify the persistent deployment; separate from benchmark and browser qualification",
+  "base_url": "http://127.0.0.1:8090",
+  "created_utc": "2026-12-02T13:34:30.749196+00:00",
+  "question": "What problem does AnglE address in text embeddings?",
+  "elapsed_seconds": 16.881968799978495,
+  "generator_before": {
+    "configured": true,
+    "ready": false,
+    "model": "gpt-6.1-sol",
+    "note": "Generation is checked on request; search works without it."
+  },
+  "generator_after": {
+    "configured": true,
+    "ready": true,
+    "model": "gpt-6.1-sol",
+    "note": "Generation is checked on request; search works without it."
+  },
+  "health_after": "ready",
+  "indexed_papers": 995,
+  "chunks": 56866,
+  "actual_ask_requests": 1,
+  "result": {
+    "answer": {
+      "status": "answered",
+      "claims": [
+        {
+          "text": "AnglE addresses vanishing gradients caused by saturation zones in cosine-similarity training objectives, which can hinder learning subtle semantic differences between texts. The paper introduces an additional angle-optimization objective in complex space to mitigate this problem and improve text embeddings for semantic textual similarity.",
+          "citations": [
+            "6c251cdaa0521dbde9c18ede",
+            "fef6f8cb16dd326341e02611"
+          ]
+        }
+      ],
+      "missing_evidence": ""
+    },
+    "sources": [
+      {
+        "chunk": {
+          "id": "fef6f8cb16dd326341e02611",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "High-quality text embedding is pivotal in improving semantic textual similarity\n(STS) tasks, which are crucial components in Large Language Model (LLM) ap-\nplications. However, a common challenge existing text embedding models face is\nthe problem of vanishing gradients, primarily due to their reliance on the cosine\nfunction in the optimization objective, which has saturation zones. To address this\nissue, this paper proposes a novel angle-optimized text embedding model called\nAnglE. The core idea of AnglE is to introduce angle optimization in a complex\nspace. This novel approach effectively mitigates the adverse effects of the satura-\ntion zone in the cosine function, which can impede gradient and hinder optimiza-\ntion processes. To set up a comprehensive STS evaluation, we experimented on\nexisting short-text STS datasets and a newly collected long-text STS dataset from\nGitHub Issues. Furthermore, we examine domain-specific STS scenarios with\nlimited labeled data and explore how AnglE works with LLM-annotated data. Ex-\ntensive experiments were conducted on various tasks including short-text STS,\nlong-text STS, and domain-specific STS tasks. The results show that AnglE out-\nperforms the state-of-the-art (SOTA) STS models that ignore the cosine saturation\nzone. These findings demonstrate the ability of AnglE to generate high-quality\ntext embeddings and the usefulness of angle optimization in STS. The code is\navailable at: https://github.com/SeanLee97/AnglE.",
+          "section": "ABSTRACT",
+          "page_start": 1,
+          "page_end": 1,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 23.13622069837006,
+        "scores": {
+          "bm25": 23.13622069837006
+        }
+      },
+      {
+        "chunk": {
+          "id": "435a35c1f003a793db4b64e8",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "Supervised text embeddings usually perform better than their unsuper-\nvised counterparts (Gao et al., 2021). Various studies have effectively utilized supervised datasets to\nenhance the learning of text embeddings. In particular, Conneau et al. (2017) introduced a method\nthat leverages supervised Natural Language Inference (NLI) tasks for this purpose. Building on\na transformer backbone, USE (Cer et al., 2018) incorporates the SNLI dataset to augment unsu-\npervised training, resulting in improved performance. Furthermore, SBERT (Reimers & Gurevych,\n2019) enhances text embedding by combining BERT with a siamese architecture. Jiang et al. (2022a;\n2023) proposed the use of prompt engineering to improve text embeddings.\n\nHowever, most existing models optimize the cosine similarity but neglect the negative effect of the\nsaturation zone of the cosine function. To address this issue, this paper proposes a novel angle-\noptimized text embedding model to improve the quality of text embedding.",
+          "section": "Supervised Approaches",
+          "page_start": 3,
+          "page_end": 3,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 19.893836044629673,
+        "scores": {
+          "bm25": 19.893836044629673
+        }
+      },
+      {
+        "chunk": {
+          "id": "b40ecd3cc995713424f84186",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "the results that LLM-supervised AnglE performs better than unsupervised contrastive baselines, and\nthe ensemble of LLMs shows the best results. This evidence suggests the effectiveness of LLM-\nsupervised learning and indicates that it can alleviate the domain-supervised data scarcity problem.\n\nDiscussion of Text Retrieval\nWe also evaluate the performance of the text retrieval task by exper-\nimenting on the test split of the flickr30k dataset (Young et al., 2014). This dataset consists of five\ncaption texts for each photo, and these texts are similar to each other. We use the first caption text\nvector to retrieve the top 5 similar sentences using faiss 3. The strict accuracy 4 of AnglE, SimCSE\n(supervised), and SBERT are 12.9%, 10.4%, and 5.2%, respectively. This evidence indicates the\neffectiveness of using AnglE for the retrieval task.\n\nDiscussion of Transfer Tasks\nIn addition, we evaluate the performance of text embedding in\ntransfer tasks. In particular, our approach involves training text embedding on STS tasks and then\ntransferring it to seven other kinds of tasks. Notably, AnglE outperforms baselines, showing a\nsignificant improvement of 4.34% and 4.48% over DiffCSE and SimCSE, respectively. These results\nsuggest that AnglE can produce better embeddings that effectively improve performance in various\ntasks. A more detailed description of the experiment can be found in section A.2.",
+          "section": "4.4 ABLATION STUDY",
+          "page_start": 9,
+          "page_end": 9,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 19.460189630120702,
+        "scores": {
+          "bm25": 19.460189630120702
+        }
+      },
+      {
+        "chunk": {
+          "id": "cd3e952d557a346072eabdb4",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "This is a preprint version. It is recommended to refer to the conference version (ACL24), titled\nAoE: Angle-optimized Embeddings for Semantic Textual Similarity. https://aclanthology.\norg/2024.acl-long.101/.\nANGLE-OPTIMIZED TEXT EMBEDDINGS\n\nXianming Li, Jing Li \u2217\nDepartment of Computing, The Hong Kong Polytechnic University, Hong Kong SAR\nxianming.li@connect.polyu.hk, jing-amelia.li@polyu.edu.hk",
+          "section": "",
+          "page_start": 1,
+          "page_end": 1,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 18.9161045800491,
+        "scores": {
+          "bm25": 18.9161045800491
+        }
+      },
+      {
+        "chunk": {
+          "id": "86c2958a50c16c8b51b984ae",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "This section will introduce the components of the proposed angle-optimized text embedding model,\nincluding the input layer, cosine objective, in-batch negative objective, and angle objective.",
+          "section": "3 METHODOLOGY",
+          "page_start": 3,
+          "page_end": 3,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 18.656438433964745,
+        "scores": {
+          "bm25": 18.656438433964745
+        }
+      },
+      {
+        "chunk": {
+          "id": "6c251cdaa0521dbde9c18ede",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "For supervised STS (Reimers & Gurevych, 2019; Su, 2022), most efforts to date employed the co-\nsine function in their training objective to measure the pairwise semantic similarity. However, the\ncosine function has saturation zones, as shown in Figure 1. It can impede the optimization due to\nthe gradient vanishing issue and hinder the ability to learn subtle distinctions between texts in back-\npropagation. Additionally, many STS datasets such as MRPC (Dolan & Brockett, 2005) and QQP\n(Quora, 2017) provide binary labels representing dissimilar (0) and similar (1), which naturally fall\nwithin the saturation zone of the cosine function. To overcome this challenge, this paper proposes a\nnovel angle-optimized text embedding. It optimizes not only the cosine similarity between texts but\nalso the angle to mitigate the negative impact of the saturation zones of the cosine function on the\nlearning process. Specifically, it first divides the text embedding into real and imaginary parts in a\ncomplex space. Then, it follows the division rule in complex space to compute the angle difference\nbetween two text embeddings. After normalization, the angle difference becomes an objective to\nbe optimized. It is intuitive to optimize the normalized angle difference, because if the normalized\nangle difference between two text embeddings is smaller, it means that the two text embeddings are\ncloser to each other in the complex space, i.e., their similarity is larger.",
+          "section": "1 INTRODUCTION",
+          "page_start": 2,
+          "page_end": 2,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 18.282729057735086,
+        "scores": {
+          "bm25": 18.282729057735086
+        }
+      },
+      {
+        "chunk": {
+          "id": "cc10f1c4119d8f109a4389ab",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "L = w1 \u2217Lcos + w2 \u2217Libn + w3 \u2217Langle,\n(8)\nwhere w1, w2, and w3 are constants.",
+          "section": "3.4 ANGLE OBJECTIVE",
+          "page_start": 5,
+          "page_end": 5,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 17.96876674187262,
+        "scores": {
+          "bm25": 17.96876674187262
+        }
+      },
+      {
+        "chunk": {
+          "id": "7b025c2b1937428d556bd087",
+          "paper_id": "2309.12871",
+          "title": "AnglE-optimized Text Embeddings",
+          "text": "Analysis of Text Embedding Distribution\nFigure 5a depicts the density plots of the cosine simi-\nlarities between sentence pairs in the STS-B test set to provide an intuitive visualization of the text\nembedding quality. Figure 5b displays the golden scores for the same sentence pairs. Analyzing the\noverall density of cosine similarities, we find that AnglE\u2019s distribution resembles the golden distri-\nbution more closely than SimCSE (supervised) and SBERT\u2019s. Figure 5b illustrates a peak in the 0-1\nrange; however, only AnglE shows a distinct peak in this range in Figure 5a. Also, Figure 5b por-\ntrays a higher peak around 4 than around 4.8 in the 4-5 range, only AnglE demonstrates this feature\nproperly in Figure 5a. Notably, the 0-1 and 4-5 ranges in Figure 5b represent two saturation zones\nof the cosine function. This evidence suggests that AnglE can mitigate the negative effect of the sat-\nuration zone. In conclusion, we can confidently assert that AnglE produces better text embeddings\nwith a cosine similarity density closely resembling the actual distribution than the baselines.\n\n5\nCONCLUSION AND FUTURE WORK\n\nIn this paper, we have presented a novel text embedding model called AnglE, which optimizes the\nangle difference in complex space to overcome the adverse impact of the saturation zone of the\ncosine function, thereby improving text embeddings. To comprehensively evaluate the STS tasks,\nwe have introduced the GitHub Issues Similarity Dataset to evaluate model performance on the",
+          "section": "4.4 ABLATION STUDY",
+          "page_start": 9,
+          "page_end": 9,
+          "source_url": "https://arxiv.org/abs/2309.12871v9",
+          "license": "http://creativecommons.org/licenses/by/4.0/"
+        },
+        "score": 17.856922891193523,
+        "scores": {
+          "bm25": 17.856922891193523
+        }
+      }
+    ],
+    "query": "What problem does AnglE address in text embeddings?",
+    "resolved_query": "What problem does AnglE address in text embeddings?",
+    "timings": {
+      "retrieval_seconds": 2.1591501000802964,
+      "generation_seconds": 14.701906400034204,
+      "total_seconds": 16.861229400034063
+    },
+    "receipt": {
+      "calls": [
+        {
+          "phase": "answer",
+          "provider": "github-copilot",
+          "sdk_version": "1.0.35",
+          "runtime_version": "1.0.112",
+          "binary_sha256": "32d01e0b0100fcdeaa684fba2cc8d00b6f127ac408749ff3c1b1a6fa0b2b8698",
+          "capabilities": {
+            "text": true,
+            "system_message": "replace_requested",
+            "json_schema": "prompt_guidance_and_local_validation",
+            "conversation": "fresh_session_per_request",
+            "tools": false,
+            "streaming_api": false,
+            "native_structured_output": false,
+            "sampling_controls": false,
+            "max_output_tokens": false,
+            "reasoning_effort": "catalog_validated_when_supplied",
+            "adapter_retries": 0,
+            "internal_http_retries": "unknown",
+            "raw_provider_equivalence": false
+          },
+          "session_id": "0766d837-197f-49cb-afcd-bbf22b4d2b47",
+          "requested_model": "gpt-6.1-sol",
+          "observed_model": "gpt-6.1-sol",
+          "requested_reasoning_effort": null,
+          "system_sha256": "1eaafa46cb76569b8df73ade1c27dca9f41e04e99c2471a4baf6b4c094800764",
+          "user_sha256": "e329d6c624d73f8136d75ec6ff10b9fbe25a7ad764d1524094e44d23b18e0ea6",
+          "dispatched": true,
+          "session_deleted": true,
+          "adapter_attempts": 1,
+          "started_at": "2026-12-02T13:34:19.120956+00:00",
+          "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
+          "response_sha256": "1ee88ba5c1370b76c8d33326e612376628ccec5d2a05149fe54301e962ba65e7",
+          "event_counts": {
+            "session.start": 1,
+            "session.managed_settings_resolved": 1,
+            "session.skills_loaded": 1,
+            "commands.changed": 3,
+            "session.info": 1,
+            "session.tools_updated": 2,
+            "pending_messages.modified": 2,
+            "session.mcp_servers_loaded": 1,
+            "user.message": 1,
+            "system.message": 1,
+            "model.turn_started": 1,
+            "assistant.turn_start": 1,
+            "session.usage_info": 1,
+            "model.call_start": 1,
+            "model.model_call_started": 1,
+            "model.captured_assignment_context": 1,
+            "assistant.usage": 1,
+            "model.model_call_success": 1,
+            "model.telemetry": 1,
+            "model.call_finished": 1,
+            "model.message": 1,
+            "assistant.message": 1,
+            "model.response": 1,
+            "model.call_final_result": 1,
+            "model.turn_ended": 1,
+            "assistant.turn_end": 1,
+            "model.messages_snapshot": 1,
+            "session.usage_checkpoint": 1,
+            "assistant.idle": 1,
+            "session.idle": 1
+          },
+          "inference_calls_observed": 1,
+          "usage": [
+            {
+              "model": "gpt-6.1-sol",
+              "responseModel": "gpt-6.1-sol",
+              "provider": {
+                "id": "copilot",
+                "kind": "copilot",
+                "label": "GitHub Copilot"
+              },
+              "inputTokens": 2777,
+              "outputTokens": 101,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 2774,
+              "reasoningTokens": 0,
+              "cost": 1.0,
+              "copilotUsage": {
+                "totalNanoAiu": 795100000.0,
+                "tokenDetails": [
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 200000000000,
+                    "tokenCount": 3,
+                    "tokenType": "input",
+                    "model": "gpt-6.1-sol"
+                  },
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 10000000000,
+                    "tokenCount": 0,
+                    "tokenType": "cache_read",
+                    "model": "gpt-6.1-sol"
+                  },
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 250000000000,
+                    "tokenCount": 2774,
+                    "tokenType": "cache_write",
+                    "model": "gpt-6.1-sol"
+                  },
+                  {
+                    "batchSize": 1000000,
+                    "costPerBatch": 1000000000000,
+                    "tokenCount": 101,
+                    "tokenType": "output",
+                    "model": "gpt-6.1-sol"
+                  }
+                ]
+              },
+              "reasoningEffort": "medium",
+              "finishReason": "stop",
+              "isByok": false,
+              "availableToolCount": 0
+            }
+          ],
+          "accounting_checkpoint": {
+            "totalNanoAiu": 795100000.0,
+            "totalPremiumRequests": 1.0,
+            "providerModelMetrics": [
+              {
+                "metrics": {
+                  "requests": {
+                    "cost": 1.0,
+                    "count": 1
+                  },
+                  "usage": {
+                    "cacheReadTokens": 0,
+                    "cacheWriteTokens": 2774,
+                    "inputTokens": 2777,
+                    "outputTokens": 101,
+                    "reasoningTokens": 0
+                  },
+                  "aiCreditsStatus": "complete",
+                  "tokenDetails": {
+                    "input": {
+                      "tokenCount": 3
+                    },
+                    "cache_read": {
+                      "tokenCount": 0
+                    },
+                    "cache_write": {
+                      "tokenCount": 2774
+                    },
+                    "output": {
+                      "tokenCount": 101
+                    }
+                  },
+                  "totalNanoAiu": 795100000.0
+                },
+                "modelId": "gpt-6.1-sol",
+                "provider": {
+                  "id": "copilot",
+                  "kind": "copilot",
+                  "label": "GitHub Copilot"
+                },
+                "modelDisplayName": "GPT-6.1 Sol"
+              }
+            ]
+          },
+          "boundary_violation": null,
+          "message_audit": [
+            {
+              "kind": "user.message",
+              "role": null,
+              "content_sha256": "e329d6c624d73f8136d75ec6ff10b9fbe25a7ad764d1524094e44d23b18e0ea6",
+              "matches_sdk_input": true
+            },
+            {
+              "kind": "system.message",
+              "role": "system",
+              "content_sha256": "1eaafa46cb76569b8df73ade1c27dca9f41e04e99c2471a4baf6b4c094800764",
+              "matches_sdk_input": true
+            }
+          ],
+          "tool_counts_observed": [
+            0
+          ],
+          "http_attempts": null,
+          "usd_cost": null,
+          "elapsed_seconds": 11.577999999979511
+        }
+      ],
+      "resolved_query": "What problem does AnglE address in text embeddings?",
+      "evidence_dropped": [],
+      "citation_validation": "IDs_checked_not_semantic_support"
+    }
+  }
+}

@@ -1,0 +1,381 @@
+{
+  "schema_version": 1,
+  "scope": "Unmocked full indexed-corpus BM25 application qualification; not a retrieval or answer-quality benchmark.",
+  "citation_check_scope": "Source-ID membership and passage provenance checks, not automatic semantic-support verification.",
+  "started_at": "2026-12-02T13:24:34.255Z",
+  "commit": "83c744ce3cc5d8a3346bcdb630419aca78c2fb3d",
+  "base_url": "http://127.0.0.1:8092",
+  "mocked_api": false,
+  "requested_model": "gpt-6.1-sol",
+  "retrieval_mode": "bm25",
+  "actual_ask_requests": 2,
+  "actual_model_calls": 3,
+  "fixture_browser_checks": {
+    "passed": 5,
+    "mocked_api": true,
+    "inference_calls": 0
+  },
+  "checks": {
+    "full_counts_health_and_stats": true,
+    "api_default_bm25": true,
+    "ui_default_bm25_and_real_search": true,
+    "first_real_answer_and_index_backed_citations": true,
+    "mobile390_no_horizontal_overflow": true,
+    "followup_rewrite_answer_and_new_resolved_query_retrieval": true,
+    "history_is_context_not_a_citation_source": true,
+    "reset_clears_answer_evidence_and_question": true,
+    "no_page_errors": true,
+    "no_console_errors": false,
+    "owned_helper_stopped_and_port_closed": true
+  },
+  "turns": [
+    {
+      "question": "What problem does AnglE address in text embeddings, and what approach does it propose?",
+      "resolved_query": "What problem does AnglE address in text embeddings, and what approach does it propose?",
+      "status": "answered",
+      "claims": [
+        {
+          "text": "AnglE addresses vanishing gradients in text-embedding training: cosine-based optimization objectives have saturation zones that impede gradients and hinder learning for semantic textual similarity (STS).",
+          "citations": [
+            "fef6f8cb16dd326341e02611"
+          ]
+        },
+        {
+          "text": "It proposes angle optimization in a complex space to mitigate cosine saturation and produce higher-quality text embeddings.",
+          "citations": [
+            "fef6f8cb16dd326341e02611"
+          ]
+        }
+      ],
+      "source_counts": {
+        "returned_passages": 8,
+        "cited_passages": 1,
+        "returned_papers": 6
+      },
+      "cited_source_ids": [
+        "fef6f8cb16dd326341e02611"
+      ],
+      "sources": [
+        {
+          "chunk_id": "fef6f8cb16dd326341e02611",
+          "paper_id": "2309.12871",
+          "page_start": 1,
+          "page_end": 1,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "ebb3daf7a9a9318ca510ece1",
+          "paper_id": "2407.08351",
+          "page_start": 6,
+          "page_end": 6,
+          "source_url": "https://arxiv.org/abs/2407.08351v2"
+        },
+        {
+          "chunk_id": "48c1050b2ad71034811a4cf9",
+          "paper_id": "2502.14095",
+          "page_start": 1,
+          "page_end": 1,
+          "source_url": "https://arxiv.org/abs/2502.14095v1"
+        },
+        {
+          "chunk_id": "b40ecd3cc995713424f84186",
+          "paper_id": "2309.12871",
+          "page_start": 9,
+          "page_end": 9,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "949cbfac79ffaeb1d8c75663",
+          "paper_id": "2503.01303",
+          "page_start": 5,
+          "page_end": 5,
+          "source_url": "https://arxiv.org/abs/2503.01303v1"
+        },
+        {
+          "chunk_id": "aad20f8ea680a9a5d9f071d5",
+          "paper_id": "2309.12871",
+          "page_start": 8,
+          "page_end": 9,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "84de0aee6fd11fe7ef78b205",
+          "paper_id": "2502.13167",
+          "page_start": 2,
+          "page_end": 2,
+          "source_url": "https://arxiv.org/abs/2502.13167v1"
+        },
+        {
+          "chunk_id": "c6c8e3ed1f1cdf0b2fe6f187",
+          "paper_id": "2502.14100",
+          "page_start": 13,
+          "page_end": 13,
+          "source_url": "https://arxiv.org/abs/2502.14100v2"
+        }
+      ],
+      "timings": {
+        "retrieval_seconds": 0.4365621000761166,
+        "generation_seconds": 15.979011600022204,
+        "total_seconds": 16.415667499997653
+      },
+      "browser_elapsed_ms": 16490,
+      "citation_validation": "IDs_checked_not_semantic_support",
+      "provider_calls": [
+        {
+          "phase": "answer",
+          "requested_model": "gpt-6.1-sol",
+          "observed_model": "gpt-6.1-sol",
+          "session_deleted": true,
+          "available_tool_counts": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "question": "What does this paper propose instead?",
+      "resolved_query": "What approach does the paper AnglE propose instead of cosine-based optimization objectives for training text embeddings, and how does its angle optimization address vanishing gradients?",
+      "status": "answered",
+      "claims": [
+        {
+          "text": "AnglE adds an angle-difference objective in complex space rather than relying solely on cosine-based objectives; it retains cosine optimization. It splits each embedding into real and imaginary parts, uses complex division to compute the angle difference between embeddings, and optimizes its normalized form.",
+          "citations": [
+            "6c251cdaa0521dbde9c18ede",
+            "70f8134bc51ee40d4599ad19"
+          ]
+        },
+        {
+          "text": "The paper’s rationale is that cosine saturation can make similarity changes nearly zero, causing vanishing gradients, while the corresponding complex-space angle differences remain distinguishable for optimization. The angle objective therefore mitigates the saturation problem.",
+          "citations": [
+            "6c251cdaa0521dbde9c18ede",
+            "bd27ecf9ec6b697100347685"
+          ]
+        }
+      ],
+      "source_counts": {
+        "returned_passages": 8,
+        "cited_passages": 3,
+        "returned_papers": 1
+      },
+      "cited_source_ids": [
+        "6c251cdaa0521dbde9c18ede",
+        "70f8134bc51ee40d4599ad19",
+        "bd27ecf9ec6b697100347685"
+      ],
+      "sources": [
+        {
+          "chunk_id": "fef6f8cb16dd326341e02611",
+          "paper_id": "2309.12871",
+          "page_start": 1,
+          "page_end": 1,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "6c251cdaa0521dbde9c18ede",
+          "paper_id": "2309.12871",
+          "page_start": 2,
+          "page_end": 2,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "bd27ecf9ec6b697100347685",
+          "paper_id": "2309.12871",
+          "page_start": 4,
+          "page_end": 4,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "70f8134bc51ee40d4599ad19",
+          "paper_id": "2309.12871",
+          "page_start": 4,
+          "page_end": 5,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "ec6c5f0121561e32659c5a90",
+          "paper_id": "2309.12871",
+          "page_start": 8,
+          "page_end": 8,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "196e55026e26229ce08cff20",
+          "paper_id": "2309.12871",
+          "page_start": 6,
+          "page_end": 6,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "435a35c1f003a793db4b64e8",
+          "paper_id": "2309.12871",
+          "page_start": 3,
+          "page_end": 3,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        },
+        {
+          "chunk_id": "7b025c2b1937428d556bd087",
+          "paper_id": "2309.12871",
+          "page_start": 9,
+          "page_end": 9,
+          "source_url": "https://arxiv.org/abs/2309.12871v9"
+        }
+      ],
+      "timings": {
+        "retrieval_seconds": 0.5756673000287265,
+        "generation_seconds": 8.77986360003706,
+        "total_seconds": 13.641406400012784
+      },
+      "browser_elapsed_ms": 13698,
+      "citation_validation": "IDs_checked_not_semantic_support",
+      "provider_calls": [
+        {
+          "phase": "rewrite",
+          "requested_model": "gpt-6.1-sol",
+          "observed_model": "gpt-6.1-sol",
+          "session_deleted": true,
+          "available_tool_counts": [
+            0
+          ]
+        },
+        {
+          "phase": "answer",
+          "requested_model": "gpt-6.1-sol",
+          "observed_model": "gpt-6.1-sol",
+          "session_deleted": true,
+          "available_tool_counts": [
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "screenshots": {
+    "desktop": {
+      "path": "docs\\assets\\paper-lens-desktop.png",
+      "viewport": {
+        "width": 1280,
+        "height": 1500
+      },
+      "sha256": "1cb1f278bca6116eb46c5314a27e6d13c4229b12087684e69921d4b5a370dfac"
+    },
+    "mobile": {
+      "path": "docs\\assets\\paper-lens-mobile.png",
+      "viewport": {
+        "width": 390,
+        "height": 1800
+      },
+      "sha256": "cf4359dd5a6405fd99f6e20cdae30dd3c00776e23b6c6b0c8b24865984194e39"
+    }
+  },
+  "runtime_artifacts": "runtime\\live-ui\\final-2026-12-02T13-24-34-253Z",
+  "server_log": "runtime\\live-ui\\final-corpus-server-8092.log",
+  "outcome": "failed",
+  "corpus": {
+    "metadata_papers": 1000,
+    "indexed_papers": 995,
+    "chunks": 56866,
+    "statuses": {
+      "parsed": 995,
+      "parse_failed": 2,
+      "download_failed": 3
+    },
+    "dense_snapshot": "ready",
+    "database": "data\\index\\corpus.sqlite",
+    "database_bytes": 248819712,
+    "database_file_sha256": "8f1182c60cc0b242082f96aeae4caf847404e9a442f72b764fab976378885b1b",
+    "encoder_fingerprint": "9c1244abdd683a44dabeaa52955d1c1fac88f233288b672c5c307f12dff296ca"
+  },
+  "search": {
+    "query": "AnglE text embeddings",
+    "default_equals_explicit_bm25": true,
+    "hits": [
+      {
+        "id": "cd3e952d557a346072eabdb4",
+        "score": 18.9161045800491
+      },
+      {
+        "id": "86c2958a50c16c8b51b984ae",
+        "score": 18.656436948568714
+      },
+      {
+        "id": "6c251cdaa0521dbde9c18ede",
+        "score": 18.28272731724433
+      },
+      {
+        "id": "fef6f8cb16dd326341e02611",
+        "score": 18.02581492179514
+      },
+      {
+        "id": "cc10f1c4119d8f109a4389ab",
+        "score": 17.96876674187262
+      },
+      {
+        "id": "7b025c2b1937428d556bd087",
+        "score": 17.856921008974215
+      },
+      {
+        "id": "bd27ecf9ec6b697100347685",
+        "score": 17.64238787648898
+      },
+      {
+        "id": "b72997c61b3864bce4d1b8f5",
+        "score": 17.58193308202744
+      }
+    ]
+  },
+  "followup_context": {
+    "history_messages_sent": 2,
+    "history_roles": [
+      "user",
+      "assistant"
+    ],
+    "resolved_query": "What approach does the paper AnglE propose instead of cosine-based optimization objectives for training text embeddings, and how does its angle optimization address vanishing gradients?",
+    "retrieval_seconds": 0.5756673000287265,
+    "factual_source_basis": "Every cited ID resolved to an actual corpus chunk; conversation history was not exposed as a citation source."
+  },
+  "inspected_evidence": [
+    {
+      "turn": 1,
+      "chunk_id": "fef6f8cb16dd326341e02611",
+      "title": "AnglE-optimized Text Embeddings",
+      "source_url": "https://arxiv.org/abs/2309.12871v9",
+      "pdf_page_url": "https://arxiv.org/pdf/2309.12871v9#page=1",
+      "page_start": 1,
+      "page_end": 1
+    },
+    {
+      "turn": 2,
+      "chunk_id": "6c251cdaa0521dbde9c18ede",
+      "title": "AnglE-optimized Text Embeddings",
+      "source_url": "https://arxiv.org/abs/2309.12871v9",
+      "pdf_page_url": "https://arxiv.org/pdf/2309.12871v9#page=2",
+      "page_start": 2,
+      "page_end": 2
+    }
+  ],
+  "failure": {
+    "check": "no_console_errors",
+    "resource": "/favicon.ico",
+    "http_status": 404,
+    "message": "Chrome logged a failed favicon request; the strict no-console-error qualification did not pass."
+  },
+  "completed_at": "2026-12-02T13:25:07.605Z",
+  "cleanup": {
+    "owned_loopback_port": 8092,
+    "listening": false,
+    "model_sessions_deleted": 3,
+    "model_calls_used": 3,
+    "model_call_budget": 3,
+    "no_inference_retries": true,
+    "source_changes_after_failure": false
+  },
+  "source_counts": {
+    "returned_passages_by_turn": [
+      8,
+      8
+    ],
+    "unique_returned_passages": 15,
+    "unique_cited_passages": 4
+  },
+  "screenshots_visually_inspected": true
+}

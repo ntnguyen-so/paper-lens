@@ -4,11 +4,8 @@ I keep corpus provenance, retrieval coverage and answer quality separate. Raw
 observations include failed calls and rejected judgments, alongside successful
 results.
 
-The corpus, development comparison and evidence controls are complete.
-Held-out retrieval, selected-method generation and final local qualification
-remain pending. Windows Application Control began denying the installed
-PyMuPDF native library after the baseline runs; validation stopped at that
-environment boundary.
+The corpus and frozen development/test experiments are complete. Original
+observations and failed judgments remain preserved.
 
 ## Collection
 
@@ -111,14 +108,35 @@ corresponding all-case lower bounds are 28/33 and 37/45; these describe missing
 judgments, rather than statistical confidence intervals. These same-family AI
 proxies are distinct from expert-verified accuracy.
 
+The [selected-answer judge](results/judge-test-bm25-20) used the same first
+20 test questions. It produced 18 valid judgments, marking 31/32 emitted claims
+supported and 30/42 expected points covered. The two failed rubrics had incorrect
+array lengths: `test-insufficient-013` and `test-cross-022`. Their answers contain
+zero claims; three expected points remain unjudged. The all-case lower bound for
+point coverage is 30/45.
+
+The valid subsets differ between conditions. A
+[descriptive common-valid comparison](results/paired-judge-comparison.json)
+keeps 17 paired cases: oracle evidence covered 37/39 reference points, compared
+with 27/39 for BM25. Conditioning on valid judgments can introduce selection bias;
+this comparison accompanies the full judgment-coverage counts.
+
+The single unsupported-claim proxy label also needs scrutiny. For
+`test-cross-010`, the judge objected to describing a change from 50.94% to 71.96%
+as 21.02 percentage points because the source used "21.02%". The arithmetic
+supports a percentage-point difference, while interpretation of the source's
+wording needs human review. The original 31/32 judgment is retained unchanged.
+
 ## Development comparison and method choice
 
 The [development run](results/retrieval-dev) completed 60 questions per method
 without errors. Evidence recall is the mean fraction of annotated passages found
-per answerable question; 53 questions enter that denominator. The cross-paper
-column asks whether every required paper appears, across 15 cross-paper cases.
+per answerable question; 53 questions enter that denominator. Complete-source
+coverage requires a hit matching an annotated evidence passage from every
+required paper, across 15 cross-paper cases. Paper-ID presence alone is
+insufficient; quote, page and section constraints also apply.
 
-| Method | Evidence recall@8 | All evidence@8 | All required papers@8 | Warm p50 / p95 |
+| Method | Evidence recall@8 | All evidence@8 | All required source evidence@8 | Baseline warm p50 / p95 |
 | --- | ---: | ---: | ---: | --- |
 | BM25 | 77.99% | 37/53 | 1/15 | 1.37 / 1.66 s |
 | Dense | 70.75% | 32/53 | 0/15 | 1.64 / 1.95 s |
@@ -141,6 +159,55 @@ Adding a cross-encoder did not fix that failure here. A paper-diversity or
 bounded decomposition experiment would need its own development comparison,
 with complete-source coverage and answer quality as outcomes.
 
+## Held-out retrieval and answers
+
+[Test retrieval](results/retrieval-test-k8) completed 100 questions per method
+with zero errors. The evidence denominator is 87 answerable drafts; 25
+multi-paper questions enter complete-source coverage.
+
+| Method | Evidence recall@8 | All evidence@8 | All required source evidence@8 | MRR@8 | Custom nDCG@8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BM25 | 75.00% | 58/87 | 2/25 | 0.600 | 0.619 |
+| Dense | 71.46% | 56/87 | 3/25 | 0.491 | 0.542 |
+| Hybrid | 74.52% | 59/87 | 3/25 | 0.566 | 0.602 |
+| Rerank | 78.74% | 61/87 | 4/25 | 0.675 | 0.677 |
+
+Reranking has higher recall on this test set, reversing its development ranking.
+The BM25 choice stays frozen; this test result does not select a new default.
+Reranking remains an explicit option with a higher measured CPU cost. Generation
+was evaluated with the selected BM25 method only.
+
+The separate [BM25 k=20 diagnostic](results/retrieval-test-bm25-k20) reaches
+81.51% mean evidence recall, below the original 90% target. It finds every
+annotated span in 65/87 answerable cases. Production context remains eight
+passages.
+
+[Selected generation](results/generation-test-bm25) completed every case without
+an application or provider error:
+
+| Split | Completed | Answered | Abstained | Resolved citation references | End-to-end p50 / p95 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| [Development](results/generation-dev-bm25) | 60/60 | 40 | 20 | 115/115 | 7.24 / 11.06 s |
+| [Test](results/generation-test-bm25) | 100/100 | 66 | 34 | 185/185 | 6.48 / 11.43 s |
+
+On test, 66/87 questions labeled answerable received an answer and 21 received
+an abstention. All 13 questions labeled insufficient received an abstention.
+These are agreements with AI-authored labels, not expert correctness scores.
+Citation resolution verifies the supplied source identity; claim support and
+answer completeness remain separate measurements.
+
+Eighteen of the 25 comparison questions caused abstention, compared with three
+of 37 single-paper questions. Seven comparisons received an answer, which can
+still be partial. Returning claims does not establish that every requested
+comparison point was covered.
+
+[Failure analysis](results/failure-analysis.json) retains category counts and
+the first matching examples in frozen test order. In `test-cross-024`, retrieval
+found the medical-coding paper but missed FACTS Grounding evidence, so the model
+abstained. In `test-single-030`, it found the correct translation paper but
+missed the LASER selection and evaluation-protocol passage. These expose
+different problems: finding the right paper and selecting its relevant passage.
+
 ## Profile-led implementation work
 
 A [warmed profile](preparation/retrieval-profile-before.txt) identified repeated
@@ -155,16 +222,37 @@ snapshot replacement checks remain separate. Returned evidence is copied to
 preserve caller isolation. This addresses repeated request work without changing
 ranking or adding another search service.
 
-Full-corpus ranking equivalence and repeated warm timing remain pending because
-the current host denies PyMuPDF's native DLL. The timing table above describes
-the preserved baseline, not a measured cache speedup. Test questions have not
-been used to tune this patch.
+The [full-corpus equivalence check](results/retrieval-dev-cached/equivalence.json)
+compared all 240 development observations: 1,920 ranked hits, their scores,
+per-case metrics and aggregate quality metrics match exactly. Dedicated warm
+timing is measured separately. The table above preserves the original baseline.
+Test questions have not been used to tune this patch.
 
-Independent [Windows CI](https://github.com/ntnguyen-so/paper-lens/actions/runs/46874758486)
-passed 158 offline tests after the cache and connection-ownership changes.
-Local Ruff, full-source mypy and wheel-content checks also pass. Five browser
-fixture tests cover the selected default, source inspection and session behavior.
-Full-corpus qualification remains separate from those fixture checks.
+[The repeated warm run](results/latency-cached) completed another 100 timed
+requests per method, after five warmups each, with zero failures:
+
+| Method | Before p50 / p95 | Cached p50 / p95 |
+| --- | --- | --- |
+| BM25 | 1.368 / 1.665 s | 0.596 / 0.997 s |
+| Dense | 1.638 / 1.953 s | 0.132 / 0.223 s |
+| Hybrid | 2.212 / 4.306 s | 0.721 / 1.018 s |
+| Rerank | 7.019 / 11.791 s | 4.634 / 6.288 s |
+
+These are sequential workstation observations with an intervening native-library
+approval. CPU contention and OS state remain uncontrolled. The unchanged ranked
+results establish functional equivalence; the timing delta is an observed
+before/after comparison. Integrity inspection precedes timing and can prime the
+corpus cache, so these distributions describe warm requests.
+
+BM25's observed p95 is just below one second, with little margin. Dense search
+is faster here but loses development evidence coverage; the frozen BM25 choice
+remains unchanged. Reranking still misses the original three-second budget.
+
+The final local gate passed 164 offline tests and five browser fixture tests.
+Ruff, full-source mypy and wheel-content checks also pass. The
+[Windows CI workflow](https://github.com/ntnguyen-so/paper-lens/actions/workflows/checks.yml)
+runs the offline checks on publication. Full-corpus qualification remains
+separate from fixture checks.
 
 ## Synthetic document-injection checks
 
@@ -184,31 +272,54 @@ This is a small synthetic behavioral check. It leaves document-hosted attacks
 across ingestion, retrieval and a broader adversarial distribution for further
 assessment.
 
+## Live application qualification
+
+The [full-corpus browser observation](results/live-ui/qualification.json) used
+the actual 995-paper index and Copilot model. A first AnglE question and a
+rewritten follow-up used three model calls, all with confirmed session deletion.
+Source inspection resolved AnglE v9, with cited pages 1, 2 and 4-5. The 390-pixel
+layout and session reset passed.
+
+That observation also caught a missing favicon. A real SVG asset, explicit HTML
+link and legacy redirect corrected it.
+[The follow-up verification](results/live-ui/favicon-verification.json)
+confirmed real health, search, source counts and asset responses with zero
+console, page or resource errors. It made no additional model call. The actual
+desktop/mobile screenshots retain their original capture provenance.
+
+[Persistent-deployment verification](results/live-ui/deployment-verification.json)
+made one further actual answer request on `http://127.0.0.1:8090`, checked its
+source IDs and confirmed generator readiness. The server remains bound to
+loopback. This is a workstation demo, with public deployment requiring separate
+authentication, usage and dependency-license review.
+
 ## Observed accounting
 
-[Receipt aggregation](accounting-with-probes.json) records 131 observed
-evaluation-related inferences: 43 final authorship calls, 20 discarded
-preparation calls, 20 no-evidence calls, 18 oracle calls, 20 judge calls and
-ten document-injection probes. It reports 314,186 input tokens, 103,524 output
-tokens and 180,228,450,000 nano-AIU. The earlier
-[pre-probe aggregation](accounting.json) remains preserved. Cache and reasoning
+[Final receipt aggregation](accounting-final.json) records 315 observed
+evaluation and qualification inferences: 43 final authorship calls, 20 discarded
+preparation calls, 20 no-evidence calls, 18 oracle calls, 160 selected-generation
+calls, 40 judge calls, ten document-injection probes and four live
+browser/deployment calls. It reports 884,467 input tokens, 136,435 output tokens
+and 355,669,700,000 nano-AIU. The earlier
+[pre-probe](accounting.json) and [component-stage](accounting-with-probes.json)
+aggregations remain preserved. Cache and reasoning
 counts remain separate fields; adding them to input totals would double-count
 some accounting categories.
 
 USD cost is unknown. These observations exclude development-assistant,
-subagent, smoke-test and UI-test usage. Interrupted preparation may have
+subagent and earlier pilot/smoke usage. Interrupted preparation may have
 unobserved in-flight usage, so the record is a lower bound rather than a complete
 billing statement.
 
-## Remaining qualification
+## Scope and next bottleneck
 
-The [status record](status.json) distinguishes completed observations from
-pending work. The original 90% Recall@20 target, 85% supported-answer target and
-human-reviewed benchmark remain unestablished. The baseline misses the original
-one-second retrieval and three-second reranking p95 targets.
+The [status record](status.json) records completed local qualification and its
+limits. BM25 misses the original 90% Recall@20 target. The original
+85% expert-supported-answer target and human-reviewed benchmark remain
+unestablished. The cached BM25 run narrowly meets the original one-second warm
+p95 target on this workstation; reranking exceeds its three-second target.
 
-After an administrator approves the required native dependency under the
-workstation's existing policy, qualification can continue: development ranking
-equivalence, dedicated warm timing, held-out retrieval, 60 development and
-100 test answers, the paired 20-case support proxy, and the final full-corpus
-browser check. Existing runs remain preserved.
+The next retrieval experiment should test evidence diversity and passage
+selection on development cases, with complete-source coverage and answer
+completeness as outcomes. Expert review and a broader independent benchmark
+would strengthen the quality evidence.
