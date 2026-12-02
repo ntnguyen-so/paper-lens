@@ -24,6 +24,8 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
+      - name: Set up and exercise pinned OCR
+        run: uv run python tools/setup-ocr.py
       - run: uv run pytest -m "not live" -q
 
   browser:
