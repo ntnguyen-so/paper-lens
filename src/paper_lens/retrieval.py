@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import sqlite3
 import threading
@@ -19,10 +18,20 @@ import numpy as np
 from paper_lens.models import Chunk, Paper, SearchHit
 
 if TYPE_CHECKING:
+    from fastembed import TextEmbedding
     from tokenizers import Tokenizer
 
 MODEL = "BAAI/bge-small-en-v1.5"
-SNAPSHOT_VERSION = 1
+ENCODER_REPOSITORY = "Qdrant/bge-small-en-v1.5-onnx-Q"
+ENCODER_REVISION = "aa8f8b060edb00e03bfdd08813a2949946c8ba55"
+ENCODER_FILES = (
+    "model_optimized.onnx",
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+)
+SNAPSHOT_VERSION = 2
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
@@ -80,16 +89,105 @@ def _chunks(database: str | Path) -> list[Chunk]:
         ]
 
 
-def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
-    os.environ.setdefault("OMP_NUM_THREADS", str(threads))
-    os.environ.setdefault("OPENBLAS_NUM_THREADS", str(threads))
-    from fastembed import TextEmbedding
+class _PinnedEncoder:
+    def __init__(self, backend: TextEmbedding, identity: dict):
+        self._backend = backend
+        self.model = backend.model
+        self.paper_lens_identity = identity
 
+    def embed(self, texts: list[str], **kwargs: Any) -> Any:
+        return self._backend.embed(texts, **kwargs)
+
+
+def load_encoder(model: str = MODEL, threads: int = 2) -> Any:
+    from fastembed import TextEmbedding
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+
+    if model != MODEL:
+        raise IndexUnavailable(f"No pinned artifact definition for {model}")
+    cache = Path("data") / "index" / "models"
+
+    def resolve(*, local_only: bool) -> str:
+        path = snapshot_download(
+            repo_id=ENCODER_REPOSITORY,
+            revision=ENCODER_REVISION,
+            cache_dir=str(cache),
+            allow_patterns=list(ENCODER_FILES),
+            max_workers=1,
+            local_files_only=local_only,
+        )
+        if not isinstance(path, str):
+            raise IndexUnavailable("Pinned model resolution did not return a local directory")
+        return path
+
+    try:
+        directory = resolve(local_only=True)
+    except LocalEntryNotFoundError:
+        directory = resolve(local_only=False)
+    root = Path(directory)
+    if not all((root / name).is_file() for name in ENCODER_FILES):
+        root = Path(resolve(local_only=False))
     encoder = TextEmbedding(
-        model_name=model, threads=threads, cache_dir=str(Path("data") / "index" / "models")
+        model_name=model,
+        threads=threads,
+        cache_dir=str(cache),
+        specific_model_path=str(root),
+        local_files_only=True,
     )
     _tokenizer(encoder)
-    return encoder
+    artifacts = {}
+    for name in ENCODER_FILES:
+        path = root / name
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        artifacts[name] = {"sha256": digest.hexdigest(), "bytes": path.stat().st_size}
+    identity = {
+        "repository": ENCODER_REPOSITORY,
+        "revision": ENCODER_REVISION,
+        "artifacts": artifacts,
+    }
+    return _PinnedEncoder(encoder, identity)
+
+
+def _checked_identity(value: Any) -> dict:
+    if not isinstance(value, dict):
+        raise IndexUnavailable("Encoder requires an explicit paper_lens_identity artifact record")
+    repository, revision = value.get("repository"), value.get("revision")
+    artifacts = value.get("artifacts")
+    if (
+        not isinstance(repository, str)
+        or not repository
+        or not isinstance(revision, str)
+        or not revision
+        or not isinstance(artifacts, dict)
+        or not artifacts
+    ):
+        raise IndexUnavailable("Invalid encoder artifact identity; rebuild the index")
+    for name, artifact in artifacts.items():
+        if (
+            not isinstance(name, str)
+            or not isinstance(artifact, dict)
+            or not isinstance(artifact.get("sha256"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", artifact["sha256"])
+            or not isinstance(artifact.get("bytes"), int)
+            or artifact["bytes"] < 0
+        ):
+            raise IndexUnavailable("Invalid encoder artifact hashes; rebuild the index")
+    identity = {"repository": repository, "revision": revision, "artifacts": artifacts}
+    fingerprint = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    if value.get("fingerprint", fingerprint) != fingerprint:
+        raise IndexUnavailable("Encoder artifact fingerprint is corrupt; rebuild the index")
+    return {**identity, "fingerprint": fingerprint}
+
+
+def encoder_identity(encoder: Any) -> dict:
+    """Injected encoders must explicitly identify their weights/tokenizer/config artifacts."""
+    return _checked_identity(getattr(encoder, "paper_lens_identity", None))
 
 
 def _tokenizer(encoder: Any) -> Tokenizer:
@@ -125,14 +223,16 @@ def build_embeddings(
         raise IndexUnavailable("No parsed chunks; parse permitted PDFs first")
     path = snapshot_path(database)
     signature = corpus_signature(chunks)
+    encoder = encoder if encoder is not None else load_encoder(model)
+    identity = encoder_identity(encoder)
     if path.exists() and not force:
         try:
             index = RetrievalIndex(database, model=model)
             index._load_vectors(chunks)
-            return {"status": "unchanged", "chunks": len(chunks), "path": str(path)}
+            if index._manifest["encoder_identity"] == identity:
+                return {"status": "unchanged", "chunks": len(chunks), "path": str(path)}
         except (IndexUnavailable, OSError, ValueError):
             pass
-    encoder = encoder if encoder is not None else load_encoder(model)
     texts = [embedding_text(chunk) for chunk in chunks]
     if hasattr(encoder, "model"):
         if any(token_count(encoder, text) > 512 for text in texts):
@@ -146,6 +246,7 @@ def build_embeddings(
         "dimension": matrix.shape[1],
         "signature": signature,
         "chunk_ids": [chunk.id for chunk in chunks],
+        "encoder_identity": identity,
     }
     temporary = path.with_suffix(".npz.part")
     try:
@@ -165,6 +266,7 @@ def build_embeddings(
         "dimension": matrix.shape[1],
         "signature": signature,
         "path": str(path),
+        "encoder_identity": identity,
     }
 
 
@@ -187,12 +289,14 @@ class RetrievalIndex:
         self._vectors: np.ndarray | None = None
         self._manifest: dict = {}
         self._stamp: tuple | None = None
+        self._encoder_identity: dict | None = None
 
     def close(self) -> None:
         # Connections are owned by individual operations, never shared across threads.
         with self._lock:
             self._vectors = None
             self._encoder = None
+            self._encoder_identity = None
             self._reranker = None
 
     def get_chunk(self, chunk_id: str) -> Chunk | None:
@@ -255,6 +359,9 @@ class RetrievalIndex:
             "years": years,
             "dense": dense,
             "model": self.model,
+            "encoder_identity": self._manifest.get("encoder_identity")
+            if dense == "ready"
+            else None,
             "database": str(self.database),
             "vectors": str(snapshot_path(self.database)),
             "metadata": {
@@ -285,11 +392,13 @@ class RetrievalIndex:
                     manifest = json.loads(str(data["manifest"]))
                     vectors = np.array(data["vectors"], dtype=np.float32)
                 expected = [chunk.id for chunk in chunks]
+                identity = _checked_identity(manifest["encoder_identity"])
                 if (
                     manifest["version"] != SNAPSHOT_VERSION
                     or manifest["model"] != self.model
                     or manifest["signature"] != signature
                     or manifest["chunk_ids"] != expected
+                    or manifest["encoder_identity"] != identity
                     or vectors.ndim != 2
                     or vectors.shape != (len(chunks), manifest["dimension"])
                     or manifest["dimension"] < 1
@@ -352,6 +461,12 @@ class RetrievalIndex:
                         self._encoder = load_encoder(self.model, self.threads)
                     except Exception as error:
                         raise IndexUnavailable(f"Dense encoder unavailable: {error}") from error
+                if self._encoder_identity is None:
+                    self._encoder_identity = encoder_identity(self._encoder)
+                if self._encoder_identity != self._manifest["encoder_identity"]:
+                    raise IndexUnavailable(
+                        "Dense encoder artifacts differ from snapshot; rebuild index"
+                    )
                 text = QUERY_PREFIX + query
                 if hasattr(self._encoder, "model") and token_count(self._encoder, text) > 512:
                     raise ValueError("Query exceeds the encoder's 512-token input limit")

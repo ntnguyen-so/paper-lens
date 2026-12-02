@@ -331,3 +331,99 @@ def test_topic_admission_cap_retains_and_discloses_legacy_excess(workspace):
     assert policy["preexisting_topic_excess"] == {"adaptation": 1}
     assert "never evicted" in policy["cap_scope"]
     assert "maximum_topic_fraction" not in policy
+
+
+def test_native_column_order_does_not_interleave_table_or_equation_fragments(workspace):
+    root, _ = workspace
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((60, 80), "1 Introduction", fontsize=14)
+    page.insert_text((60, 110), "Full width caption stays in native stream.", fontsize=9)
+    page.insert_textbox(
+        pymupdf.Rect(60, 150, 280, 220),
+        "LEFT COLUMN PROSE " + TEXT[:100],
+        fontsize=11,
+    )
+    page.insert_text((60, 240), "left equation first term", fontsize=11)
+    page.insert_text((60, 260), "+ left equation continuation", fontsize=11)
+    page.insert_text((60, 340), "cos(x)", fontsize=11, fontname="hebo")
+    page.insert_text((60, 380), "left column concluding prose.", fontsize=11)
+    page.insert_text((320, 150), "RIGHT TABLE CAPTION", fontsize=9)
+    page.insert_text(
+        (320, 180),
+        "Layer Key Components Processing Functions",
+        fontsize=9,
+        fontname="hebo",
+    )
+    page.insert_text((320, 210), "Department | Vector store", fontsize=9)
+    page.insert_text((320, 290), "Right column concluding prose.", fontsize=11)
+    path = root / "columns.pdf"
+    document.save(path)
+    document.close()
+    chunks, audit = extract_chunks(path, paper(), lambda text: len(text.split()))
+    text = "\n".join(chunk.text for chunk in chunks)
+    assert text.index("left equation first") < text.index("left equation continuation")
+    assert text.index("left column concluding") < text.index("RIGHT TABLE CAPTION")
+    assert text.index("Department | Vector store") < text.index("Right column concluding")
+    assert "Full width caption" in text
+    assert all(
+        chunk.section not in {"cos(x)", "Layer Key Components Processing Functions"}
+        for chunk in chunks
+    )
+    assert audit["report"]["reading_order"].startswith("Native PDF")
+
+
+def test_multiline_numbered_and_small_caps_headings_without_title_or_stale_abstract(workspace):
+    root, _ = workspace
+    document = pymupdf.open()
+    front = document.new_page()
+    front.insert_text((60, 80), "A Retrieval Pipeline", fontsize=20, fontname="hebo")
+    front.insert_text((60, 130), "Abstract", fontsize=14)
+    front.insert_textbox(
+        pymupdf.Rect(60, 160, 530, 700),
+        "An abstract summarizes findings. " * 8,
+        fontsize=11,
+    )
+    page = document.new_page()
+    page.insert_text((60, 80), "Continuation with uncertain section.", fontsize=11)
+    page.insert_text((60, 130), "3", fontsize=14)
+    page.insert_text((100, 130), "METHODOLOGY", fontsize=14)
+    page.insert_textbox(
+        pymupdf.Rect(60, 160, 530, 260),
+        "Methodology evidence. " * 8,
+        fontsize=11,
+    )
+    page.insert_text((60, 310), "3.1", fontsize=11)
+    x = 100.0
+    for text, size in [("I", 11), ("NPUT ", 9), ("L", 11), ("AYER", 9)]:
+        page.insert_text((x, 310), text, fontsize=size)
+        x += pymupdf.get_text_length(text, fontsize=size)
+    page.insert_textbox(
+        pymupdf.Rect(60, 340, 530, 500),
+        "Input layer evidence. " * 8,
+        fontsize=11,
+    )
+    page.insert_text((60, 550), "III.", fontsize=11)
+    page.insert_text((100, 550), "SYSTEM DESIGN", fontsize=11)
+    page.insert_text((60, 575), "A.", fontsize=11, fontname="heit")
+    page.insert_text((100, 575), "Component Overview", fontsize=11, fontname="heit")
+    page.insert_textbox(
+        pymupdf.Rect(60, 600, 530, 740),
+        "Component evidence. " * 8,
+        fontsize=11,
+    )
+    path = root / "headings.pdf"
+    document.save(path)
+    document.close()
+    chunks, _ = extract_chunks(
+        path, paper(title="A Retrieval Pipeline"), lambda text: len(text.split())
+    )
+    method = next(chunk for chunk in chunks if "Methodology evidence." in chunk.text)
+    inputs = next(chunk for chunk in chunks if "Input layer evidence." in chunk.text)
+    continuation = next(chunk for chunk in chunks if "Continuation with uncertain" in chunk.text)
+    components = next(chunk for chunk in chunks if "Component evidence." in chunk.text)
+    assert method.section == "3 METHODOLOGY"
+    assert inputs.section == "3.1 INPUT LAYER"
+    assert continuation.section == ""
+    assert components.section == "A. Component Overview"
+    assert all(chunk.section != "A Retrieval Pipeline" for chunk in chunks)

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -20,8 +21,24 @@ from paper_lens.retrieval import (
 
 
 class Encoder:
-    def __init__(self):
+    def __init__(self, weights=b"fixture-weights"):
         self.calls = 0
+        self.identity_reads = 0
+        self.identity = {
+            "repository": "test/encoder",
+            "revision": "fixture",
+            "artifacts": {
+                "model.onnx": {
+                    "sha256": hashlib.sha256(weights).hexdigest(),
+                    "bytes": len(weights),
+                },
+            },
+        }
+
+    @property
+    def paper_lens_identity(self):
+        self.identity_reads += 1
+        return self.identity
 
     def embed(self, texts, **kwargs):
         self.calls += 1
@@ -109,7 +126,7 @@ def test_dense_hybrid_filters_dedup_and_snapshot_resume(corpus):
     assert hit.score == pytest.approx(2 / 61)
 
 
-@pytest.mark.parametrize("damage", ["ids", "dimension", "model", "vectors", "corpus"])
+@pytest.mark.parametrize("damage", ["ids", "dimension", "model", "vectors", "corpus", "identity"])
 def test_snapshot_mismatch_is_explicit(corpus, damage):
     build_embeddings(corpus, encoder=Encoder())
     path = snapshot_path(corpus)
@@ -124,6 +141,8 @@ def test_snapshot_mismatch_is_explicit(corpus, damage):
         manifest["model"] = "different-model"
     elif damage == "vectors":
         vectors[0, 0] = float("nan")
+    elif damage == "identity":
+        manifest["encoder_identity"]["artifacts"]["model.onnx"]["sha256"] = "0" * 64
     else:
         with connect(corpus) as db:
             db.execute("DELETE FROM chunks WHERE id='c2'")
@@ -155,7 +174,7 @@ def test_truncated_snapshot_and_encoder_failure_are_unavailable(corpus):
         RetrievalIndex(corpus).search("retrieval", mode="dense")
     build_embeddings(corpus, encoder=Encoder(), force=True)
 
-    class BrokenEncoder:
+    class BrokenEncoder(Encoder):
         def embed(self, texts):
             raise RuntimeError("model failed")
 
@@ -181,3 +200,29 @@ def test_paper_filter_is_applied_before_candidate_limit(corpus):
     for mode in ("bm25", "lexical", "dense", "hybrid"):
         hits = index.search("Study", mode=mode, paper_ids=["p2"], limit=1)
         assert [hit.chunk.id for hit in hits] == ["c2"]
+
+
+def test_same_model_name_with_different_weights_is_rejected_before_encoding(corpus, monkeypatch):
+    build_embeddings(corpus, encoder=Encoder())
+    different = Encoder(weights=b"same-model-name-new-weights")
+    monkeypatch.setattr("paper_lens.retrieval.load_encoder", lambda *args: different)
+    index = RetrievalIndex(corpus)
+    with pytest.raises(IndexUnavailable, match="artifacts differ.*rebuild"):
+        index.search("retrieval", mode="dense")
+    assert different.calls == 0
+    assert index.search("retrieval", mode="bm25")
+
+
+def test_encoder_identity_is_checked_once_and_changed_snapshot_is_rechecked(corpus):
+    build_embeddings(corpus, encoder=Encoder())
+    query_encoder = Encoder()
+    index = RetrievalIndex(corpus, encoder=query_encoder)
+    index.search("retrieval", mode="dense")
+    index.search("adaptation", mode="dense")
+    assert query_encoder.identity_reads == 1
+    new_encoder = Encoder(weights=b"different-weights")
+    assert build_embeddings(corpus, encoder=new_encoder)["status"] == "built"
+    assert new_encoder.calls == 1
+    with pytest.raises(IndexUnavailable, match="artifacts differ.*rebuild"):
+        index.search("retrieval", mode="dense")
+    assert query_encoder.identity_reads == 1

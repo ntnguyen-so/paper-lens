@@ -87,13 +87,16 @@ class InferenceRequest:
         if not isinstance(self.response_schema, dict):
             raise InferenceError("invalid_schema", "Schema must be an object")
         try:
-            return strict_json(
+            schema = strict_json(
                 json.dumps(
                     self.response_schema,
                     ensure_ascii=True,
                     allow_nan=False,
                 )
             )
+            if not isinstance(schema, dict):
+                raise ValueError("Schema must remain an object after JSON serialization")
+            return schema
         except (ValueError, TypeError, RecursionError) as error:
             raise InferenceError("invalid_schema", "Invalid response schema") from error
 
@@ -117,10 +120,11 @@ class InferenceRequest:
         if self.response_schema is not None:
             authored_schema = self.authored_response_schema()
 
-            checked_references = {}
-            identifiers = []
+            checked_references: dict[str, int] = {}
+            identifiers: list[str] = []
+            schema: dict
 
-            def check_references(value: object, active: tuple = ()) -> int:
+            def check_references(value: object, active: tuple[str, ...] = ()) -> int:
                 depth = 0
                 if isinstance(value, dict):
                     if "$dynamicRef" in value:
@@ -167,7 +171,10 @@ class InferenceRequest:
                 return depth
 
             try:
-                schema = strict_json(canonical(authored_schema))
+                decoded_schema = strict_json(canonical(authored_schema))
+                if not isinstance(decoded_schema, dict):
+                    raise ValueError("Schema must be an object")
+                schema = decoded_schema
                 check_references(schema)
                 if checked_references and identifiers:
                     raise InferenceError(

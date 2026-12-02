@@ -21,8 +21,14 @@
     "application_context_count": 8,
     "evaluation_limit": 8,
     "splits": ["dev", "test"],
-    "primary": "evidence_coverage",
-    "secondary": ["all_evidence_coverage", "ranking", "latency"],
+    "primary": "evidence_recall_at_8",
+    "secondary": [
+      "all_evidence_coverage_at_8",
+      "all_required_sources_at_8",
+      "mrr_at_8",
+      "passage-expanded ndcg_at_8",
+      "latency"
+    ],
     "selection": "Use dev results only. Among methods within 0.02 absolute mean evidence coverage of the best method meeting warm retrieval p95 <= 2 seconds, choose the simplest in order bm25, dense, hybrid, rerank. If no method meets the latency guardrail, report that failure and choose the best measured quality-latency trade-off explicitly.",
     "latency": {
       "timed_requests_per_mode": 100,

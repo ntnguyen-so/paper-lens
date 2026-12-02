@@ -259,11 +259,11 @@ class CopilotProvider:
         self.executable = str(Path(resolved).resolve())
         if Path(resolved).suffix.lower() in {".cmd", ".bat", ".ps1"}:
             raise InferenceError("configuration", "Use the native Copilot executable")
-        self._client = None
-        self._workspace = None
+        self._client: CopilotClient | None = None
+        self._workspace: tempfile.TemporaryDirectory[str] | None = None
         self._lock = asyncio.Lock()
         self._poisoned = False
-        self._version = None
+        self._version: str | None = None
         self._models: dict = {}
         self._last_receipt: dict = {}
         self._binary_hash = hashlib.sha256(Path(self.executable).read_bytes()).hexdigest()
@@ -341,24 +341,23 @@ class CopilotProvider:
         async with self._lock:
             self._poisoned = True
             shutdown_error = None
-            try:
-                if self._client is not None:
-                    async with asyncio.timeout(20):
-                        errors = await self._client.stop()
-                    if errors:
-                        raise InferenceError("cleanup", "Runtime shutdown reported errors")
-            except (Exception, asyncio.CancelledError) as error:
+            client = self._client
+            if client is not None:
                 try:
-                    async with asyncio.timeout(10):
-                        await self._client.force_stop()
-                except (Exception, asyncio.CancelledError) as forced_error:
-                    raise InferenceError(
-                        "cleanup", "Owned runtime could not be stopped"
-                    ) from forced_error
-                shutdown_error = InferenceError(
-                    "cleanup", "Graceful shutdown failed; owned runtime was force-stopped"
-                )
-                shutdown_error.__cause__ = error
+                    async with asyncio.timeout(20):
+                        await client.stop()
+                except (Exception, asyncio.CancelledError) as error:
+                    try:
+                        async with asyncio.timeout(10):
+                            await client.force_stop()
+                    except (Exception, asyncio.CancelledError) as forced_error:
+                        raise InferenceError(
+                            "cleanup", "Owned runtime could not be stopped"
+                        ) from forced_error
+                    shutdown_error = InferenceError(
+                        "cleanup", "Graceful shutdown failed; owned runtime was force-stopped"
+                    )
+                    shutdown_error.__cause__ = error
             self._client = None
             if self._workspace is not None:
                 try:
@@ -381,7 +380,10 @@ class CopilotProvider:
                 errors.append({"operation": "abort", "error_class": type(error).__name__})
         try:
             async with asyncio.timeout(10):
-                await self._client.delete_session(session_id)
+                client = self._client
+                if client is None:
+                    raise InferenceError("lifecycle", "Runtime unavailable during session cleanup")
+                await client.delete_session(session_id)
                 receipt["session_deleted"] = True
         except (Exception, asyncio.CancelledError) as error:
             errors.append({"operation": "delete", "error_class": type(error).__name__})
@@ -438,7 +440,9 @@ class CopilotProvider:
                 "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
             }
             self._last_receipt = receipt
-            session, completed, failure = None, False, None
+            session: CopilotSession | None = None
+            completed = False
+            failure: InferenceError | asyncio.CancelledError | None = None
             started = time.monotonic()
             try:
                 async with asyncio.timeout(request.timeout_seconds):
@@ -457,11 +461,11 @@ class CopilotProvider:
                     )
                     completed = True
                     receipt["observed_model"] = audit.verify(request.model)
-                    text = getattr(getattr(response, "data", None), "content", None)
-                    if isinstance(text, str):
-                        receipt["response_sha256"] = hashlib.sha256(
-                            text.encode("utf-8")
-                        ).hexdigest()
+                    raw_text = getattr(getattr(response, "data", None), "content", None)
+                    if not isinstance(raw_text, str):
+                        raise InferenceError("empty_response", "No final assistant text")
+                    text = raw_text
+                    receipt["response_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
                     parsed = validate_content(text, validator)
             except InferenceError as error:
                 failure = error

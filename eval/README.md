@@ -154,7 +154,56 @@ charged AI rubric call. It checks ordered claim support and reference-point
 coverage, validates source-bound support quotes, and retains the actual receipt.
 It is explicitly an AI proxy, not expert verification. Audit judgments manually;
 an exact quote alone cannot establish that the judge reasoned correctly. The CLI
-does not automatically dispatch judges. No quality targets are asserted here.
+does not automatically dispatch judges during generation. No quality targets are
+asserted here.
+
+### Durable AI-proxy judge run
+
+```powershell
+paper-lens evaluate judge --cases eval\cases\papers-v2.jsonl --answers eval\runs\test-selected\results.jsonl --output eval\runs\judge-test-selected --split test --model gpt-6.1-sol --enable-live --limit-count 20
+```
+
+No database argument is required. Omit `--limit-count` to process the entire
+selected split. Selection follows frozen case-file order, never answer-file order;
+use separate outputs for selected/none/oracle generation runs. The runner binds
+each case ID to its exact frozen question and `result.query` before judging.
+Annotation provenance is forwarded and every row is explicitly an AI proxy,
+never expert-verified.
+
+This command writes exclusive `manifest.json`, durable append-only
+`results.jsonl`, and final `summary.json`. The manifest snapshots cases/answers
+SHA256, evaluator provenance, actual requested model, and the project's declared
+protocol plus hash. Existing and interrupted outputs cannot be overwritten.
+Provider errors and invalid rubrics retain actual receipts; invalid rubric text
+is retained too. Generation failures, missing observations and query mismatches
+are recorded without calling the judge, and make the exit status nonzero.
+
+`claim_support_proxy_judged_only` and
+`expected_point_coverage_proxy_judged_only` expose audited numerator/denominator/
+value. Unjudged cases are **not silently assigned successes or zeros**: summaries
+separately retain attempted/judged/errors, `case_judgment_coverage`,
+`known_claims_in_unjudged_cases`, `unjudged_cases_unknown_claim_count`,
+`expected_points_in_unjudged_cases` and `expected_points_all_cases`.
+No judged claims or points means a null ratio, not perfect support.
+
+Async API:
+
+```python
+async def evaluate_judgments(
+    *,
+    cases_path: str | Path,
+    answers_path: str | Path,
+    output: str | Path,
+    model: str,
+    split: str = "test",
+    enable_live: bool = False,
+    limit_count: int | None = None,
+    provider: Any = None,
+) -> dict: ...
+```
+
+A supplied provider remains caller-owned. Otherwise the command uses and closes
+`LazyCopilotProvider`. `main(argv)` continues returning an integer exit status.
 
 ## Callable API and generation records
 

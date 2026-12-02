@@ -10,6 +10,7 @@ from paper_lens.evaluation import (
     RunWriter,
     aggregate,
     evaluate,
+    evaluate_judgments,
     generation_metrics,
     judge_answer,
     load_cases,
@@ -498,3 +499,199 @@ async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
     )
     assert summary["by_mode"]["oracle"]["completed"] == 1
     assert summary["by_mode"]["oracle"]["mechanical_citation_resolution"]["value"] == 1
+
+
+def write_answers(directory, rows):
+    path = directory / "answers.jsonl"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    return path
+
+
+def generation_observation(identifier, question="Compare methods?", error=None):
+    result = answer().model_copy(update={"query": question})
+    return {
+        "case_id": identifier,
+        "task": "generation",
+        "mode": "hybrid",
+        "error": error,
+        "result": result.model_dump(mode="json") if error is None else None,
+    }
+
+
+class JudgeProvider:
+    def __init__(self, fail_question=None, quote="first passage"):
+        self.fail_question = fail_question
+        self.quote = quote
+        self.calls = []
+
+    async def generate(self, request):
+        question = json.loads(request.user)["question"]
+        self.calls.append(question)
+        if question == self.fail_question:
+            raise InferenceError("judge_provider", "failed", receipt={"credits": 4})
+        value = {
+            "claims": [
+                {
+                    "supported": True,
+                    "chunk_id": "c1",
+                    "quote": self.quote,
+                    "reason": "AI support judgment",
+                }
+            ],
+            "point_coverage": [True],
+        }
+        return SimpleNamespace(
+            text=json.dumps(value),
+            receipt={
+                "requested_model": request.model,
+                "observed_model": "actual-judge",
+                "credits": 2,
+            },
+        )
+
+
+@pytest.mark.asyncio
+async def test_durable_judge_counts_generation_failures_and_missing_observations(paths):
+    cases = write_cases(
+        paths,
+        [
+            case(id="good"),
+            case(id="judge-failed", question="fail"),
+            case(id="generation-failed"),
+            case(id="missing"),
+        ],
+    )
+    observations = [
+        generation_observation(
+            "generation-failed",
+            error={
+                "type": "ProviderError",
+                "message": "failed",
+                "receipt": {"credits": 3},
+            },
+        ),
+        generation_observation("judge-failed", question="fail"),
+        generation_observation("good"),
+    ]
+    answers = write_answers(paths, observations)
+    provider = JudgeProvider(fail_question="fail")
+    output = paths / "judgments"
+    summary = await evaluate_judgments(
+        cases_path=cases,
+        answers_path=answers,
+        output=output,
+        model="explicit",
+        split="dev",
+        enable_live=True,
+        provider=provider,
+    )
+    assert provider.calls == ["Compare methods?", "fail"]  # Frozen order, not answer order.
+    overall = summary["overall"]
+    assert overall["attempted"] == 4
+    assert overall["judged"] == 1
+    assert overall["errors"] == 3
+    assert overall["claim_support_proxy_judged_only"] == {
+        "numerator": 1,
+        "denominator": 1,
+        "value": 1,
+    }
+    assert overall["expected_points_in_unjudged_cases"] == 3
+    assert overall["known_claims_in_unjudged_cases"] == 1
+    assert overall["unjudged_cases_unknown_claim_count"] == 2
+    rows = [json.loads(line) for line in (output / "results.jsonl").read_text().splitlines()]
+    assert [row["case_id"] for row in rows] == [
+        "good",
+        "judge-failed",
+        "generation-failed",
+        "missing",
+    ]
+    assert rows[0]["receipt"]["observed_model"] == "actual-judge"
+    assert rows[1]["receipt"]["credits"] == 4
+    assert rows[2]["receipt"]["credits"] == 3
+    assert all(row["ai_proxy"] and not row["expert_verified"] for row in rows)
+    assert rows[0]["annotation"]["reviewed_by_human"] is False
+    assert summary["metadata"]["answers_sha256"]
+    assert summary["metadata"]["cases_sha256"]
+    assert summary["metadata"]["protocol_sha256"]
+    retained = (output / "results.jsonl").read_bytes()
+    with pytest.raises(FileExistsError):
+        await evaluate_judgments(
+            cases_path=cases,
+            answers_path=answers,
+            output=output,
+            model="explicit",
+            split="dev",
+            enable_live=True,
+            provider=provider,
+        )
+    assert (output / "results.jsonl").read_bytes() == retained
+    limited_provider = JudgeProvider()
+    limited = await evaluate_judgments(
+        cases_path=cases,
+        answers_path=answers,
+        output=paths / "limited-judgments",
+        model="explicit",
+        split="dev",
+        enable_live=True,
+        limit_count=1,
+        provider=limited_provider,
+    )
+    assert limited_provider.calls == ["Compare methods?"]
+    assert limited["overall"]["attempted"] == limited["overall"]["judged"] == 1
+
+
+@pytest.mark.asyncio
+async def test_judge_alignment_and_invalid_rubric_preserve_receipts(paths):
+    cases = write_cases(paths, [case(id="mismatched"), case(id="invalid-rubric")])
+    answers = write_answers(
+        paths,
+        [
+            generation_observation("mismatched", question="Some different question"),
+            generation_observation("invalid-rubric"),
+        ],
+    )
+    provider = JudgeProvider(quote="fabricated quote")
+    output = paths / "invalid-judgments"
+    summary = await evaluate_judgments(
+        cases_path=cases,
+        answers_path=answers,
+        output=output,
+        model="explicit",
+        split="dev",
+        enable_live=True,
+        provider=provider,
+    )
+    assert provider.calls == ["Compare methods?"]
+    rows = [json.loads(line) for line in (output / "results.jsonl").read_text().splitlines()]
+    assert rows[0]["status"] == "alignment_failed"
+    assert "result.query differ" in rows[0]["error"]["message"]
+    assert rows[1]["status"] == "judge_failed"
+    assert rows[1]["receipt"]["credits"] == 2
+    assert "fabricated quote" in rows[1]["judge_response_text"]
+    assert summary["overall"]["claim_support_proxy_judged_only"]["value"] is None
+    assert summary["overall"]["case_judgment_coverage"]["value"] == 0
+
+
+def test_judge_cli_requires_live_gate_without_database(paths, capsys):
+    cases = write_cases(paths, [case()])
+    answers = write_answers(paths, [generation_observation("q1")])
+    assert (
+        main(
+            [
+                "judge",
+                "--cases",
+                str(cases),
+                "--answers",
+                str(answers),
+                "--output",
+                str(paths / "denied-judge"),
+                "--split",
+                "dev",
+                "--model",
+                "explicit",
+            ]
+        )
+        == 2
+    )
+    assert "enable-live" in capsys.readouterr().err
+    assert not (paths / "denied-judge").exists()

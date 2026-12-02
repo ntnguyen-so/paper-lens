@@ -37,7 +37,7 @@ from paper_lens.retrieval import (
 )
 
 OAI = "https://oaipmh.arxiv.org/oai"
-PARSER_VERSION = "pymupdf-blocks-v3"
+PARSER_VERSION = "pymupdf-native-blocks-v4"
 USER_AGENT = "PaperLens/0.1 (research corpus; serial requests; local evidence search)"
 NS = {"o": "http://www.openarchives.org/OAI/2.0/", "a": "http://arxiv.org/OAI/arXiv/"}
 TOPICS = {
@@ -440,28 +440,132 @@ def _pin_version(paper: Paper, content_disposition: str, stamp: str = "") -> dic
     }
 
 
-def _is_heading(first: str, *, emphasized: bool, in_references: bool) -> bool:
+def _is_heading(
+    first: str,
+    *,
+    emphasized: bool,
+    in_references: bool,
+    allow_generic: bool = True,
+) -> bool:
     if len(first) >= 120 or first.endswith((".", "!", "?", ",", ";")):
         return False
     appendix = bool(re.fullmatch(r"appendix(?:\s+[A-Z](?:\.\d+)*)?", first, re.I))
     lettered = bool(re.fullmatch(r"[A-Z](?:\.\d+)*\.?\s+[A-Z][^,;.!?]+", first))
     if re.match(r"^[A-Z]\.\s", first) and len(first.split()) < 3:
         lettered = False
+    explicit_appendix = bool(re.match(r"^appendix\s+[A-Z](?:\.\d+)*[:.\s]", first, re.I))
     if in_references:
         # A cited title or an author's initials must not reopen evidence retrieval.
-        return appendix or (emphasized and lettered)
+        return appendix or (emphasized and (lettered or explicit_appendix))
     named = bool(
         re.fullmatch(
-            r"(?:\d+(?:\.\d+)*\.?\s+)?(?:abstract|introduction|references|bibliography|"
+            r"(?:(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+)?"
+            r"(?:abstract|introduction|references|bibliography|"
             r"related work|methods?|results|experiments|discussion|conclusions?|"
             r"limitations|acknowledg[e]?ments)",
             first,
             re.I,
         )
     )
-    numbered = bool(re.match(r"^\d+(?:\.\d+)*\.?\s+[A-Za-z]", first))
-    explicit_appendix = bool(re.match(r"^appendix\s+[A-Z](?:\.\d+)*[:.\s]", first, re.I))
-    return named or appendix or (emphasized and (lettered or numbered or explicit_appendix))
+    numbered = bool(re.match(r"^(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+[A-Za-z]", first))
+    words = first.split()
+    generic = (
+        len(words) <= 12
+        and bool(re.fullmatch(r"[A-Z][A-Za-z\s/&-]*", first))
+        and (len(words) >= 2 or (first.istitle() and len(first) >= 6))
+    )
+    return (
+        named
+        or appendix
+        or (
+            emphasized
+            and (numbered or explicit_appendix or (allow_generic and (lettered or generic)))
+        )
+    )
+
+
+def _line_emphasized(
+    style: list,
+    text: str,
+    body_size: float,
+    *,
+    allow_italic: bool = False,
+) -> bool:
+    total = sum(weight for _, _, weight in style)
+    prominent = sum(
+        weight
+        for size, flags, weight in style
+        if flags & 16 or (allow_italic and flags & 2) or size > body_size + 0.5
+    )
+    sizes = [size for size, _, weight in style if weight]
+    small_caps = (
+        text.isupper()
+        and bool(re.search(r"[A-Z]{3}", text))
+        and bool(sizes)
+        and max(sizes) >= body_size - 0.2
+        and (min(sizes) < max(sizes) * 0.9 or allow_italic)
+    )
+    return (
+        bool(sizes)
+        and max(sizes) >= body_size - 0.2
+        and ((total > 0 and prominent >= total * 0.8) or small_caps)
+    )
+
+
+def _heading_details(
+    text: str,
+    styles: list,
+    body_size: float,
+    *,
+    allow_generic: bool,
+    in_references: bool,
+    paper_title: str,
+) -> tuple[str, str, int] | None:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    first, consumed = lines[0], 1
+    inline_abstract = re.match(r"^abstract\s*[—–:-]\s*(.+)", first, re.I)
+    if inline_abstract:
+        return "Abstract", "\n".join([inline_abstract.group(1), *lines[1:]]), 0
+    title_index = 0
+    if len(lines) > 1 and re.fullmatch(r"(?:\d+(?:\.\d+)*|[A-Z]|[IVXLCDM]+)\.?", first):
+        first += " " + lines[1]
+        consumed, title_index = 2, 1
+    labeled = bool(re.match(r"^(?:\d+(?:\.\d+)*|[A-Z]|[IVXLCDM]+)\.?\s+", first))
+    emphasized = _line_emphasized(
+        styles[title_index] if title_index < len(styles) else [],
+        lines[title_index],
+        body_size,
+        allow_italic=labeled,
+    )
+    if emphasized:
+        while consumed < len(lines) and consumed < len(styles):
+            following = lines[consumed]
+            if (
+                len(first) + len(following) >= 120
+                or following.endswith((".", "!", "?", ",", ";"))
+                or re.match(r"^(?:\d+(?:\.\d+)*|[A-Z]|[IVXLCDM]+)\.?(?:\s+|$)", following)
+                or not _line_emphasized(
+                    styles[consumed],
+                    following,
+                    body_size,
+                    allow_italic=labeled,
+                )
+            ):
+                break
+            first += " " + following
+            consumed += 1
+    normalized = " ".join(re.findall(r"\w+", first.casefold()))
+    normalized_title = " ".join(re.findall(r"\w+", paper_title.casefold()))
+    if len(normalized) >= 15 and normalized in normalized_title:
+        return None
+    if not _is_heading(
+        first,
+        emphasized=emphasized,
+        in_references=in_references,
+        allow_generic=allow_generic,
+    ):
+        return None
+    return first, "\n".join(lines[consumed:]), consumed
 
 
 def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Chunk], dict]:
@@ -478,17 +582,20 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
             for block in page.get_text("dict")["blocks"]:
                 if block["type"] != 0:
                     continue
-                first_style = []
-                for line_number, line in enumerate(block["lines"]):
+                line_styles = []
+                for line in block["lines"]:
+                    line_style = []
                     for span in line["spans"]:
                         weight = len(span["text"].strip())
                         size = round(float(span["size"]), 1)
                         font_weights[size] += weight
-                        if line_number == 0:
-                            first_style.append((size, bool(span["flags"] & 16), weight))
-                styles[block["number"]] = first_style
-            # sort=True is a heuristic, not a guarantee of correct multi-column reading order.
-            for block in page.get_text("blocks", sort=True):
+                        line_style.append((size, int(span["flags"]), weight))
+                    if any(weight for _, _, weight in line_style):
+                        line_styles.append(line_style)
+                styles[block["number"]] = line_styles
+            # Geometric y-sorting interleaves adjacent columns, equations and table fragments.
+            # Keep the publisher's content stream instead; it is still not a layout guarantee.
+            for block in page.get_text("blocks", sort=False):
                 text = str(block[4]).strip()
                 if text and block[6] == 0:
                     blocks.append(
@@ -516,12 +623,15 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
     chunks: list[Chunk] = []
     provenance: dict = {}
     section = ""
+    section_page = 0
+    body_started = False
     buffer: list[str] = []
     locators: list[dict] = []
     warnings = {
         "empty_pages": [i for i, blocks in enumerate(pages, 1) if not blocks],
         "removed_furniture": len(repeated),
         "parser": PARSER_VERSION,
+        "reading_order": "Native PDF content stream; no geometric row sorting",
         "limitations": "No OCR, table structure, equation/figure understanding or "
         "guaranteed multi-column reading order",
     }
@@ -554,35 +664,38 @@ def extract_chunks(path: Path, paper: Paper, count_tokens: Any) -> tuple[list[Ch
     if count_tokens(paper.title) > 160:
         raise ValueError("Title metadata too long for safe passage token budget")
     for blocks in pages:
-        for page, block_id, bbox, text, height, style in blocks:
+        for page, block_id, bbox, text, height, block_styles in blocks:
+            if section.casefold() == "abstract" and page > section_page:
+                emit()
+                section = ""
             if (bbox[1] < 60 or bbox[3] > height - 60) and (
                 re.sub(r"\d+", "#", text).strip() in repeated
             ):
                 continue
-            lines = text.splitlines()
-            first = lines[0].strip()
-            total_chars = sum(weight for _, _, weight in style)
-            prominent_chars = sum(
-                weight for size, bold, weight in style if bold or size > body_size + 0.5
-            )
-            in_references = bool(
-                re.fullmatch(
-                    r"(?:\d+[.\s]*)?(?:references|bibliography)",
-                    section,
-                    re.I,
+            while text:
+                in_references = bool(
+                    re.fullmatch(
+                        r"(?:\d+[.\s]*)?(?:references|bibliography)",
+                        section,
+                        re.I,
+                    )
                 )
-            )
-            heading = _is_heading(
-                first,
-                emphasized=total_chars > 0 and prominent_chars >= total_chars * 0.8,
-                in_references=in_references,
-            )
-            if heading:
+                heading = _heading_details(
+                    text,
+                    block_styles,
+                    body_size,
+                    allow_generic=body_started or page > 1,
+                    in_references=in_references,
+                    paper_title=paper.title,
+                )
+                if heading is None:
+                    break
                 emit()
-                section = first
-                text = "\n".join(lines[1:]).strip()
-                if not text:
-                    continue
+                section, text, consumed = heading
+                block_styles = block_styles[consumed:]
+                section_page, body_started = page, True
+            if not text:
+                continue
             if re.fullmatch(r"(?:\d+[.\s]*)?(?:references|bibliography)", section, re.I):
                 continue
             location = {"page": page, "block": block_id, "bbox": bbox}

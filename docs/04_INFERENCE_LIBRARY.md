@@ -13,7 +13,9 @@ The original repository was read without modification. Runtime safeguards,
 strict JSON validation and receipts are retained rather than reimplemented.
 The local changes are namespace/import formatting, preserving authentication
 errors and keeping caller cancellation authoritative when cleanup also fails.
-Focused regression tests cover those cancellation and failure paths.
+Explicit JSON-root and runtime guards support full-package type checking. The
+shutdown call follows SDK 1.0.35's exception-based, `None`-returning API.
+Focused regression tests cover cancellation, failure and missing-runtime paths.
 
 ## Session boundary
 

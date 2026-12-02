@@ -18,5 +18,5 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src\paper_lens --exclude inference
+      - run: uv run mypy src\paper_lens
       - run: uv run pytest -m "not live" -q

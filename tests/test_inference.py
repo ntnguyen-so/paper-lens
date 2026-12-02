@@ -115,3 +115,16 @@ async def test_cleanup_failure_preserves_caller_cancellation():
     release.set()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+async def test_missing_runtime_cannot_claim_session_deleted(tmp_path):
+    from paper_lens.inference.copilot import CopilotProvider
+
+    executable = tmp_path / "fixture.exe"
+    executable.write_bytes(b"fixture")
+    provider = CopilotProvider(executable)
+    receipt = {"session_deleted": False}
+    with pytest.raises(InferenceError, match="Session cleanup failed"):
+        await provider._delete_session(None, "session", True, receipt)
+    assert receipt["session_deleted"] is False
+    assert receipt["cleanup_errors"] == [{"operation": "delete", "error_class": "InferenceError"}]

@@ -278,7 +278,7 @@ def aggregate(rows: list[dict]) -> dict:
     return summary
 
 
-def provenance(database: Path, cases_path: Path, config: dict) -> dict:
+def provenance(database: Path | None, cases_path: Path, config: dict) -> dict:
     def git(*args: str) -> str | None:
         try:
             return subprocess.check_output(
@@ -300,8 +300,10 @@ def provenance(database: Path, cases_path: Path, config: dict) -> dict:
     return {
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "config": config,
-        "database": str(database.resolve()),
-        "database_bytes": database.stat().st_size if database.is_file() else None,
+        "database": str(database.resolve()) if database is not None else None,
+        "database_bytes": (
+            database.stat().st_size if database is not None and database.is_file() else None
+        ),
         "cases_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
         "git_commit": git("rev-parse", "HEAD"),
         "git_dirty": bool(dirty) if dirty is not None else None,
@@ -687,13 +689,204 @@ async def judge_answer(provider: Any, model: str, case: EvalCase, result: Answer
     }
 
 
+def aggregate_judgments(rows: list[dict]) -> dict:
+    judged = [row for row in rows if row["status"] == "judged"]
+    unjudged = [row for row in rows if row["status"] != "judged"]
+    return {
+        "attempted": len(rows),
+        "judged": len(judged),
+        "errors": len(unjudged),
+        "ai_proxy": True,
+        "expert_verified": False,
+        "case_judgment_coverage": ratio(len(judged), len(rows)),
+        "claim_support_proxy_judged_only": ratio(
+            sum(row["metrics"]["supported_claims"] for row in judged),
+            sum(row["metrics"]["claims"] for row in judged),
+        ),
+        "expected_point_coverage_proxy_judged_only": ratio(
+            sum(row["metrics"]["covered_points"] for row in judged),
+            sum(row["metrics"]["expected_points"] for row in judged),
+        ),
+        "known_claims_in_unjudged_cases": sum(row["metrics"]["claims"] or 0 for row in unjudged),
+        "unjudged_cases_unknown_claim_count": sum(
+            row["metrics"]["claims"] is None for row in unjudged
+        ),
+        "expected_points_in_unjudged_cases": sum(
+            row["metrics"]["expected_points"] for row in unjudged
+        ),
+        "expected_points_all_cases": sum(row["metrics"]["expected_points"] for row in rows),
+        "statuses": {
+            status: sum(row["status"] == status for row in rows)
+            for status in sorted({row["status"] for row in rows})
+        },
+        "latency_seconds": {
+            "count": len(rows),
+            "p50": percentile([row["elapsed_seconds"] for row in rows], 0.5),
+            "p95": percentile([row["elapsed_seconds"] for row in rows], 0.95),
+        },
+    }
+
+
+async def evaluate_judgments(
+    *,
+    cases_path: str | Path,
+    answers_path: str | Path,
+    output: str | Path,
+    model: str,
+    split: str = "test",
+    enable_live: bool = False,
+    limit_count: int | None = None,
+    provider: Any = None,
+) -> dict:
+    """Audit frozen answers in frozen case order, preserving failures as unjudged."""
+    if not enable_live or not model.strip() or model.lower() in ("auto", "fusion"):
+        raise ValueError("Judging requires --enable-live and an explicit model")
+    if limit_count is not None and limit_count < 1:
+        raise ValueError("limit_count must be positive")
+    cases = load_cases(cases_path, split)
+    cases = cases[:limit_count] if limit_count else cases
+    answer_bytes = Path(answers_path).read_bytes()
+    observations: dict[str, dict] = {}
+    for line in answer_bytes.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
+        observation = strict_json(line)
+        if not isinstance(observation, dict) or not isinstance(observation.get("case_id"), str):
+            raise ValueError("Answer observation requires a case_id")
+        if observation["case_id"] in observations:
+            raise ValueError("Answers must contain only one observation per case/run")
+        observations[observation["case_id"]] = observation
+    metadata = provenance(
+        None,
+        Path(cases_path),
+        {
+            "task": "judge",
+            "split": split,
+            "limit_count": limit_count,
+            "requested_model": model,
+            "judge_method": "AI_judge_proxy_v1",
+            "ordering": "frozen cases file, not answers file",
+        },
+    )
+    protocol = Path(__file__).resolve().parents[2] / "eval" / "protocol.json"
+    protocol_bytes = protocol.read_bytes() if protocol.is_file() else None
+    metadata.update(
+        {
+            "answers_sha256": hashlib.sha256(answer_bytes).hexdigest(),
+            "answers_path": str(Path(answers_path).resolve()),
+            "protocol_sha256": hashlib.sha256(protocol_bytes).hexdigest()
+            if protocol_bytes
+            else None,
+            "protocol": strict_json(protocol_bytes.decode("utf-8")) if protocol_bytes else None,
+            "ai_proxy": True,
+            "expert_verified": False,
+        }
+    )
+    writer, rows = RunWriter(output, metadata), []
+    owned_provider = provider is None
+    try:
+        if owned_provider:
+            from paper_lens.answering import LazyCopilotProvider
+
+            provider = LazyCopilotProvider()
+        for case in cases:
+            started = time.perf_counter()
+            observation = observations.get(case.id)
+            row: dict[str, Any] = {
+                "case_id": case.id,
+                "question": case.question,
+                "mode": None,
+                "task": "judge",
+                "annotation": case.annotation.model_dump(),
+                "ai_proxy": True,
+                "expert_verified": False,
+                "status": "alignment_failed",
+                "receipt": {},
+                "error": None,
+                "metrics": {
+                    "claims": None,
+                    "supported_claims": None,
+                    "expected_points": len(case.expected_points),
+                    "covered_points": None,
+                },
+            }
+            try:
+                if observation is None:
+                    row["status"] = "missing_generation"
+                    raise ValueError("No generation observation for this frozen case")
+                mode = observation.get("mode")
+                row["mode"] = mode if isinstance(mode, str) else None
+                if observation.get("task") != "generation" or row["mode"] not in GENERATION_MODES:
+                    raise ValueError("Expected a generation observation with a known mode")
+                if observation.get("question", case.question) != case.question:
+                    raise ValueError("Frozen question and generation observation.question differ")
+                row["generation_error"] = observation.get("error")
+                result_data = observation.get("result")
+                result = None
+                if isinstance(result_data, dict):
+                    row["generation_receipt"] = result_data.get("receipt", {})
+                    result = AnswerResult.model_validate(result_data)
+                    if result.query != case.question:
+                        raise ValueError("Frozen question and generation result.query differ")
+                    row["metrics"]["claims"] = len(result.answer.claims)
+                if observation.get("error") is not None:
+                    row["status"] = "generation_failed"
+                    receipt = observation["error"].get("receipt", {})
+                    raise InferenceError(
+                        "generation_failed", "Generation failed; judge not called", receipt=receipt
+                    )
+                if result is None:
+                    raise ValueError("Completed generation observation has no valid result")
+                row["status"] = "judge_failed"
+                judgment = await judge_answer(provider, model, case, result)
+                row["judgment"] = judgment
+                row["receipt"] = judgment["receipt"]
+                row["metrics"].update(
+                    {
+                        "supported_claims": sum(
+                            check["supported"] for check in judgment["rubric"]["claims"]
+                        ),
+                        "covered_points": sum(judgment["rubric"]["point_coverage"]),
+                    }
+                )
+                row["status"] = "judged"
+            except Exception as error:
+                row["error"] = error_record(error)
+                row["receipt"] = getattr(error, "receipt", {})
+                response_text = getattr(error, "response_text", None)
+                if response_text is not None:
+                    row["judge_response_text"] = response_text
+            row["elapsed_seconds"] = time.perf_counter() - started
+            writer.append(row)
+            rows.append(row)
+        writer.stream.close()
+        summary = {
+            "overall": aggregate_judgments(rows),
+            "by_mode": {
+                mode: aggregate_judgments(
+                    [row for row in rows if (row["mode"] or "unknown") == mode]
+                )
+                for mode in sorted({row["mode"] or "unknown" for row in rows})
+            },
+            "metadata": metadata,
+            "caveat": CAVEAT,
+        }
+        writer.write_json("summary.json", summary)
+        return summary
+    finally:
+        writer.stream.close()
+        if owned_provider and provider is not None:
+            await provider.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("task", choices=("retrieval", "generation"))
-    parser.add_argument("--database", required=True)
+    parser.add_argument("task", choices=("retrieval", "generation", "judge"))
+    parser.add_argument("--database")
+    parser.add_argument("--answers")
     parser.add_argument("--cases", required=True)
     parser.add_argument("--output", required=True)
-    parser.add_argument("--split", choices=("dev", "test"), default="dev")
+    parser.add_argument("--split", choices=("dev", "test"))
     parser.add_argument("--modes", default="bm25,dense,hybrid,rerank")
     parser.add_argument("--mode", choices=GENERATION_MODES, default="hybrid")
     parser.add_argument("--limit", type=int, default=20)
@@ -701,6 +894,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model")
     parser.add_argument("--enable-live", action="store_true")
     args = parser.parse_args(argv)
+    if args.task == "judge" and not args.answers:
+        parser.error("judge requires --answers")
+    if args.task != "judge" and not args.database:
+        parser.error("retrieval/generation requires --database")
+    args.split = args.split or ("test" if args.task == "judge" else "dev")
     options = dict(
         database=args.database,
         cases_path=args.cases,
@@ -715,6 +913,16 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     async def run() -> dict:
+        if args.task == "judge":
+            return await evaluate_judgments(
+                cases_path=args.cases,
+                answers_path=args.answers,
+                output=args.output,
+                model=args.model or "",
+                split=args.split,
+                enable_live=args.enable_live,
+                limit_count=args.limit_count,
+            )
         if args.task == "retrieval":
             return await evaluate(**options)
         if not args.enable_live or not args.model or args.model.lower() in ("auto", "fusion"):
