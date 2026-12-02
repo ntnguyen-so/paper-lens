@@ -235,13 +235,15 @@ def build_embeddings(
     encoder = encoder if encoder is not None else load_encoder(model)
     identity = encoder_identity(encoder)
     if path.exists() and not force:
+        index = RetrievalIndex(database, model=model)
         try:
-            index = RetrievalIndex(database, model=model)
             index._load_vectors(chunks, signature=signature)
             if index._manifest["encoder_identity"] == identity:
                 return {"status": "unchanged", "chunks": len(chunks), "path": str(path)}
         except (IndexUnavailable, OSError, ValueError):
             pass
+        finally:
+            index.close()
     texts = [embedding_text(chunk) for chunk in chunks]
     if hasattr(encoder, "model"):
         if any(token_count(encoder, text) > 512 for text in texts):

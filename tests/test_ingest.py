@@ -163,18 +163,21 @@ def test_parse_stable_ids_pages_blocks_and_resume(workspace):
     download(database, root, client=Client(pdf_bytes(TEXT)))
     assert parse(database, root, count_tokens=lambda text: len(text.split())) == {"parsed": 1}
     index = RetrievalIndex(database)
-    hits = index.search("retrieval", mode="lexical")
-    assert hits and hits[0].chunk.page_start == 1
-    assert hits[0].chunk.text != record.abstract
-    with connect(database) as db:
-        locators = db.execute("SELECT blocks FROM provenance").fetchall()
-    assert locators and '"block"' in locators[0][0]
-    assert parse(database, root, count_tokens=lambda text: len(text.split())) == {"cached": 1}
-    assert download(database, root, client=Client(b"not used")) == {"cached": 1}
-    assert RetrievalIndex(database).list_papers()[0].status == "parsed"
-    assert [hit.chunk.id for hit in index.search("retrieval", mode="lexical")] == [
-        hit.chunk.id for hit in hits
-    ]
+    try:
+        hits = index.search("retrieval", mode="lexical")
+        assert hits and hits[0].chunk.page_start == 1
+        assert hits[0].chunk.text != record.abstract
+        with connect(database) as db:
+            locators = db.execute("SELECT blocks FROM provenance").fetchall()
+        assert locators and '"block"' in locators[0][0]
+        assert parse(database, root, count_tokens=lambda text: len(text.split())) == {"cached": 1}
+        assert download(database, root, client=Client(b"not used")) == {"cached": 1}
+        assert index.list_papers()[0].status == "parsed"
+        assert [hit.chunk.id for hit in index.search("retrieval", mode="lexical")] == [
+            hit.chunk.id for hit in hits
+        ]
+    finally:
+        index.close()
 
 
 @pytest.mark.parametrize("content", [b"not a PDF", pdf_bytes()])

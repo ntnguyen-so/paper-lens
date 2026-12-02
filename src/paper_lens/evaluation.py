@@ -527,27 +527,29 @@ async def evaluate(
         },
     )
     writer, rows = RunWriter(output, metadata), []
+    owned_index = None
     try:
-        if initialization_error:
-            raise initialization_error
-        if index is None:
-            if not Path(database).is_file():
-                raise FileNotFoundError(f"Index database not found: {database}")
-            from paper_lens.retrieval import RetrievalIndex
+        try:
+            if initialization_error:
+                raise initialization_error
+            if index is None:
+                if not Path(database).is_file():
+                    raise FileNotFoundError(f"Index database not found: {database}")
+                from paper_lens.retrieval import RetrievalIndex
 
-            index = RetrievalIndex(database)
-        metadata["index"] = index.stats()
-        if metadata["index"].get("chunks", 0) < 1:
-            raise ValueError("Index contains no chunks")
-        if task == "generation":
-            if modes[0] in ("none", "oracle") and provider is None:
-                raise ValueError("none/oracle generation requires an explicit provider")
-            if modes[0] in MODES and service is None:
-                raise ValueError("An initialized AnswerService is required")
-    except Exception as error:
-        initialization_error = error
-        metadata["initialization_error"] = error_record(error)
-    try:
+                index = RetrievalIndex(database)
+                owned_index = index
+            metadata["index"] = index.stats()
+            if metadata["index"].get("chunks", 0) < 1:
+                raise ValueError("Index contains no chunks")
+            if task == "generation":
+                if modes[0] in ("none", "oracle") and provider is None:
+                    raise ValueError("none/oracle generation requires an explicit provider")
+                if modes[0] in MODES and service is None:
+                    raise ValueError("An initialized AnswerService is required")
+        except Exception as error:
+            initialization_error = error
+            metadata["initialization_error"] = error_record(error)
         for mode in modes:
             for case in cases:
                 started = time.perf_counter()
@@ -604,7 +606,11 @@ async def evaluate(
                 rows.append(row)
         return writer.finish(rows, metadata)
     finally:
-        writer.stream.close()
+        try:
+            writer.stream.close()
+        finally:
+            if owned_index is not None:
+                owned_index.close()
 
 
 async def judge_answer(provider: Any, model: str, case: EvalCase, result: AnswerResult) -> dict:
@@ -932,17 +938,22 @@ def main(argv: list[str] | None = None) -> int:
 
         # Startup failures still produce one error observation per selected case.
         provider = LazyCopilotProvider()
+        index = None
         try:
-            if not Path(args.database).is_file():
-                raise FileNotFoundError(f"Index database not found: {args.database}")
-            index = RetrievalIndex(args.database)
-            service = AnswerService(index, provider, model=args.model, mode=args.mode)
-        except Exception as error:
-            return await evaluate(**options, initialization_error=error)
-        try:
+            try:
+                if not Path(args.database).is_file():
+                    raise FileNotFoundError(f"Index database not found: {args.database}")
+                index = RetrievalIndex(args.database)
+                service = AnswerService(index, provider, model=args.model, mode=args.mode)
+            except Exception as error:
+                return await evaluate(**options, initialization_error=error)
             return await evaluate(**options, index=index, service=service, provider=provider)
         finally:
-            await provider.close()
+            try:
+                await provider.close()
+            finally:
+                if index is not None:
+                    index.close()
 
     try:
         summary = asyncio.run(run())

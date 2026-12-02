@@ -829,7 +829,11 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "index":
         result = build_embeddings(args.database, force=args.force)
     else:
-        result = RetrievalIndex(args.database).stats()
+        index = RetrievalIndex(args.database)
+        try:
+            result = index.stats()
+        finally:
+            index.close()
     print(json.dumps(result, indent=2))
 
 

@@ -275,6 +275,102 @@ async def test_missing_database_does_not_create_empty_index_and_exit_nonzero(pat
     assert not database.exists()
 
 
+@pytest.mark.parametrize("injected", [False, True])
+@pytest.mark.parametrize("initialization_fails", [False, True])
+@pytest.mark.asyncio
+async def test_index_cleanup_respects_ownership_after_initialization(
+    paths, monkeypatch, injected, initialization_fails
+):
+    import sys
+
+    class TrackedIndex(Index):
+        closed = 0
+
+        def stats(self):
+            if initialization_fails:
+                raise RuntimeError("Index initialization failed")
+            return super().stats()
+
+        def close(self):
+            self.closed += 1
+
+    index = TrackedIndex()
+    monkeypatch.setitem(
+        sys.modules,
+        "paper_lens.retrieval",
+        SimpleNamespace(RetrievalIndex=lambda database: index),
+    )
+    database = paths / "index.sqlite"
+    database.touch()
+    cases = write_cases(paths, [case()])
+    summary = await evaluate(
+        database=database,
+        cases_path=cases,
+        output=paths / "cleanup",
+        index=index if injected else None,
+    )
+    assert index.closed == (0 if injected else 1)
+    assert summary["by_mode"]["bm25"]["errors"] == int(initialization_fails)
+
+
+@pytest.mark.parametrize("provider_close_fails", [False, True])
+def test_generation_cli_closes_created_index_when_service_initialization_fails(
+    paths,
+    monkeypatch,
+    capsys,
+    provider_close_fails,
+):
+    import sys
+
+    import paper_lens.answering as answering
+
+    class TrackedIndex(Index):
+        closed = 0
+
+        def close(self):
+            self.closed += 1
+
+    class TrackedProvider:
+        closed = 0
+
+        async def close(self):
+            self.closed += 1
+            if provider_close_fails:
+                raise RuntimeError("Provider cleanup failed")
+
+    def broken_service(*args, **kwargs):
+        raise RuntimeError("Answer service initialization failed")
+
+    index, provider = TrackedIndex(), TrackedProvider()
+    monkeypatch.setitem(
+        sys.modules,
+        "paper_lens.retrieval",
+        SimpleNamespace(RetrievalIndex=lambda database: index),
+    )
+    monkeypatch.setattr(answering, "LazyCopilotProvider", lambda: provider)
+    monkeypatch.setattr(answering, "AnswerService", broken_service)
+    database = paths / "index.sqlite"
+    database.touch()
+    cases = write_cases(paths, [case()])
+    result = main(
+        [
+            "generation",
+            "--database",
+            str(database),
+            "--cases",
+            str(cases),
+            "--output",
+            str(paths / "generation-cleanup"),
+            "--model",
+            "explicit",
+            "--enable-live",
+        ]
+    )
+    assert result == (2 if provider_close_fails else 1)
+    assert index.closed == provider.closed == 1
+    capsys.readouterr()
+
+
 def test_cli_returns_nonzero_on_index_failure(paths, capsys):
     cases = write_cases(paths, [case()])
     assert (
