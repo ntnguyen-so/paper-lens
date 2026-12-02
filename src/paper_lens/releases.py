@@ -208,7 +208,7 @@ def _activation_lock(root: Path) -> Iterator[None]:
             stream.flush()
         stream.seek(0)
         if os.name == "nt":
-            import msvcrt
+            msvcrt = importlib.import_module("msvcrt")
 
             deadline = time.monotonic() + 30
             while True:
