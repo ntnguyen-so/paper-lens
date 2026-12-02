@@ -83,6 +83,7 @@ def summarize(inputs: list[Path]) -> dict:
         "scope": [str(path) for path in inputs],
         "limits": [
             "Observed receipts are a lower bound when interrupted requests have no receipt.",
+            "Application inference receipts exclude development-assistant and subagent usage.",
             "Copilot accounting is not USD and is not an authoritative billing statement.",
             "Reported input tokens can include cache tokens; do not add cache counts to input.",
             "Repeated session receipts are deduplicated; conflicting usage is an error.",

@@ -97,6 +97,7 @@ async function fixtureAPI(page, respond = ({ question }) => answer(question)) {
   await page.goto("/");
   await expect(page.locator("#corpus-status")).toContainText("6 indexed papers · 50 metadata records");
   await expect(page.locator("#scope")).toHaveText(HEALTH.scope);
+  await expect(page.getByRole("combobox", { name: "Search method" })).toHaveValue("bm25");
   return { asks, searches };
 }
 
@@ -168,7 +169,9 @@ test("fixture insufficient evidence is explicit and all four search modes need n
   await page.getByRole("textbox", { name: "What are you investigating?" }).fill("rank fusion");
   const modes = ["bm25", "dense", "hybrid", "rerank"];
   for (const mode of modes) {
-    await page.getByRole("combobox", { name: "Search method" }).selectOption(mode);
+    if (mode !== "bm25") {
+      await page.getByRole("combobox", { name: "Search method" }).selectOption(mode);
+    }
     await page.getByRole("button", { name: "Search papers" }).click();
     await expect(page.locator("#result-kind")).toHaveText(`${mode} retrieval`);
     await expect(page.getByRole("heading", { name: "Search results", exact: true })).toBeVisible();

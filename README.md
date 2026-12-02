@@ -8,6 +8,11 @@ reranking comparison and generates source-linked answers through Copilot CLI.
 It explains missing evidence and preserves the experimental conditions attached
 to reported numbers.
 
+The local collection contains **995 indexed papers and 56,866 passages**.
+BM25 is the default selected from the development comparison; dense, hybrid
+and reranked retrieval remain available. [Measured results](eval/RESULTS.md)
+record the comparisons, evidence controls and remaining limitations.
+
 ## Run locally
 
 Requirements: Windows, Python 3.11 or 3.12, `uv`, and an authenticated GitHub
@@ -52,9 +57,10 @@ flowchart LR
     P[Permitted papers] --> I[Page and block extraction]
     I --> S[SQLite metadata and BM25]
     I --> V[Exact dense index]
-    Q[Question] --> R[Retrieve and fuse]
+    Q[Question] --> R[BM25, dense or hybrid retrieval]
     S --> R
     V --> R
+    R --> A[Bounded evidence and Copilot CLI]
     R --> X[Optional cross-encoder]
     X --> A[Bounded evidence and Copilot CLI]
     A --> C[Citation-ID checks and source panel]
@@ -70,8 +76,8 @@ Each inference session has no tools, MCP connections or repository instructions.
 Receipts retain the observed model, usage and cleanup outcome. The project makes
 no Azure calls; Copilot account usage still applies.
 
-The source panel verifies where a citation points. Semantic support is a
-separate evaluation question, assessed against source evidence.
+The source panel verifies where a citation points. Semantic support is assessed
+separately against source evidence.
 
 ## Evaluation
 
@@ -90,6 +96,11 @@ uv run paper-lens evaluate retrieval `
 Evaluation commands write a manifest, per-case outputs and a summary. Run
 directories preserve failed and partial observations. Hosted generation requires
 an explicit `--enable-live`.
+
+[The frozen selection](eval/selection.json) records the development-only choice
+before test retrieval. The benchmark contains 160 source-aligned AI drafts,
+split into 60 development and 100 test questions by supporting-paper family.
+Independent human review remains outstanding.
 
 [Evaluation methods](eval/README.md) explains evidence coverage, ranking,
 answerability, citation-ID checks and AI-judge limits. Human review is recorded

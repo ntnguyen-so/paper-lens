@@ -37,7 +37,7 @@ class SearchIndex(Protocol):
         self,
         query: str,
         *,
-        mode: str = "hybrid",
+        mode: str = "bm25",
         limit: int = 8,
         paper_ids: list[str] | None = None,
     ) -> list[SearchHit]: ...
@@ -108,7 +108,7 @@ class AnswerService:
         index: SearchIndex,
         provider: Provider,
         model: str = "gpt-6.1-sol",
-        mode: str = "hybrid",
+        mode: str = "bm25",
     ) -> None:
         self.index, self.provider, self.model, self.mode = index, provider, model, mode
 

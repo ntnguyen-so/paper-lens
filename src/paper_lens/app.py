@@ -23,6 +23,7 @@ from paper_lens.models import AnswerResult
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 PaperID = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 Mode = Literal["bm25", "dense", "hybrid", "rerank"]
+DEFAULT_MODE: Mode = "bm25"
 WEB = Path(__file__).parent / "web"
 MAX_BODY = 32_768
 SCOPE = (
@@ -237,7 +238,7 @@ def create_app(
     @app.get("/api/search")
     def search(
         q: Annotated[str, Query(min_length=1, max_length=4000)],
-        mode: Mode = "hybrid",
+        mode: Mode = DEFAULT_MODE,
         limit: int = Query(8, ge=1, le=20),
     ):
         if not q.strip():
@@ -281,7 +282,7 @@ def create_app(
                         app.state.index,
                         app.state.provider,
                         model=os.getenv("PAPER_LENS_MODEL", "gpt-6.1-sol"),
-                        mode=os.getenv("PAPER_LENS_RETRIEVAL_MODE", "hybrid"),
+                        mode=os.getenv("PAPER_LENS_RETRIEVAL_MODE", DEFAULT_MODE),
                     )
                 except Exception:
                     raise fail(

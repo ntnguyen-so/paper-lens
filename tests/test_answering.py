@@ -42,12 +42,14 @@ def hit():
     )
 
 
-async def test_grounded_answer_passes_only_selected_evidence(hit):
+@pytest.mark.parametrize("options,mode", [({}, "bm25"), ({"mode": "hybrid"}, "hybrid")])
+async def test_grounded_answer_passes_only_selected_evidence(hit, options, mode):
     index = Index([hit])
     provider = Provider(
         [{"status": "answered", "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}]}]
     )
-    result = await AnswerService(index, provider).answer("What does fusion combine?")
+    result = await AnswerService(index, provider, **options).answer("What does fusion combine?")
+    assert index.queries[0][1]["mode"] == mode
     assert result.answer.claims[0].citations == ["chunk-1"]
     assert "Rank fusion combines ranked results." in provider.requests[0].user
     assert result.receipt["calls"][0]["phase"] == "answer"

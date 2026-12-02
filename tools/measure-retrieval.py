@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import platform
 import time
@@ -59,7 +60,12 @@ def measure(
             "task": "serial_retrieval_latency",
             "platform": platform.platform(),
             "python": platform.python_version(),
+            "numpy": np.__version__,
             "processor": platform.processor(),
+            "measurement_code_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "retrieval_code_sha256": hashlib.sha256(
+                Path(inspect.getfile(RetrievalIndex)).read_bytes()
+            ).hexdigest(),
             "cases_sha256": hashlib.sha256(raw_cases).hexdigest(),
             "corpus": index.stats(),
             "unique_dev_questions": len(cases),
@@ -72,6 +78,10 @@ def measure(
             "batch_size": 1,
             "percentile_method": "NumPy linear",
             "index_open_seconds": opened_seconds,
+            "setup": (
+                "Corpus integrity inspection runs before timing and can prime caches. "
+                "First search is measured after inspection, not cold process startup."
+            ),
         }
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         summaries = {}

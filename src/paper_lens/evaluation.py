@@ -486,7 +486,7 @@ async def evaluate(
     cases_path: str | Path,
     output: str | Path,
     split: str = "dev",
-    modes: tuple[str, ...] = ("hybrid",),
+    modes: tuple[str, ...] = ("bm25",),
     limit: int = 20,
     service: Any = None,
     model: str | None = None,
@@ -888,7 +888,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", required=True)
     parser.add_argument("--split", choices=("dev", "test"))
     parser.add_argument("--modes", default="bm25,dense,hybrid,rerank")
-    parser.add_argument("--mode", choices=GENERATION_MODES, default="hybrid")
+    parser.add_argument("--mode", choices=GENERATION_MODES, default="bm25")
     parser.add_argument("--limit", type=int, default=20)
     parser.add_argument("--limit-count", type=int)
     parser.add_argument("--model")

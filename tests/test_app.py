@@ -38,7 +38,7 @@ class FakeIndex:
     def stats(self):
         return {"papers": 1, "chunks": 1}
 
-    def search(self, query, mode="hybrid", limit=8):
+    def search(self, query, mode="bm25", limit=8):
         return [SearchHit(chunk=CHUNK, score=1)]
 
     def get_chunk(self, chunk_id):
@@ -97,8 +97,8 @@ def test_health_search_papers_and_evidence(client):
     assert "script-src 'self'" in search.headers["content-security-policy"]
 
 
-@pytest.mark.parametrize("mode", ["bm25", "dense", "hybrid", "rerank"])
-def test_search_passes_canonical_mode_to_index(client, monkeypatch, mode):
+@pytest.mark.parametrize("mode", [None, "bm25", "dense", "hybrid", "rerank"])
+def test_search_default_and_explicit_modes_reach_index(client, monkeypatch, mode):
     calls = []
 
     def search(query, *, mode, limit):
@@ -106,9 +106,12 @@ def test_search_passes_canonical_mode_to_index(client, monkeypatch, mode):
         return [SearchHit(chunk=CHUNK, score=1)]
 
     monkeypatch.setattr(client.app.state.index, "search", search)
-    response = client.get("/api/search", params={"q": "  retrieval  ", "mode": mode, "limit": 5})
+    params = {"q": "  retrieval  ", "limit": 5}
+    if mode is not None:
+        params["mode"] = mode
+    response = client.get("/api/search", params=params)
     assert response.status_code == 200
-    assert calls == [("retrieval", mode, 5)]
+    assert calls == [("retrieval", mode or "bm25", 5)]
 
 
 @pytest.mark.parametrize(
@@ -166,7 +169,12 @@ def test_chunked_body_limit_and_invalid_json(client):
     assert response.json()["detail"]["code"] == "invalid_input"
 
 
-def test_default_service_is_lazy_and_provider_closed(monkeypatch):
+@pytest.mark.parametrize(
+    ("configured_mode", "expected_mode"), [(None, "bm25"), ("hybrid", "hybrid")]
+)
+def test_service_configuration_is_lazy_and_provider_closed(
+    monkeypatch, configured_mode, expected_mode
+):
     created, closed = [], []
     module = ModuleType("paper_lens.answering")
 
@@ -181,13 +189,16 @@ def test_default_service_is_lazy_and_provider_closed(monkeypatch):
         def __init__(self, index, provider, model, mode):
             super().__init__()
             assert model == "explicit-test-model"
-            assert mode == "hybrid"
+            assert mode == expected_mode
 
     module.LazyCopilotProvider = Provider
     module.AnswerService = Service
     monkeypatch.setitem(sys.modules, "paper_lens.answering", module)
     monkeypatch.setenv("PAPER_LENS_MODEL", "explicit-test-model")
-    monkeypatch.delenv("PAPER_LENS_RETRIEVAL_MODE", raising=False)
+    if configured_mode is None:
+        monkeypatch.delenv("PAPER_LENS_RETRIEVAL_MODE", raising=False)
+    else:
+        monkeypatch.setenv("PAPER_LENS_RETRIEVAL_MODE", configured_mode)
     with TestClient(create_app(index=FakeIndex())) as client:
         assert client.get("/api/search", params={"q": "retrieval"}).status_code == 200
         assert not created

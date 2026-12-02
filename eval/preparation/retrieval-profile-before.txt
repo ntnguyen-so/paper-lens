@@ -1,0 +1,29 @@
+Warmed retrieval profile before corpus caching
+Observed: 2026-12-02, corpus 56,866 chunks.
+One unprofiled hybrid warmup, then one BM25 and one hybrid search for:
+  retrieval augmented generation
+No generation, corpus writes, or competing benchmark started.
+
+512759 function calls (512758 primitive calls) in 7.651 seconds
+Ordered by cumulative time; selected original cProfile rows:
+
+ncalls  tottime  percall  cumtime  percall  function
+     2    3.036    1.518    5.533    2.766  retrieval.py:84(_chunks)
+     2    0.023    0.011    3.875    1.938  fastembed/text/onnx_embedding.py:284(embed)
+     1    0.032    0.032    3.595    3.595  retrieval.py:413(search)
+113732    0.458    0.000    2.487    0.000  pydantic/main.py:802(model_validate_json)
+113732    2.029    0.000    2.029    0.000  pydantic_core.SchemaValidator.validate_json
+     1    0.018    0.018    0.997    0.997  retrieval.py:380(_load_vectors)
+     1    0.006    0.006    0.979    0.979  retrieval.py:75(corpus_signature)
+     4    0.864    0.216    0.864    0.216  sqlite3.Connection.execute
+     4    0.140    0.035    0.785    0.196  str.join
+ 56867    0.052    0.000    0.645    0.000  retrieval.py:76(<genexpr>)
+ 56866    0.051    0.000    0.593    0.000  pydantic/main.py:538(model_dump_json)
+ 56866    0.390    0.000    0.390    0.000  pydantic_core.SchemaSerializer.to_json
+     3    0.055    0.018    0.175    0.058  builtins.sorted
+     1    0.056    0.056    0.056    0.056  _hashlib.openssl_sha256
+
+Interpretation: repeated complete SQLite reads/Pydantic decoding dominate.
+The hybrid cache check also serializes and hashes every chunk before reusing
+the already-loaded vectors. No NPZ decompression appeared among these warm
+hot-path rows. Generator/caller cumulative timings overlap; do not sum rows.

@@ -1,0 +1,34 @@
+{
+  "status": "incomplete_environment_blocked",
+  "completed": [
+    "1000 eligible metadata records; 995 indexed papers and 56866 passages",
+    "160 frozen AI-authored cases with disjoint supporting-paper families",
+    "60 development questions for each of four retrieval methods",
+    "100 serial warmed baseline requests per method",
+    "Development-only BM25 selection before test retrieval",
+    "20 no-evidence and 20 oracle application outcomes",
+    "20 oracle proxy judgments with two retained quote-validation failures",
+    "Profile-led corpus-cache implementation and focused regression tests"
+  ],
+  "blocking_environment": {
+    "platform": "Windows",
+    "dependency": "PyMuPDF",
+    "native_library": "mupdfcpp64.dll",
+    "error": "An Application Control policy has blocked this file.",
+    "confirmed_by": "Read-only Code Integrity events 3033 and 3077",
+    "policy_changed": false,
+    "blocked_library_replaced_or_bypassed": false,
+    "required_action": "Administrator approval of the required native dependency under the existing workstation policy"
+  },
+  "pending": [
+    "Full-corpus before/after cache ranking and score equivalence across 240 development observations",
+    "100 serial warmed post-cache requests per retrieval method",
+    "100 held-out test questions for each of four retrieval methods at k=8",
+    "Selected BM25 Recall@20 diagnostic",
+    "60 development and 100 test generation outcomes with BM25",
+    "20 paired selected-answer AI proxy judgments",
+    "Final full-corpus live browser qualification and persistent local server"
+  ],
+  "human_review": "Outstanding; AI-authored and AI-judged records remain preliminary",
+  "published_latency": "Pre-cache baseline only; no claimed cache speedup"
+}

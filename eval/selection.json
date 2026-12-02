@@ -1,0 +1,30 @@
+{
+  "selected_mode": "bm25",
+  "frozen_utc": "2026-12-02T11:28:05Z",
+  "selection_split": "dev",
+  "test_retrieval_run_before_selection": false,
+  "cases_sha256": "38bd77f78b70d6607044af6be52d7351650f895d3e70e5ef8dfec7f9bf60345a",
+  "protocol_sha256": "dbf9adec25202d0d77a362c7a4cb8a5486c44ef05580e5601f9b80374c4d9a48",
+  "corpus_logical_sha256": "12b7bf6c5df2827abe6e3f164d3d19e7a4d5ea7d47d7de474aed337eaab4e223",
+  "inputs": {
+    "quality": {
+      "path": "results/retrieval-dev/summary.json",
+      "sha256": "d4a00fd5740c610068f03a018936d7422ee09faa28af4c286ea705f8c7f87112"
+    },
+    "warm_latency": {
+      "path": "results/latency/summary.json",
+      "sha256": "a577b379381271040b8caee30832a5364facdb373ecac7c07f09cf02f50346c5"
+    }
+  },
+  "rule": "Among methods meeting warm retrieval p95 <= 2 seconds and within 0.02 absolute mean evidence recall of the best latency-eligible method, choose the simplest in order bm25, dense, hybrid, rerank.",
+  "observations": {
+    "bm25": {"evidence_recall_at_8": 0.779874213836478, "warm_p95_seconds": 1.6648717850795947},
+    "dense": {"evidence_recall_at_8": 0.7075471698113207, "warm_p95_seconds": 1.9534703850280493},
+    "hybrid": {"evidence_recall_at_8": 0.7672955974842767, "warm_p95_seconds": 4.306383650033967},
+    "rerank": {"evidence_recall_at_8": 0.7578616352201257, "warm_p95_seconds": 11.790533615008462}
+  },
+  "reason": "BM25 has the highest development evidence recall, meets the declared latency guardrail and is the simplest method.",
+  "pre_test_implementation_work": "Profile repeated corpus decoding, cache only if invalidation remains correct, verify every development ranking and score is unchanged, and repeat dedicated warm timing. This does not reopen method selection.",
+  "additional_diagnostic": "Measure the selected BM25 method at k=20 separately to assess the original plan's Recall@20 target. It does not change the production top-8 context, primary comparison or selected method.",
+  "annotation_status": "AI_source_grounded_draft; no independent human review"
+}

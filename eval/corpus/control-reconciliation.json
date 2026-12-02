@@ -1,0 +1,284 @@
+{
+  "supporting_papers": 118,
+  "unchanged_supporting_chunks": 7033,
+  "chunks_and_provenance_sha256": "6e123c508ab7849b0a90885f73d1556566b56fef8ca967629b52019e04dcc4aa",
+  "all_pdf_hashes_and_paper_records_unchanged": true,
+  "all_case_quotes_literal": true,
+  "additive_download_metadata_records": 39,
+  "metadata_additions": [
+    {
+      "paper_id": "2409.10277",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2409.10516",
+      "added": {
+        "version": "v3",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2411.15221",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.04193",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.07687",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.12806",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.14323",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.16500",
+      "added": {
+        "version": "v3",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.17837",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.19260",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.19616",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2412.21023",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00031",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00039",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00217",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00241",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00257",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00418",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00425",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00562",
+      "added": {
+        "version": "v2",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00684",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.00782",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01305",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01335",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01336",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01588",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01629",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01664",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01679",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01765",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01818",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01832",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.01880",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.02408",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.02504",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.02635",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.02699",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.02727",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    },
+    {
+      "paper_id": "2501.03200",
+      "added": {
+        "version": "v1",
+        "version_source": "response_filename"
+      }
+    }
+  ],
+  "interpretation": "Only version provenance was enriched from existing response filenames. Supporting PDFs, source URLs, paper/parse records, all chunk text and locators, and block provenance are identical. Earlier none/oracle model inputs remain comparable."
+}

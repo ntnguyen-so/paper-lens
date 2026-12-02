@@ -1,6 +1,8 @@
 import hashlib
 import json
+import os
 import shutil
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,10 +52,18 @@ class Encoder:
 
 
 @pytest.fixture
-def corpus():
+def corpus(monkeypatch):
     root = Path(__file__).resolve().parents[1] / "data" / "index" / f"test-{uuid4().hex}"
     root.mkdir(parents=True)
     database = root / "corpus.sqlite"
+    indices = []
+    original_init = RetrievalIndex.__init__
+
+    def track_index(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        indices.append(self)
+
+    monkeypatch.setattr(RetrievalIndex, "__init__", track_index)
     initialize(database)
     for number, text in enumerate(["retrieval ranking evidence", "efficient adaptation tuning"], 1):
         paper = Paper(
@@ -86,6 +96,8 @@ def corpus():
     try:
         yield database
     finally:
+        for index in indices:
+            index.close()
         shutil.rmtree(root)
 
 
@@ -310,3 +322,115 @@ def test_rerank_pair_budget_rejects_native_overflow_without_reconfiguring(corpus
     assert index.search("retrieval", mode="rerank")
     assert reranker.calls == 1
     assert tokenizer.truncation == before_config
+
+
+@pytest.mark.parametrize("writer", ["own", "other"])
+def test_committed_database_changes_invalidate_cache_and_reject_stale_vectors(corpus, writer):
+    build_embeddings(corpus, encoder=Encoder())
+    index = RetrievalIndex(corpus, encoder=Encoder())
+    assert index.search("retrieval", mode="dense")
+    previous = index._cache
+    chunk = index.get_chunk("c1").model_copy(update={"text": "freshterm updated source evidence"})
+
+    def update(db):
+        db.execute("UPDATE chunks SET payload=? WHERE id=?", (chunk.model_dump_json(), chunk.id))
+        db.execute("UPDATE chunks_fts SET text=? WHERE id=?", (chunk.text, chunk.id))
+
+    if writer == "own":
+        with index._lock:
+            update(index._cache_db)
+    else:
+        with connect(corpus) as db:
+            update(db)
+    hits = index.search("freshterm", mode="bm25")
+    assert hits[0].chunk.text == chunk.text
+    assert index._cache is not previous
+    if writer == "own":
+        assert index._cache.generation[1] == previous.generation[1]
+        assert index._cache.generation[2] > previous.generation[2]
+    else:
+        assert index._cache.generation[1] != previous.generation[1]
+    assert index.get_chunk("c1") == chunk
+    assert index.stats()["chunks"] == 2
+    assert "rebuild" in index.stats()["dense"]
+    with pytest.raises(IndexUnavailable, match="rebuild"):
+        index.search("freshterm", mode="dense")
+
+
+def test_metadata_only_commit_refreshes_stats_without_invalidating_valid_vectors(corpus):
+    build_embeddings(corpus, encoder=Encoder())
+    index = RetrievalIndex(corpus, encoder=Encoder())
+    before = index.stats()
+    paper = index.list_papers(limit=1)[0].model_copy(
+        update={"topic": "updated-topic", "published": "2030-01-01", "status": "reviewed"}
+    )
+    with connect(corpus) as db:
+        db.execute("UPDATE papers SET payload=? WHERE id=?", (paper.model_dump_json(), paper.id))
+        db.execute("INSERT INTO corpus_meta VALUES ('selection_rule','{\"target\":123}')")
+    after = index.stats()
+    assert after["dense"] == "ready"
+    assert after["topics"]["updated-topic"] == 1
+    assert after["years"]["2030"] == 1
+    assert after["statuses"]["reviewed"] == 1
+    assert after["metadata"]["selection_rule"] == {"target": 123}
+    assert after["chunks"] == before["chunks"]
+    assert index.list_papers(limit=1)[0] == paper
+    after["encoder_identity"]["artifacts"]["model.onnx"]["sha256"] = "0" * 64
+    assert index.search("retrieval", mode="dense")
+
+
+def test_atomic_snapshot_replacement_detects_same_size_same_mtime_corruption(corpus):
+    build_embeddings(corpus, encoder=Encoder())
+    index = RetrievalIndex(corpus, encoder=Encoder())
+    assert index.search("retrieval", mode="dense")
+    path = snapshot_path(corpus)
+    valid, stamp = path.read_bytes(), path.stat()
+    replacement = path.with_name("replacement.npz")
+    replacement.write_bytes(b"\0" * len(valid))
+    os.utime(replacement, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    replacement.replace(path)
+    with pytest.raises(IndexUnavailable, match="rebuild"):
+        index.search("retrieval", mode="dense")
+    replacement.write_bytes(valid)
+    os.utime(replacement, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    replacement.replace(path)
+    assert index.search("retrieval", mode="dense")
+
+
+def test_warm_concurrent_cache_hashes_once_and_returned_hits_are_isolated(corpus, monkeypatch):
+    from paper_lens import retrieval
+
+    original_signature = retrieval.corpus_signature
+    hashes = 0
+
+    def count_signature(chunks):
+        nonlocal hashes
+        hashes += 1
+        return original_signature(chunks)
+
+    monkeypatch.setattr(retrieval, "corpus_signature", count_signature)
+    index = RetrievalIndex(corpus)
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        results = list(
+            executor.map(
+                lambda _: index.search("retrieval", mode="bm25"),
+                range(8),
+            )
+        )
+    assert hashes == 1
+    original = results[1][0].chunk.model_dump()
+    results[0][0].chunk.text = "caller-mutated text"
+    results[0][0].chunk.source_url = "https://example.invalid"
+    results[0][0].scores["bm25"] = -100
+    again = index.search("retrieval", mode="bm25")
+    assert again[0].chunk.model_dump() == original
+    assert results[1][0].chunk.model_dump() == original
+    assert again[0].scores["bm25"] > 0
+    assert hashes == 1
+    connection = index._cache_db
+    index.close()
+    assert index._cache is None
+    assert index._vectors is None
+    assert index._manifest == {}
+    with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
+        connection.execute("SELECT 1")

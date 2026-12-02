@@ -1,0 +1,13 @@
+{
+  "cpu": {
+    "Name": "Intel(R) Core(TM) Ultra 5 125U",
+    "NumberOfCores": 12,
+    "NumberOfLogicalProcessors": 14
+  },
+  "memory_gib": 31.46,
+  "sqlite_bytes": 248819712,
+  "vectors_bytes": 79971228,
+  "query_onnx_threads": 2,
+  "offline_index_onnx_threads": 4,
+  "execution_provider": "CPUExecutionProvider"
+}

@@ -9,6 +9,8 @@ import sqlite3
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zipfile import BadZipFile
@@ -87,6 +89,14 @@ def _chunks(database: str | Path) -> list[Chunk]:
             Chunk.model_validate_json(row[0])
             for row in db.execute("SELECT payload FROM chunks ORDER BY id")
         ]
+
+
+@dataclass(frozen=True)
+class _CorpusCache:
+    chunks: list[Chunk]
+    by_id: dict[str, Chunk]
+    signature: str
+    generation: tuple[int, int, int]
 
 
 class _PinnedEncoder:
@@ -227,7 +237,7 @@ def build_embeddings(
     if path.exists() and not force:
         try:
             index = RetrievalIndex(database, model=model)
-            index._load_vectors(chunks)
+            index._load_vectors(chunks, signature=signature)
             if index._manifest["encoder_identity"] == identity:
                 return {"status": "unchanged", "chunks": len(chunks), "path": str(path)}
         except (IndexUnavailable, OSError, ValueError):
@@ -289,14 +299,62 @@ class RetrievalIndex:
         self._manifest: dict = {}
         self._stamp: tuple | None = None
         self._encoder_identity: dict | None = None
+        self._cache: _CorpusCache | None = None
+        self._cache_db: sqlite3.Connection | None = None
+        self._db_epoch = 0
 
     def close(self) -> None:
-        # Connections are owned by individual operations, never shared across threads.
         with self._lock:
+            if self._cache_db is not None:
+                self._cache_db.close()
+                self._cache_db = None
+            self._cache = None
             self._vectors = None
+            self._manifest = {}
+            self._stamp = None
             self._encoder = None
             self._encoder_identity = None
             self._reranker = None
+
+    def _generation(self) -> tuple[int, int, int]:
+        # This one index-owned connection is accessed only while holding self._lock.
+        if self._cache_db is None:
+            self._cache_db = sqlite3.connect(
+                str(self.database),
+                timeout=30,
+                check_same_thread=False,
+                isolation_level=None,
+            )
+            self._db_epoch += 1
+        version = self._cache_db.execute("PRAGMA data_version").fetchone()[0]
+        return self._db_epoch, version, self._cache_db.total_changes
+
+    def _corpus(self) -> _CorpusCache:
+        with self._lock:
+            generation = self._generation()
+            if self._cache is None or self._cache.generation != generation:
+                assert self._cache_db is not None
+                chunks = [
+                    Chunk.model_validate_json(row[0])
+                    for row in self._cache_db.execute("SELECT payload FROM chunks ORDER BY id")
+                ]
+                cache = _CorpusCache(
+                    chunks=chunks,
+                    by_id={chunk.id: chunk for chunk in chunks},
+                    signature=corpus_signature(chunks),
+                    generation=generation,
+                )
+                if self._generation() != generation:
+                    self._cache = None
+                    raise IndexUnavailable("Corpus changed while loading; retry the request")
+                self._cache = cache
+            return self._cache
+
+    def _assert_generation(self, corpus: _CorpusCache) -> None:
+        with self._lock:
+            if self._generation() != corpus.generation:
+                self._cache = None
+                raise IndexUnavailable("Corpus changed during retrieval; retry the request")
 
     def get_chunk(self, chunk_id: str) -> Chunk | None:
         with connect(self.database) as db:
@@ -329,6 +387,7 @@ class RetrievalIndex:
             return [Chunk.model_validate_json(row[0]) for row in rows]
 
     def stats(self) -> dict:
+        corpus = self._corpus()
         with connect(self.database) as db:
             count = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
             indexed = db.execute("SELECT count(DISTINCT paper_id) FROM chunks").fetchone()[0]
@@ -337,6 +396,7 @@ class RetrievalIndex:
                 for row in db.execute("SELECT payload FROM papers")
             ]
             extra = dict(db.execute("SELECT key,value FROM corpus_meta"))
+        self._assert_generation(corpus)
         statuses: dict[str, int] = {}
         topics: dict[str, int] = {}
         years: dict[str, int] = {}
@@ -345,7 +405,7 @@ class RetrievalIndex:
             topics[paper.topic] = topics.get(paper.topic, 0) + 1
             years[paper.published[:4]] = years.get(paper.published[:4], 0) + 1
         try:
-            self._load_vectors(_chunks(self.database))
+            self._load_vectors(corpus.chunks, signature=corpus.signature)
             dense = "ready"
         except (IndexUnavailable, OSError, ValueError) as error:
             dense = str(error)
@@ -358,7 +418,7 @@ class RetrievalIndex:
             "years": years,
             "dense": dense,
             "model": self.model,
-            "encoder_identity": self._manifest.get("encoder_identity")
+            "encoder_identity": deepcopy(self._manifest.get("encoder_identity"))
             if dense == "ready"
             else None,
             "database": str(self.database),
@@ -377,13 +437,27 @@ class RetrievalIndex:
             ][:50],
         }
 
-    def _load_vectors(self, chunks: list[Chunk]) -> np.ndarray:
+    def _load_vectors(
+        self,
+        chunks: list[Chunk],
+        *,
+        signature: str | None = None,
+    ) -> np.ndarray:
         path = snapshot_path(self.database)
-        if not path.exists():
-            raise IndexUnavailable("Dense snapshot missing; run the index command")
-        signature = corpus_signature(chunks)
-        stamp = (path.stat().st_mtime_ns, path.stat().st_size, signature)
         with self._lock:
+            try:
+                stat = path.stat()
+            except FileNotFoundError as error:
+                raise IndexUnavailable("Dense snapshot missing; run the index command") from error
+            signature = signature if signature is not None else corpus_signature(chunks)
+            stamp = (
+                stat.st_dev,
+                stat.st_ino,
+                stat.st_mtime_ns,
+                stat.st_ctime_ns,
+                stat.st_size,
+                signature,
+            )
             if self._vectors is not None and stamp == self._stamp:
                 return self._vectors
             try:
@@ -405,6 +479,15 @@ class RetrievalIndex:
                     or not np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-4)
                 ):
                     raise ValueError("manifest or matrix mismatch")
+                current = path.stat()
+                if (
+                    current.st_dev,
+                    current.st_ino,
+                    current.st_mtime_ns,
+                    current.st_ctime_ns,
+                    current.st_size,
+                ) != stamp[:-1]:
+                    raise ValueError("snapshot changed while loading")
             except (KeyError, ValueError, OSError, TypeError, EOFError, BadZipFile) as error:
                 raise IndexUnavailable(f"Invalid dense snapshot; rebuild index: {error}") from error
             self._manifest, self._vectors, self._stamp = manifest, vectors, stamp
@@ -414,7 +497,7 @@ class RetrievalIndex:
         self,
         query: str,
         *,
-        mode: str = "hybrid",
+        mode: str = "bm25",
         limit: int = 8,
         paper_ids: list[str] | None = None,
     ) -> list[SearchHit]:
@@ -426,11 +509,14 @@ class RetrievalIndex:
             return []
         limit = min(limit, 30)
         candidates = min(30, max(limit, limit * 3))
-        chunks = _chunks(self.database)
+        corpus = self._corpus()
+        chunks = corpus.chunks
         allowed = set(paper_ids) if paper_ids is not None else None
-        selected = {
-            chunk.id: chunk for chunk in chunks if allowed is None or chunk.paper_id in allowed
-        }
+        selected = (
+            corpus.by_id
+            if allowed is None
+            else {chunk.id: chunk for chunk in chunks if chunk.paper_id in allowed}
+        )
         lists: list[tuple[str, list[tuple[str, float]]]] = []
         if mode != "dense":
             # Quote each alphanumeric token, never pass user FTS operators or punctuation.
@@ -451,9 +537,10 @@ class RetrievalIndex:
                         [*params, candidates],
                     )
                     lexical = [(row[0], -float(row[1])) for row in rows]
+            self._assert_generation(corpus)
             lists.append(("bm25", lexical))
         if mode != "bm25":
-            matrix = self._load_vectors(chunks)
+            matrix = self._load_vectors(chunks, signature=corpus.signature)
             with self._lock:
                 if self._encoder is None:
                     try:
@@ -531,4 +618,4 @@ class RetrievalIndex:
                 hit.score = float(score)
                 hit.scores["rerank"] = float(score)
             result.sort(key=lambda hit: (-hit.score, hit.chunk.id))
-        return result[:limit]
+        return [hit.model_copy(deep=True) for hit in result[:limit]]

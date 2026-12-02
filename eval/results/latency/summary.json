@@ -1,0 +1,46 @@
+{
+  "bm25": {
+    "successful_requests": 100,
+    "failed_requests": 0,
+    "first_search_seconds": 1.3415091999340802,
+    "warm_latency": {
+      "mean_seconds": 1.3988436260062735,
+      "p50_seconds": 1.3677210500463843,
+      "p95_seconds": 1.6648717850795947,
+      "p99_seconds": 1.7355718839901975
+    }
+  },
+  "dense": {
+    "successful_requests": 100,
+    "failed_requests": 0,
+    "first_search_seconds": 2.218123900005594,
+    "warm_latency": {
+      "mean_seconds": 1.6856567549926695,
+      "p50_seconds": 1.6383016500039957,
+      "p95_seconds": 1.9534703850280493,
+      "p99_seconds": 2.081679401005386
+    }
+  },
+  "hybrid": {
+    "successful_requests": 100,
+    "failed_requests": 0,
+    "first_search_seconds": 1.9496123000280932,
+    "warm_latency": {
+      "mean_seconds": 2.3934258590021638,
+      "p50_seconds": 2.2117723500123248,
+      "p95_seconds": 4.306383650033967,
+      "p99_seconds": 4.681214448987741
+    }
+  },
+  "rerank": {
+    "successful_requests": 100,
+    "failed_requests": 0,
+    "first_search_seconds": 6.816643700003624,
+    "warm_latency": {
+      "mean_seconds": 7.488468055999838,
+      "p50_seconds": 7.019491599989124,
+      "p95_seconds": 11.790533615008462,
+      "p99_seconds": 14.270028646932918
+    }
+  }
+}

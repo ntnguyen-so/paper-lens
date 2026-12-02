@@ -125,6 +125,11 @@ The evaluator does not implement the protocol's separate five-warmup/100-timed
 request latency qualification or automatic dev-mode selection; run that
 separately. Its ordinary case timings explicitly use no warmup.
 
+For oracle cases with no annotated passages, unchanged AnswerService takes its
+normal zero-hit path and records `generation_skipped: no_matching_evidence`.
+Count those as application abstentions, separately from hosted model calls.
+The none control explicitly forces the hosted call even with empty evidence.
+
 ## Outputs and limits
 
 Each fresh output directory receives exclusive `manifest.json`, append-only,
@@ -214,7 +219,7 @@ async def evaluate(
     cases_path: str | Path,
     output: str | Path,
     split: str = "dev",
-    modes: tuple[str, ...] = ("hybrid",),
+    modes: tuple[str, ...] = ("bm25",),
     limit: int = 20,
     service: Any = None,
     model: str | None = None,

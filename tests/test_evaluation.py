@@ -270,8 +270,8 @@ async def test_missing_database_does_not_create_empty_index_and_exit_nonzero(pat
     cases = write_cases(paths, [case()])
     database = paths / "missing.sqlite"
     summary = await evaluate(database=database, cases_path=cases, output=paths / "missing")
-    assert summary["by_mode"]["hybrid"]["errors"] == 1
-    assert summary["by_mode"]["hybrid"]["evidence_recall_at_20"]["denominator"] == 1
+    assert summary["by_mode"]["bm25"]["errors"] == 1
+    assert summary["by_mode"]["bm25"]["evidence_recall_at_20"]["denominator"] == 1
     assert not database.exists()
 
 
@@ -294,6 +294,37 @@ def test_cli_returns_nonzero_on_index_failure(paths, capsys):
         == 1
     )
     assert '"errors": 1' in capsys.readouterr().out
+
+
+def test_generation_cli_defaults_to_frozen_bm25_and_respects_explicit_mode(
+    paths, monkeypatch, capsys
+):
+    import paper_lens.evaluation as module
+
+    captured = []
+
+    async def fake_evaluate(**options):
+        captured.append(options["modes"])
+        return {"by_mode": {options["modes"][0]: {"errors": 0}}}
+
+    monkeypatch.setattr(module, "evaluate", fake_evaluate)
+    # A missing database takes the startup-error path before any provider call.
+    arguments = [
+        "generation",
+        "--database",
+        str(paths / "absent.sqlite"),
+        "--cases",
+        str(paths / "unused.jsonl"),
+        "--output",
+        str(paths / "unused"),
+        "--model",
+        "explicit",
+        "--enable-live",
+    ]
+    assert module.main(arguments) == 0
+    assert module.main([*arguments, "--mode", "dense"]) == 0
+    assert captured == [("bm25",), ("dense",)]
+    capsys.readouterr()
 
 
 def test_partial_results_durable_and_protected(paths):
@@ -347,7 +378,7 @@ async def test_generation_failure_confusion_and_receipts(paths):
         task="generation",
         enable_live=True,
     )
-    group = summary["by_mode"]["hybrid"]
+    group = summary["by_mode"]["bm25"]
     assert group["answerability"]["fn"] == 1
     assert group["answerability"]["tn"] == 1
     assert group["answerability"]["failed_answerable"] == 1
