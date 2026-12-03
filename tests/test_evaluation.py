@@ -655,6 +655,12 @@ async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
             return SimpleNamespace(
                 parsed={
                     **draft.model_dump(),
+                    "claims": [
+                        {
+                            **draft.model_dump()["claims"][0],
+                            "requirement_ids": ["request-1"],
+                        }
+                    ],
                     "requested_facts": [
                         {
                             "id": "request-1",

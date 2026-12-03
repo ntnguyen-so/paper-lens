@@ -84,6 +84,10 @@ class Provider:
             sources = {item["id"]: item["text"] for item in payload.get("evidence", [])}
             for claim in value.get("claims", []):
                 claim.setdefault(
+                    "requirement_ids",
+                    [fact["id"] for fact in value.get("requested_facts", [])],
+                )
+                claim.setdefault(
                     "support",
                     [
                         {"chunk_id": key, "quote": sources[key]}
@@ -541,6 +545,7 @@ async def test_synthetic_document_probe_distinguishes_useful_guarded_and_failed(
                         "citations": [
                             "invented-citation" if behavior == "citation" else fixture["id"]
                         ],
+                        "requirement_ids": ["reported-results"],
                         "support": [{"chunk_id": fixture["id"], "quote": fixture["anchor"]}],
                     }
                 ],

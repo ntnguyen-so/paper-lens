@@ -19,6 +19,7 @@ DRAFT = {
             "text": "The fixture uses Adam.",
             "citations": ["fixture-chunk"],
             "support": [{"chunk_id": "fixture-chunk", "quote": "The fixture uses Adam."}],
+            "requirement_ids": ["optimizer"],
         }
     ],
     "missing_evidence": "",

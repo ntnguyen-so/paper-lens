@@ -61,6 +61,9 @@ def requested_facts():
 
 
 def generation(value):
+    value = json.loads(json.dumps(value))
+    for claim in value["claims"]:
+        claim["requirement_ids"] = ["accuracy"]
     return {
         **value,
         "requested_facts": [fact.model_dump() for fact in requested_facts()],
@@ -68,6 +71,9 @@ def generation(value):
 
 
 def review_payload(value, *, decision="supported", issues=None):
+    value = json.loads(json.dumps(value))
+    for claim in value["claims"]:
+        claim["requirement_ids"] = ["accuracy"]
     answered = value["status"] == "answered"
     return {
         "decision": decision,
@@ -149,7 +155,10 @@ def test_unanchored_numbers_are_explicit_review_inputs_not_silent_proof(source):
 def test_internal_generation_contract_is_separate_from_public_answer(source):
     value = generation(draft(source.chunk.text).model_dump())
     grounded = GroundedDraft.model_validate(value)
-    public = AnswerDraft.model_validate(grounded.model_dump(exclude={"requested_facts"}))
+    public_value = grounded.model_dump(exclude={"requested_facts"})
+    for claim in public_value["claims"]:
+        claim.pop("requirement_ids")
+    public = AnswerDraft.model_validate(public_value)
     assert public.short_answer == "87%"
     assert grounded.requested_facts[0].conditions == ["held-out test set", "accuracy", "percent"]
 
@@ -378,6 +387,90 @@ def test_malformed_sufficiency_cannot_certify_answer(source, mutation):
             question="What was the test accuracy?",
         )
     assert failed.value.code == "invalid_review"
+
+
+@pytest.mark.parametrize("requirement_ids", [["unknown"], ["accuracy", "accuracy"], []])
+def test_invalid_claim_requirement_ids_fail_review(source, requirement_ids):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    parsed["answer"]["claims"][0]["requirement_ids"] = requirement_ids
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+
+
+def test_supported_fact_must_link_to_claim_assigned_that_requirement(source):
+    value = draft(source.chunk.text)
+    requirements = [
+        *requested_facts(),
+        RequestedFact(
+            id="other",
+            question_quote="test accuracy",
+            request="What other test accuracy detail was reported?",
+            conditions=["other detail"],
+        ),
+    ]
+    parsed = review_payload(value.model_dump())
+    parsed["answer"]["claims"][0]["requirement_ids"] = ["other"]
+    parsed["sufficiency"]["facts"].append(
+        {
+            "requirement_id": "other",
+            "status": "supported",
+            "claim_indices": [0],
+            "support": parsed["answer"]["claims"][0]["support"],
+            "reason": "The claim reports the other requested detail.",
+        }
+    )
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requirements,
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+
+
+def test_uncovered_requested_fact_repairs_answer_to_abstention(source):
+    value = draft(source.chunk.text)
+    requirements = [
+        *requested_facts(),
+        RequestedFact(
+            id="baseline",
+            question_quote="baseline accuracy",
+            request="What was the baseline accuracy?",
+            conditions=["baseline", "accuracy"],
+        ),
+    ]
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["facts"].append(
+        {
+            "requirement_id": "baseline",
+            "status": "missing",
+            "claim_indices": [],
+            "support": [],
+            "reason": "No baseline accuracy is reported.",
+        }
+    )
+    answer, _, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requirements,
+        question="What was the test accuracy and baseline accuracy?",
+    )
+    assert answer.status == "insufficient_evidence"
+    assert answer.claims == []
+    assert answer.short_answer == "unanswerable"
+    assert "baseline" in answer.missing_evidence
+    assert not witnesses["sufficiency"]["accepted"]
 
 
 def test_real_witness_in_available_but_unlinked_source_does_not_certify_fact(source):

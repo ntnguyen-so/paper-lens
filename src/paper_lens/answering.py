@@ -20,6 +20,7 @@ from .grounding import (
     GroundedDraft,
     GroundingReview,
     RequestedFact,
+    claim_requirement_gaps,
     review_answer,
     validate_grounding,
     validate_requested_facts,
@@ -41,11 +42,16 @@ source quotation proving the claim. Preserve whitespace or normalize it only;
 do not use ellipses, paraphrases or invented quotations. Cite primary experimental
 passages for reported measurements. Related-work text may establish descriptions
 or comparative references, attributed to the citing paper.
-First enumerate requested_facts from the ORIGINAL question: separate every requested
-comparison side and fact, preserving its dataset, metric, split, unit, baseline and
-other conditions. Each fact needs a unique short ID, a faithful request, its
-conditions and a verbatim question_quote from the question field (whitespace
-normalization only). The rewritten query clarifies context, not the user's scope.
+First enumerate requested_facts from the ORIGINAL question: include every explicit
+clause, entity, comparison side, metric, dataset, unit, baseline, qualifier and
+condition that affects the answer. Give each independently answerable obligation
+its own fact; do not merge away requested distinctions or substitute an adjacent
+fact. Every answered claim must include requirement_ids naming the checklist facts
+it directly answers; when status is answered, every checklist fact must be covered
+by at least one claim.
+Each fact needs a unique short ID, a faithful request, its conditions and a verbatim
+question_quote from the question field (whitespace normalization only). The
+rewritten query clarifies context, not the user's scope.
 Return this checklist even when evidence is insufficient. Related information is
 not evidence for the requested fact. Never infer No from an unsupported premise.
 Match the granularity asked: quantities, settings and frequencies need an actual
@@ -459,13 +465,23 @@ class AnswerService:
             )
         generation_start = time.perf_counter()
 
-        def decode_draft(parsed: object) -> tuple[AnswerDraft, list[RequestedFact]]:
+        def decode_draft(
+            parsed: object,
+        ) -> tuple[AnswerDraft, list[RequestedFact], dict]:
             try:
                 public = (
                     {key: value for key, value in parsed.items() if key != "requested_facts"}
                     if isinstance(parsed, dict)
                     else parsed
                 )
+                if isinstance(public, dict):
+                    claims = public.get("claims")
+                    if isinstance(claims, list) and all(
+                        isinstance(claim, dict) for claim in claims
+                    ):
+                        public = {**public, "claims": [dict(claim) for claim in claims]}
+                        for claim in public["claims"]:
+                            claim.pop("requirement_ids", None)
                 answer = AnswerDraft.model_validate(public)
                 validate_grounding(answer, selected)
                 grounded = GroundedDraft.model_validate(parsed)
@@ -474,7 +490,20 @@ class AnswerService:
                     "schema_violation", "The answer did not match the grounded draft schema"
                 ) from error
             validate_requested_facts(grounded.requested_facts, question)
-            return answer, grounded.requested_facts
+            try:
+                uncovered = claim_requirement_gaps(grounded, grounded.requested_facts)
+            except ValueError as error:
+                raise InferenceError("schema_violation", str(error)) from error
+            if grounded.status == "answered" and uncovered:
+                raise InferenceError(
+                    "schema_violation",
+                    "Final claims do not cover requested facts: " + ", ".join(uncovered),
+                )
+            return (
+                answer,
+                grounded.requested_facts,
+                grounded.model_dump(exclude={"requested_facts"}),
+            )
 
         response = await call(
             "answer",
@@ -507,7 +536,7 @@ class AnswerService:
                 "note": "UTF-8 source payload bound, not an asserted generator-token count.",
             },
         }
-        draft, requested_facts = decode_draft(response.parsed)
+        draft, requested_facts, grounded_draft = decode_draft(response.parsed)
         audit["requested_facts"] = [fact.model_dump(mode="json") for fact in requested_facts]
         valid_ids = {item.chunk.id for item in selected}
         if draft.status == "answered" and (
@@ -543,7 +572,7 @@ class AnswerService:
                         {
                             "question": question,
                             "resolved_query": resolved,
-                            "draft": draft.model_dump(mode="json"),
+                            "draft": grounded_draft,
                             "requested_facts": audit["requested_facts"],
                             "evidence": evidence,
                             "numeric_anchor_warnings": witnesses["numeric_anchor_warnings"],
