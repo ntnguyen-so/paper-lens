@@ -371,8 +371,7 @@ async def run(
             "review_model": review_model or model,
             "case_ids": [case.id for case in cases],
             "count_limit": count,
-            "context_policy": "16 for one selected paper, 24 for multiple; otherwise 8; "
-            "32000 bytes",
+            "context_policy": "12 per selected paper, at most 24; otherwise 8; 32000 bytes",
         },
     )
     metadata["sources"] = source_hashes()

@@ -85,7 +85,7 @@ def test_changed_source_across_queries_is_not_merged():
 
 @pytest.mark.parametrize(
     "scope,limit",
-    [(None, 8), (["a"], 16), (["a", "a"], 16), (["a", "b"], 24), (["a", "b", "c", "d"], 24)],
+    [(None, 8), (["a"], 12), (["a", "a"], 12), (["a", "b"], 24), (["a", "b", "c", "d"], 24)],
 )
 async def test_context_budget_scales_with_distinct_explicit_sources_for_the_flat_control(
     scope, limit
