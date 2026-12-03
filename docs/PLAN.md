@@ -80,6 +80,10 @@ retrieved paper evidence. Conversation history is context, not a cited source.
 | Source | What I verified | Decision for this project |
 | --- | --- | --- |
 | Stanford CS224G 2026 | The schedule covers iteration, evaluation, deployment, observability, context engineering and finding the binding constraint. | Ship a vertical slice, measure failures, then improve one stage at a time. |
+| [Anthropic: Building Effective Agents](https://www.anthropic.com/research/building-effective-agents) | Workflows are agentic systems with predefined code paths; start with the simplest solution and add complexity only when evaluation shows a benefit. | Use one bounded workflow, not role-playing agents or an open-ended loop. |
+| [LangGraph: Agentic RAG](https://docs.langchain.com/oss/python/langgraph/agentic-rag) | The reference flow routes retrieval, grades evidence and either answers or performs a bounded corrective retrieval. | Route simple/planned retrieval explicitly; allow one deterministic correction for missing comparison evidence, then abstain. |
+| [Azure: Agentic Retrieval](https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-overview) | A retrieval planner decomposes questions into subqueries, executes retrieval, merges grounding, and returns references plus an activity log. | Keep the 1-3 intent planner, typed paper scopes, deterministic fusion and an auditable retrieval trace. |
+| [OpenAI: Evaluation Best Practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices) | Use task-specific evals, log outcomes and calibrate automated graders against human references. | Preserve every attempt and stop reason; gate answerability, evidence coverage, errors, latency and independent judge agreement. |
 | PaperQA2 | Its documentation describes scientific-paper QA with citations, evidence preparation and optional iterative search. Its core source keeps context tied to a source text and document. | Preserve source identity through retrieval and answering; start with original passages before testing LLM summaries or iterative search. |
 | Sentence Transformers | The retrieve-and-rerank example separates efficient candidate retrieval from a more expensive cross-encoder. | Evaluate reranking as an additional stage with its own quality and latency delta. |
 | BEIR | Its evaluation implementation separates retrieval from qrels-based NDCG, recall, precision and MAP; custom metrics include MRR. | Evaluate retrieval independently from the answer model and retain ranked results. |
@@ -103,7 +107,10 @@ latency and cost measurements, and a working source-inspection interface.
 Evidence and citation IDs will have clear types. Errors will remain visible.
 Data preparation will be resumable. Tests will cover behavior and failures.
 These decisions provide stronger engineering evidence than a large orchestration
-diagram or many nominal agents.
+diagram or many nominal agents. The delivered workflow is pragmatic agentic RAG:
+bounded model-directed query planning plus deterministic retrieval tools,
+correction, stopping, grounding and review. It does not need an agent framework
+or an open-ended autonomous loop.
 
 ### Build versus reuse
 

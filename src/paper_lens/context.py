@@ -1,4 +1,4 @@
-"""Bounded query planning and evidence selection, without an autonomous agent loop."""
+"""Bounded agentic retrieval: route, plan, search, correct once, then stop."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ class QueryPlan(BaseModel):
 
 
 def evidence_limit(paper_ids: list[str] | None) -> int:
-    return min(24, 8 * max(1, len(set(paper_ids or []))))
+    return min(24, 12 * len(set(paper_ids))) if paper_ids else 8
 
 
 PLAN_SYSTEM = """Plan evidence retrieval for a research question, not its answer.
@@ -60,31 +60,40 @@ not incidental experimental details.
 The source catalog is a search hint, not proof that any result answers the question."""
 
 
-def needs_plan(question: str, hits: list[SearchHit]) -> bool:
+def planning_reason(
+    question: str, hits: list[SearchHit], paper_ids: list[str] | None = None
+) -> str | None:
     explicit_comparison = re.search(
         r"\b(compare|comparison|versus|vs\.?|both|between)\b", question, re.I
     )
     if explicit_comparison:
-        return True
+        return "explicit_comparison"
+    if paper_ids and len(set(paper_ids)) > 1:
+        return "multiple_selected_papers"
     if len({hit.chunk.paper_id for hit in hits}) < 2:
-        return False
-    return bool(
+        return None
+    if bool(
         len(question.split()) >= 7
         or re.search(
             r"\b(compare|comparison|versus|vs\.?|both|between|which|whose)\b", question, re.I
         )
-    )
+    ):
+        return "multi_source_question"
+    return None
 
 
-def _overlap(left: str, right: str) -> float:
-    a, b = set(re.findall(r"\w+", left.casefold())), set(re.findall(r"\w+", right.casefold()))
-    return len(a & b) / min(len(a), len(b)) if a and b else 0
+def needs_plan(question: str, hits: list[SearchHit]) -> bool:
+    return planning_reason(question, hits) is not None
 
 
 def select_evidence(
-    rankings: list[list[SearchHit]], *, limit: int = 8, max_per_paper: int = 4
+    rankings: list[list[SearchHit]],
+    *,
+    limit: int = 8,
+    max_per_paper: int = 4,
+    required_papers: set[str] | None = None,
 ) -> tuple[list[SearchHit], dict]:
-    """Reserve useful slots per intent, then fill by RRF with overlap/source diversity."""
+    """Reserve slots per intent, then fill by RRF without repeated source passages."""
     fused: dict[str, float] = {}
     candidates: dict[str, SearchHit] = {}
     for ranking in rankings:
@@ -105,7 +114,7 @@ def select_evidence(
             return False
         if any(
             previous.chunk.paper_id == hit.chunk.paper_id
-            and _overlap(previous.chunk.text, hit.chunk.text) > 0.88
+            and " ".join(previous.chunk.text.split()) == " ".join(hit.chunk.text.split())
             for previous in selected
         ):
             skipped.add(hit.chunk.id)
@@ -113,6 +122,12 @@ def select_evidence(
         selected.append(hit.model_copy(deep=True))
         counts[hit.chunk.paper_id] += 1
         return True
+
+    ordered = sorted(candidates.values(), key=lambda hit: (-fused[hit.chunk.id], hit.chunk.id))
+    for paper_id in sorted(required_papers or set()):
+        candidate = next((hit for hit in ordered if hit.chunk.paper_id == paper_id), None)
+        if candidate is not None:
+            take(candidate, enforce_diversity=False)
 
     # The original whole question contributes to ranking, not a separate source quota.
     intent_rankings = rankings[1:] if len(rankings) > 1 else rankings
@@ -124,7 +139,6 @@ def select_evidence(
             for hit in eligible:
                 if take(hit, enforce_diversity=False):
                     break
-    ordered = sorted(candidates.values(), key=lambda hit: (-fused[hit.chunk.id], hit.chunk.id))
     for diverse in (True, False):
         for hit in ordered:
             if len(selected) >= limit:
@@ -222,7 +236,13 @@ async def gather_evidence(
     rankings = [initial.hits]
     intents: list[SearchIntent] = []
     comparison = False
-    if needs_plan(question, initial.hits) or (paper_ids and len(set(paper_ids)) > 1):
+    reason = planning_reason(question, initial.hits, paper_ids)
+    trace["route"] = {
+        "kind": "planned_retrieval" if reason else "direct_retrieval",
+        "reason": reason or "simple_question",
+        "bounded": True,
+    }
+    if reason:
         catalog: dict[str, str] = {}
         for hit in initial.hits[:30]:
             catalog.setdefault(hit.chunk.paper_id, hit.chunk.title)
@@ -277,6 +297,8 @@ async def gather_evidence(
                 intents.append(intent)
         trace["plan"] = plan.model_dump(mode="json")
         trace["intent_retrieval"] = []
+        trace["corrective_retrieval"] = []
+        corrected_scopes: set[str] = set()
         for intent in intents:
             retrieval = await asyncio.to_thread(
                 index.retrieve,
@@ -287,14 +309,68 @@ async def gather_evidence(
             )
             rankings.extend(_branch_rankings(retrieval))
             trace["intent_retrieval"].append(retrieval.trace)
+            if comparison and not retrieval.hits and intent.paper_id is not None:
+                correction_mode = "hybrid" if mode == "rerank" else mode
+                correction = await asyncio.to_thread(
+                    index.retrieve,
+                    question,
+                    mode=correction_mode,
+                    limit=50,
+                    paper_ids=[intent.paper_id],
+                )
+                rankings.extend(_branch_rankings(correction))
+                corrected_scopes.add(intent.paper_id)
+                trace["corrective_retrieval"].append(
+                    {
+                        "reason": "empty_scoped_intent",
+                        "paper_id": intent.paper_id,
+                        "query": question,
+                        "mode": correction_mode,
+                        "trace": correction.trace,
+                    }
+                )
+        if comparison:
+            represented = {hit.chunk.paper_id for ranking in rankings for hit in ranking}
+            for paper_id in dict.fromkeys(paper_ids or []):
+                if paper_id in represented or paper_id in corrected_scopes:
+                    continue
+                correction_mode = "hybrid" if mode == "rerank" else mode
+                correction = await asyncio.to_thread(
+                    index.retrieve,
+                    question,
+                    mode=correction_mode,
+                    limit=50,
+                    paper_ids=[paper_id],
+                )
+                rankings.extend(_branch_rankings(correction))
+                represented.update(hit.chunk.paper_id for hit in correction.hits)
+                trace["corrective_retrieval"].append(
+                    {
+                        "reason": "missing_selected_paper",
+                        "paper_id": paper_id,
+                        "query": question,
+                        "mode": correction_mode,
+                        "trace": correction.trace,
+                    }
+                )
     if not intents and mode == "hybrid":
         rankings.extend(_branch_rankings(initial))
     hits, selection = select_evidence(
         rankings,
         limit=limit,
         max_per_paper=max(4, limit // len(intents)) if len(intents) > 1 else limit,
+        required_papers=set(paper_ids or []) if comparison else None,
     )
     selection["strategy"] = "per_intent_branch_reservation" if mode == "hybrid" else "per_intent"
     selection["discovery_ranking_in_fusion"] = not comparison
     trace["selection"] = selection
+    required_papers = set(paper_ids or []) if comparison else set()
+    selected_papers = {hit.chunk.paper_id for hit in hits}
+    missing_papers = sorted(required_papers - selected_papers)
+    trace["evidence_gate"] = {
+        "required_selected_papers": sorted(required_papers),
+        "missing_selected_papers": missing_papers,
+        "passed": not missing_papers,
+        "action": "generate" if not missing_papers else "abstain",
+    }
     return RetrievalResult(hits=hits, trace=trace)

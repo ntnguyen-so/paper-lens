@@ -38,6 +38,13 @@ The Python SDK controls the CLI runtime; it does not turn Copilot into a raw
 provider API. Internal HTTP retry details and backend cache behavior remain
 uncontrolled. Local schema validation is distinct from native structured output.
 
+The SDK also sends a structural response schema to the pinned runtime. Provider
+support differs: a full review schema exposed an actual Haiku rejection of
+`maxItems`. The wire schema now uses the common structural subset; the full
+authored schema, including length and numeric bounds, stays in the instructions
+and local validation. Native schema requests improve formatting, not factual
+correctness, and do not establish provider-level token constraints.
+
 The lazy application wrapper retires a failed runtime before another request
 can start one. If the owned runtime cannot be closed, subsequent requests stay
 blocked until cleanup succeeds or the application is restarted. Answer failures

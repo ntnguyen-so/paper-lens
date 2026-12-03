@@ -474,6 +474,12 @@ def create_app(
                         "generator_unavailable",
                         "The configured provider is unavailable.",
                     )
+                elif error.code == "context_limit":
+                    status_code, code, message = (
+                        503,
+                        "evidence_unavailable",
+                        "Matching passages exceed the evidence budget. Rebuild bounded passages.",
+                    )
                 else:
                     status_code, code, message = (
                         502,
@@ -481,12 +487,27 @@ def create_app(
                         "The generator could not return a validated answer. Please retry.",
                     )
                 log_failure(code, error, request, audit)
-                app.state.generator_ready = False
-                app.state.provider_observed = {
-                    "at": time.time(),
-                    "success": False,
-                    "kind": "generation_attempt",
+                content_failure = error.code in {
+                    "malformed_json",
+                    "schema_violation",
+                    "invalid_support",
+                    "invalid_review",
+                    "invalid_citations",
+                    "invalid_abstention",
+                    "invalid_query",
+                    "invalid_plan",
+                    "output_limit",
+                    "incomplete_response",
                 }
+                # Rejected model content does not make the provider unreachable.
+                if error.code != "context_limit":
+                    app.state.generator_ready = content_failure
+                    app.state.provider_observed = {
+                        "at": time.time(),
+                        "success": False,
+                        "kind": "output_validation" if content_failure else "generation_attempt",
+                        "error_code": error.code,
+                    }
                 raise fail(status_code, code, message) from None
             except Exception as error:
                 log_failure("generation_failed", error, request, audit)

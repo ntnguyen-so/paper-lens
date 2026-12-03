@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from paper_lens.context import gather_evidence, needs_plan, select_evidence
+from paper_lens.context import gather_evidence, needs_plan, planning_reason, select_evidence
 from paper_lens.inference import InferenceError
 from paper_lens.models import Chunk, RetrievalResult, SearchHit
 
@@ -41,13 +41,41 @@ def test_missing_comparison_subject_still_gets_an_independent_search_plan():
     assert not needs_plan("What was the test accuracy?", [hit("only-a", "a")])
 
 
-def test_overlapping_passages_do_not_displace_distinct_evidence():
+def test_agentic_route_reason_is_explicit_and_bounded():
+    assert planning_reason("Compare both papers.", [hit("a", "a")]) == "explicit_comparison"
+    assert (
+        planning_reason("What was reported?", [hit("a", "a")], ["a", "b"])
+        == "multiple_selected_papers"
+    )
+    assert planning_reason("What was reported?", [hit("a", "a")]) is None
+
+
+def test_repeated_passages_do_not_displace_distinct_evidence():
     original = hit("a", "p", "red blue green yellow orange purple white black")
-    duplicate = hit("b", "p", "red blue green yellow orange purple white black extra")
+    duplicate = hit("b", "p", "red blue green yellow orange\npurple white black")
     distinct = hit("c", "p", "A different result on another held-out dataset.")
     selected, trace = select_evidence([[original, duplicate, distinct]], limit=2)
     assert [item.chunk.id for item in selected] == ["a", "c"]
     assert trace["overlap_dropped_ids"] == ["b"]
+
+
+def test_similar_experiments_keep_distinct_measurements_and_conditions():
+    original = hit("a", "p", "The model reaches 95 percent accuracy on the validation split.")
+    different_value = hit(
+        "b", "p", "The model reaches 94 percent accuracy on the validation split."
+    )
+    different_split = hit("c", "p", "The model reaches 95 percent accuracy on the test split.")
+    selected, trace = select_evidence([[original, different_value, different_split]], limit=3)
+    assert selected == [original, different_value, different_split]
+    assert trace["overlap_dropped_ids"] == []
+
+
+def test_required_comparison_papers_receive_a_slot_when_candidates_exist():
+    dominant = [hit(f"a-{number}", "a") for number in range(30)]
+    minority = hit("b-answer", "b")
+    selected, _ = select_evidence([[*dominant, minority]], limit=24, required_papers={"a", "b"})
+    assert len(selected) == 24
+    assert minority in selected
 
 
 def test_changed_source_across_queries_is_not_merged():
@@ -57,7 +85,7 @@ def test_changed_source_across_queries_is_not_merged():
 
 @pytest.mark.parametrize(
     "scope,limit",
-    [(None, 8), (["a"], 8), (["a", "a"], 8), (["a", "b"], 16), (["a", "b", "c", "d"], 24)],
+    [(None, 8), (["a"], 12), (["a", "a"], 12), (["a", "b"], 24), (["a", "b", "c", "d"], 24)],
 )
 async def test_context_budget_scales_with_distinct_explicit_sources_for_the_flat_control(
     scope, limit
@@ -258,3 +286,53 @@ async def test_explicit_scope_supplies_catalog_subject_missing_from_initial_rank
         model="test",
     )
     assert {item.chunk.paper_id for item in result.hits} == {"a", "b"}
+
+
+async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["paper_ids"]))
+            if options["paper_ids"] == ["b"] and query == "Compare both papers.":
+                return RetrievalResult(hits=[hit("b-corrected", "b")], trace={"mode": "bm25"})
+            if options["paper_ids"] == ["b"]:
+                return RetrievalResult(hits=[], trace={"mode": "bm25"})
+            return RetrievalResult(hits=[hit("a", "a")], trace={"mode": "bm25"})
+
+        def list_papers(self, **_options):
+            return [SimpleNamespace(id=paper, title=paper) for paper in ("a", "b")]
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {"query": "First result?", "paper_id": "a"},
+                    {"query": "Second result?", "paper_id": "b"},
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "Compare both papers.",
+        mode="bm25",
+        paper_ids=["a", "b"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+    assert calls.count(("Compare both papers.", ["b"])) == 1
+    assert {item.chunk.paper_id for item in result.hits} == {"a", "b"}
+    assert result.trace["route"]["kind"] == "planned_retrieval"
+    assert result.trace["corrective_retrieval"] == [
+        {
+            "reason": "empty_scoped_intent",
+            "paper_id": "b",
+            "query": "Compare both papers.",
+            "mode": "bm25",
+            "trace": {"mode": "bm25"},
+        }
+    ]
+    assert result.trace["evidence_gate"]["passed"]

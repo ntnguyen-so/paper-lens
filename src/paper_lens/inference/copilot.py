@@ -25,17 +25,20 @@ from .contracts import (
     InferenceError,
     InferenceRequest,
     InferenceResponse,
+    canonical,
+    strict_wire_schema,
     validate_content,
 )
 
 CAPABILITIES = {
     "text": True,
     "system_message": "replace_requested",
-    "json_schema": "prompt_guidance_and_local_validation",
+    "json_schema": "runtime_response_format_and_local_validation",
     "conversation": "fresh_session_per_request",
     "tools": False,
     "streaming_api": False,
-    "native_structured_output": False,
+    "native_structured_output": True,
+    "provider_token_level_constraint": "unverified",
     "sampling_controls": False,
     "max_output_tokens": False,
     "reasoning_effort": "catalog_validated_when_supplied",
@@ -413,6 +416,8 @@ class CopilotProvider:
 
     async def generate(self, request: InferenceRequest) -> InferenceResponse:
         system, user, validator = request.prepared()
+        authored_schema = request.authored_response_schema()
+        wire_schema = strict_wire_schema(authored_schema) if authored_schema is not None else None
         async with self._lock:
             if self._client is None or self._poisoned:
                 raise InferenceError("lifecycle", "Provider is closed or unsafe to reuse")
@@ -443,6 +448,12 @@ class CopilotProvider:
                 "dispatched": False,
                 "session_deleted": False,
                 "adapter_attempts": 0,
+                "runtime_response_schema_requested": wire_schema is not None,
+                "runtime_response_schema_sha256": hashlib.sha256(
+                    canonical(wire_schema).encode("utf-8")
+                ).hexdigest()
+                if wire_schema is not None
+                else None,
                 "started_at": datetime.now(UTC).isoformat(),
                 "cache_mode": "no_application_result_cache_backend_cache_uncontrolled",
             }
@@ -464,7 +475,10 @@ class CopilotProvider:
                     receipt["dispatched"] = True
                     receipt["adapter_attempts"] = 1
                     response = await session.send_and_wait(
-                        user, timeout=request.timeout_seconds, agent_mode="interactive"
+                        user,
+                        timeout=request.timeout_seconds,
+                        agent_mode="interactive",
+                        response_schema=wire_schema,
                     )
                     completed = True
                     receipt["observed_model"] = audit.verify(request.model)

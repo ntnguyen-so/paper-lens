@@ -20,7 +20,15 @@ from paper_lens import operations as operations_module
 from paper_lens import service_provider
 from paper_lens.app import create_app
 from paper_lens.inference import InferenceError
-from paper_lens.operations import COOKIE, Admission, Metrics, Operations, Settings, usage_totals
+from paper_lens.operations import (
+    COOKIE,
+    Admission,
+    Metrics,
+    Operations,
+    Settings,
+    unknown_usage_calls,
+    usage_totals,
+)
 
 ALICE = "a" * 40
 BOB = "b" * 40
@@ -591,7 +599,13 @@ def test_persistent_bounded_metrics_and_structured_logs_do_not_capture_content(t
     assert sum(group["input_tokens"] for group in snapshot["groups"]) == 28
 
 
-def test_outer_timeout_preserves_prior_reported_usage_and_unknown_attempts(tmp_path):
+@pytest.mark.parametrize(
+    ("dispatch", "unknown"),
+    [({}, 1), ({"dispatched": False}, 0), ({"dispatched": True}, 1)],
+)
+def test_outer_timeout_preserves_prior_reported_usage_and_unknown_attempts(
+    tmp_path, dispatch, unknown
+):
     audits = []
 
     class PreviouslyObserved:
@@ -602,7 +616,7 @@ def test_outer_timeout_preserves_prior_reported_usage_and_unknown_attempts(tmp_p
             try:
                 await asyncio.Event().wait()
             except asyncio.CancelledError:
-                calls.append({"phase": "answer", "error_class": "cancelled"})
+                calls.append({"phase": "answer", "error_class": "cancelled", **dispatch})
                 raise
 
     config = configuration(tmp_path, answer_timeout=0.02)
@@ -624,7 +638,7 @@ def test_outer_timeout_preserves_prior_reported_usage_and_unknown_attempts(tmp_p
             "SELECT status,input_tokens,output_tokens,unknown_usage_calls FROM requests "
             "WHERE route='/api/ask' ORDER BY id"
         ).fetchall()
-    assert rows == [(504, 12, 3, 1), (504, 12, 3, 1)]
+    assert rows == [(504, 12, 3, unknown), (504, 12, 3, unknown)]
     assert "private-question" not in repr(rows)
 
 
@@ -716,6 +730,36 @@ async def test_caller_cancellation_propagates_and_records_prior_usage(tmp_path):
 )
 def test_usage_normalizes_copilot_and_service_contracts_without_inventing_counts(usage, expected):
     assert usage_totals({"calls": [{"usage": usage}]}) == expected
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ({"dispatched": False, "error_class": "timeout"}, 0),
+        ({"dispatched": False, "usage": {"prompt_tokens": 1}}, 0),
+        ({"dispatched": True}, 1),
+        (
+            {
+                "dispatched": True,
+                "inference_calls_observed": 0,
+                "usage": [],
+                "events": {"model.call_start": 1, "session.error": 1},
+            },
+            1,
+        ),
+        ({"dispatched": None}, 1),
+        ({"dispatched": 0}, 1),
+        ({"dispatched": "false"}, 1),
+        ({"error_class": "cancelled"}, 1),
+        (None, 1),
+        ("malformed", 1),
+        ({"usage": {"prompt_tokens": 0, "completion_tokens": 0}}, 0),
+    ],
+)
+def test_unknown_usage_excludes_only_explicitly_undispatched_attempts(call, expected):
+    observed = {"usage": {"prompt_tokens": 12, "completion_tokens": 3}}
+    ledger = {"calls": [observed, call]}
+    assert unknown_usage_calls(ledger) == expected
 
 
 async def test_usage_metric_schema_migrates_existing_rows_without_inventing_call_ledgers(tmp_path):

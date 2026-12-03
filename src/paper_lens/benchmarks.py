@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import re
 import tarfile
+from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from pydantic import Field
@@ -30,6 +32,7 @@ class HumanCase(EvalCase):
     original_split: str
     answers: list[str] = Field(min_length=1)
     evidence_groups: list[list[Evidence]] = Field(default_factory=list)
+    provenance: dict[str, Any] = Field(default_factory=dict)
 
 
 def sha256(path: Path) -> str:
@@ -379,6 +382,650 @@ def prepare(source: Path, output: Path, database: Path) -> dict:
         ],
     }
     _write(output / "manifest.json", manifest)
+    return manifest
+
+
+PRODUCTION_SEED = "paper-lens-production-v4"
+
+
+def _production_order(value: str) -> str:
+    return hashlib.sha256(f"{PRODUCTION_SEED}:{value}".encode()).hexdigest()
+
+
+def _family(paper_id: str) -> str:
+    return re.sub(r"v\d+$", "", paper_id.removeprefix("qasper:"))
+
+
+def _agreement(answers: list[dict]) -> dict:
+    negative = sum(answer["unanswerable"] for answer in answers)
+    return {
+        "judgments": len(answers),
+        "answerable": len(answers) - negative,
+        "unanswerable": negative,
+        "unanimous_available": bool(answers) and negative in (0, len(answers)),
+        "multiple_annotators": len(answers) > 1,
+    }
+
+
+def _production_source(
+    source: Path,
+    *,
+    members: tuple[str, ...] = ("qasper-train-v0.3.json", "qasper-dev-v0.3.json"),
+) -> list[tuple[str, str, dict, dict]]:
+    rows: list[tuple[str, str, dict, dict]] = []
+    with tarfile.open(source) as archive:
+        for filename in members:
+            member = archive.extractfile(filename)
+            if member is None:
+                raise ValueError(f"Missing official QASPER member {filename}")
+            for paper_id, document in json.load(member).items():
+                rows.extend((filename, paper_id, document, qa) for qa in document["qas"])
+    ids = [row[3]["question_id"] for row in rows]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate upstream QASPER question ID")
+    return rows
+
+
+def audit_qasper_annotations(source: Path, exclusions: list[Path]) -> dict:
+    """Audit historical labels without exposing any question or answer text."""
+    rows = _production_source(source)
+    lookup = {row[3]["question_id"]: row[3] for row in rows}
+    historical = {}
+    for path in exclusions:
+        counts: Counter[str] = Counter()
+        for line in path.read_text("utf-8").splitlines():
+            case = HumanCase.model_validate_json(line)
+            if case.dataset != "qasper":
+                continue
+            qa = lookup[case.original_id]
+            answers = [item["answer"] for item in qa["answers"]]
+            agreement = _agreement(answers)
+            label = "positive" if case.answerable else "negative"
+            counts[f"{case.split}_{label}_{len(answers)}_judgments"] += 1
+            if not agreement["unanimous_available"]:
+                counts["mixed_or_empty_annotations"] += 1
+            elif bool(agreement["answerable"]) != case.answerable:
+                counts["frozen_label_mismatch"] += 1
+        historical[str(path)] = dict(sorted(counts.items()))
+    return {
+        "source_sha256": sha256(source),
+        "construction": "All available annotator answerability judgments must agree; "
+        "not any-annotator or majority labeling. A single judgment passes this rule.",
+        "historical": historical,
+        "interpretation": "Historical negative labels are original human judgments, not proof "
+        "that a fact is absent. Sparse annotation, semantic ambiguity and model errors remain "
+        "possible; no historical case is relabeled or rewritten.",
+    }
+
+
+def _production_case(
+    row: tuple[str, str, dict, dict], split: Literal["dev", "test"], encoder: Any
+) -> tuple[HumanCase, tuple[Paper, list[Chunk]]] | None:
+    filename, paper_id, document, qa = row
+    annotations = [item["answer"] for item in qa["answers"]]
+    agreement = _agreement(annotations)
+    if not agreement["unanimous_available"]:
+        return None
+    answerable = bool(agreement["answerable"])
+    paper = Paper(
+        id=f"qasper:{paper_id}",
+        title=document["title"],
+        abstract=document["abstract"],
+        license=LICENSES["qasper"],
+        source_url=f"https://arxiv.org/abs/{paper_id}",
+        topic="qasper_benchmark",
+        status="parsed",
+    )
+    paragraphs = [("Abstract", document["abstract"])] + [
+        (section["section_name"], paragraph)
+        for section in document["full_text"]
+        for paragraph in section["paragraphs"]
+        if paragraph.strip()
+    ]
+    chunks = _paragraph_chunks(paper, paragraphs, encoder)
+    groups, references = [], []
+    for answer in annotations:
+        reference = _reference(answer)
+        if not reference:
+            continue
+        if not answerable:
+            references.append(reference)
+            continue
+        group = []
+        for evidence in answer["evidence"]:
+            if evidence.startswith("FLOAT SELECTED") or not any(
+                normalize(evidence) in normalize(chunk.text) for chunk in chunks
+            ):
+                break
+            group.append(Evidence(paper_id=paper.id, quote=evidence))
+        else:
+            if group:
+                groups.append(group)
+                references.append(reference)
+    if not references or (answerable and not groups):
+        return None
+    references = list(dict.fromkeys(references))
+    case = HumanCase(
+        id=f"{split}-production-qasper-{qa['question_id']}",
+        original_id=qa["question_id"],
+        original_split=filename,
+        dataset="qasper",
+        split=split,
+        kind="scientific_qa" if answerable else "insufficient",
+        question=qa["question"],
+        paper_ids=[paper.id] if answerable else [],
+        scope_paper_ids=[paper.id],
+        evidence=groups[0] if groups else [],
+        evidence_groups=groups,
+        answers=references,
+        expected_points=references,
+        answerable=answerable,
+        annotation=Annotation(
+            method="QASPER_v0.3_original_NLP_practitioner_annotations",
+            reviewed_by_human=True,
+        ),
+        provenance={
+            "source_family": _family(paper_id),
+            "annotation_agreement": agreement,
+            "original_annotations": annotations,
+        },
+    )
+    return case, (paper, chunks)
+
+
+def prepare_production(
+    source: Path,
+    exclusions: list[Path],
+    output: Path,
+    database: Path,
+    *,
+    dev_per_label: int = 30,
+    test_per_label: int = 60,
+    dev_pairs: int = 10,
+    test_pairs: int = 20,
+    encoder: Any = None,
+) -> dict:
+    """Freeze original QASPER and honestly derived pairs without observing model outcomes."""
+    if output.exists() or database.exists():
+        raise FileExistsError("Production preparation requires fresh output and database paths")
+    if min(dev_per_label, test_per_label, dev_pairs, test_pairs) < 1:
+        raise ValueError("Every production cohort quota must be positive")
+    audit = audit_qasper_annotations(source, exclusions)
+    excluded = {
+        _family(paper_id)
+        for path in exclusions
+        for line in path.read_text("utf-8").splitlines()
+        for paper_id in (lambda case: case.paper_ids + (case.scope_paper_ids or []))(
+            HumanCase.model_validate_json(line)
+        )
+        if paper_id.startswith("qasper:")
+    }
+    families: dict[str, list[tuple[str, str, dict, dict]]] = defaultdict(list)
+    excluded_questions: Counter[str] = Counter()
+    for row in _production_source(source):
+        family = _family(row[1])
+        if family in excluded:
+            continue
+        agreement = _agreement([item["answer"] for item in row[3]["answers"]])
+        if not agreement["unanimous_available"]:
+            excluded_questions["mixed_or_empty_annotations"] += 1
+            continue
+        families[family].append(row)
+    partitions: dict[str, list[str]] = defaultdict(list)
+    for family, rows in sorted(families.items()):
+        negative = any(row[3]["answers"][0]["answer"]["unanswerable"] for row in rows)
+        # Assign entire families before selecting a question; never recycle rejected families.
+        if negative:
+            split = "dev" if int(_production_order("split:" + family), 16) % 3 == 0 else "test"
+            partition = f"original_{split}_negative"
+        else:
+            bucket = int(_production_order("positive:" + family), 16) % 5
+            partition = (
+                "original_dev_positive",
+                "original_test_positive",
+                "original_test_positive",
+                "pairs_dev",
+                "pairs_test",
+            )[bucket]
+        partitions[partition].append(family)
+    quotas = {
+        "original_dev_negative": dev_per_label,
+        "original_test_negative": test_per_label,
+        "original_dev_positive": dev_per_label,
+        "original_test_positive": test_per_label,
+        "pairs_dev": 2 * dev_pairs,
+        "pairs_test": 2 * test_pairs,
+    }
+    available = {key: len(partitions[key]) for key in quotas}
+    if any(available[key] < count for key, count in quotas.items()):
+        raise ValueError(f"Insufficient independent QASPER families: {available}; quotas={quotas}")
+    encoder = encoder if encoder is not None else load_encoder(threads=2)
+    selections: dict[str, list[HumanCase]] = defaultdict(list)
+    corpus = {}
+    for partition, quota in quotas.items():
+        selected_split: Literal["dev", "test"] = "dev" if "_dev" in partition else "test"
+        for family in sorted(partitions[partition], key=_production_order):
+            candidates = sorted(
+                families[family], key=lambda row: _production_order(row[3]["question_id"])
+            )
+            for row in candidates:
+                negative = row[3]["answers"][0]["answer"]["unanswerable"]
+                if negative != partition.endswith("_negative"):
+                    continue
+                built = _production_case(row, selected_split, encoder)
+                if built is None:
+                    excluded_questions[f"{partition}_no_complete_text_evidence"] += 1
+                    continue
+                case, document = built
+                case.provenance["selection_partition"] = partition
+                selections[partition].append(case)
+                corpus[document[0].id] = document
+                break
+            if len(selections[partition]) == quota:
+                break
+        if len(selections[partition]) != quota:
+            raise ValueError(
+                f"Insufficient text-evidence-resolvable {partition}: "
+                f"{len(selections[partition])}/{quota}; family availability={available}"
+            )
+    original = [
+        case
+        for partition, cases in selections.items()
+        if partition.startswith("original_")
+        for case in cases
+    ]
+    pairs = []
+    for pair_split in ("dev", "test"):
+        members = selections[f"pairs_{pair_split}"]
+        for number in range(0, len(members), 2):
+            first, second = members[number : number + 2]
+            first_paper, second_paper = (corpus[case.paper_ids[0]][0] for case in (first, second))
+            groups = [
+                left + right
+                for left, right in itertools.product(first.evidence_groups, second.evidence_groups)
+            ]
+            references = [
+                f"{left}; {right}"
+                for left, right in itertools.product(first.answers, second.answers)
+            ]
+            pairs.append(
+                HumanCase(
+                    id=f"{pair_split}-production-qasper-pair-{number // 2 + 1:02d}",
+                    split="dev" if pair_split == "dev" else "test",
+                    dataset="qasper_pairs",
+                    kind="scientific_cross",
+                    original_id=f"{first.original_id}:{second.original_id}",
+                    original_split=f"{first.original_split};{second.original_split}",
+                    question=(
+                        f'For "{first_paper.title}": {first.question} '
+                        f'For "{second_paper.title}": {second.question} '
+                        "Answer both parts and keep the papers' experimental settings separate."
+                    ),
+                    paper_ids=first.paper_ids + second.paper_ids,
+                    scope_paper_ids=first.paper_ids + second.paper_ids,
+                    evidence=groups[0],
+                    evidence_groups=groups,
+                    answers=references,
+                    expected_points=references,
+                    answerable=True,
+                    annotation=Annotation(
+                        method="programmatic_pairing_of_QASPER_human_answers",
+                        reviewed_by_human=False,
+                    ),
+                    provenance={
+                        "original_human_subquestions": [
+                            case.model_dump() for case in (first, second)
+                        ]
+                    },
+                )
+            )
+    selected_families = {
+        partition: sorted(case.provenance["source_family"] for case in cases)
+        for partition, cases in selections.items()
+    }
+    sets = {key: set(value) for key, value in selected_families.items()}
+    if any(left & right for left, right in itertools.combinations([excluded, *sets.values()], 2)):
+        raise ValueError("Source-family leakage in production selection")
+    output.mkdir(parents=True)
+    exports = {
+        "cases.jsonl": original,
+        "pairs.jsonl": pairs,
+        "dev-cases.jsonl": [case for case in original if case.split == "dev"],
+        "dev-pairs.jsonl": [case for case in pairs if case.split == "dev"],
+    }
+    for filename, cases in exports.items():
+        with (output / filename).open("x", encoding="utf-8", newline="\n") as stream:
+            for case in sorted(cases, key=lambda case: (case.split, _production_order(case.id))):
+                stream.write(case.model_dump_json() + "\n")
+    with (output / "corpus.jsonl").open("x", encoding="utf-8", newline="\n") as stream:
+        for paper_id in sorted(corpus):
+            paper, chunks = corpus[paper_id]
+            stream.write(
+                json.dumps(
+                    {
+                        "paper": paper.model_dump(),
+                        "chunks": [chunk.model_dump() for chunk in chunks],
+                    },
+                    ensure_ascii=True,
+                )
+                + "\n"
+            )
+    _write(output / "annotation-audit.json", audit)
+    family_proof = {
+        "excluded_historical_families": sorted(excluded),
+        "selected_families": selected_families,
+        "pairwise_intersections": {
+            f"{left}__{right}": len(sets[left] & sets[right])
+            for left, right in itertools.combinations(sets, 2)
+        },
+        "historical_intersections": {key: len(value & excluded) for key, value in sets.items()},
+    }
+    _write(output / "family-disjointness.json", family_proof)
+    manifest = {
+        "version": 4,
+        "derived": True,
+        "selection_seed": PRODUCTION_SEED,
+        "counts": {key: len(value) for key, value in selections.items()},
+        "papers": len(corpus),
+        "chunks": sum(len(chunks) for _, chunks in corpus.values()),
+        "available_partition_families_before_selection": available,
+        "annotation_judgment_counts": {
+            partition: dict(
+                sorted(
+                    Counter(
+                        str(case.provenance["annotation_agreement"]["judgments"]) for case in cases
+                    ).items()
+                )
+            )
+            for partition, cases in selections.items()
+        },
+        "files": {
+            name: sha256(output / name)
+            for name in (
+                *exports,
+                "corpus.jsonl",
+                "annotation-audit.json",
+                "family-disjointness.json",
+            )
+        },
+        "source_sha256": sha256(source),
+        "excluded_cases_sha256": {str(path): sha256(path) for path in exclusions},
+        "source_url": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+        "license": LICENSES["qasper"],
+        "attribution": "Dasigi et al. (2021), QASPER v0.3, Allen Institute for AI.",
+        "selection": "Partition source families before selecting questions. Families with any "
+        "unanimous-available negative go only to negative partitions; all others to positive "
+        "original or pair partitions. SHA256(seed:split:family) modulo3 assigns negative dev/test "
+        "(1:2); SHA256(seed:positive:family) modulo5 assigns original dev/test/pair dev/test "
+        "(1:2:1:1). Seeded hash orders families/questions; select one eligible question per "
+        "family. Official train/dev are pooled, with original_split retained. No model outcomes.",
+        "annotation_policy": "Every available human answerability judgment agrees. Single "
+        "judgment cases are explicitly identified; unanimity is not necessarily multi-rater "
+        "consensus. Original answer objects including unanswerable/evidence are preserved. "
+        "Positive scoring references require complete text-resolvable evidence. Pair questions "
+        "are programmatic compounds, NOT original human-authored or human-reviewed comparisons.",
+        "protocol": {
+            "selection": "Only dev-cases.jsonl and dev-pairs.jsonl may be inspected or used for "
+            "policy selection. Freeze implementation, gates and configuration before one "
+            "held-out test observation per condition; do not replace failed results.",
+            "corpus": "Single shared licensed paper corpus; every task has explicit paper scope.",
+            "test_contents_inspected_during_preparation": False,
+        },
+        "exclusions": dict(excluded_questions),
+        "limitations": [
+            "Public historical papers/answers may occur in model pretraining.",
+            "Single available judgment is not independent multi-annotator confirmation.",
+            "Human unanswerability judgments can be fallible; no synthetic negatives added.",
+            "Pairing and compound questions are programmatic, not human reviewed.",
+            "Paragraph locators are not PDF page numbers; no image/table-only positive QA.",
+            "This balanced subset does not estimate natural deployment class prevalence.",
+            "Zero errors among60 negatives has a one-sided95% binomial upper bound of "
+            "1-0.05**(1/60), approximately4.87%, assuming independent representative trials; "
+            "this selected public subset does not establish that deployment assumption.",
+        ],
+    }
+    _write(output / "manifest.json", manifest)
+    # Import lazily because quality imports this module for the common case schema.
+    from .quality import import_corpus
+
+    import_corpus(output / "corpus.jsonl", database)
+    return manifest
+
+
+def prepare_consensus_negatives(
+    source: Path,
+    test_source: Path,
+    previous: Path,
+    output: Path,
+    database: Path,
+    *,
+    dev_negatives: int = 14,
+    test_negatives: int = 60,
+    encoder: Any = None,
+) -> dict:
+    """Keep v4 intact; replace only the new cohort's test negatives with replicated labels."""
+    if output.exists() or database.exists():
+        raise FileExistsError("Consensus preparation requires fresh output and database paths")
+    if min(dev_negatives, test_negatives) < 1:
+        raise ValueError("Consensus negative quotas must be positive")
+    prior = json.loads((previous / "manifest.json").read_text("utf-8"))
+    for name, digest in prior["files"].items():
+        if sha256(previous / name) != digest:
+            raise ValueError("Prior frozen cohort differs from its manifest")
+    if sha256(source) != prior["source_sha256"]:
+        raise ValueError("Original QASPER source differs from the v4 archive")
+    proof = json.loads((previous / "family-disjointness.json").read_text("utf-8"))
+    old_families = {family for values in proof["selected_families"].values() for family in values}
+    historical = set(proof["excluded_historical_families"])
+    excluded = old_families | historical
+    candidates: dict[str, list[tuple[str, str, dict, dict]]] = defaultdict(list)
+    exclusions: Counter[str] = Counter()
+    archives = {
+        "qasper-train-v0.3.json": sha256(source),
+        "qasper-dev-v0.3.json": sha256(source),
+        "qasper-test-v0.3.json": sha256(test_source),
+    }
+    rows = _production_source(source) + _production_source(
+        test_source, members=("qasper-test-v0.3.json",)
+    )
+    for row in rows:
+        family = _family(row[1])
+        if family in excluded:
+            continue
+        annotations = row[3]["answers"]
+        workers = {item.get("worker_id") for item in annotations}
+        if (
+            len(annotations) < 2
+            or None in workers
+            or "" in workers
+            or len(workers) != len(annotations)
+            or not all(item["answer"]["unanswerable"] is True for item in annotations)
+        ):
+            exclusions["not_independent_unanimous_negative"] += 1
+            continue
+        candidates[family].append(row)
+    seed = "paper-lens-production-v5"
+
+    def order(value: str) -> str:
+        return hashlib.sha256(f"{seed}:{value}".encode()).hexdigest()
+
+    # Freeze all family roles before reading any selected question or paper text.
+    ordered = sorted(candidates, key=order)
+    if len(ordered) < dev_negatives + test_negatives:
+        raise ValueError(f"Only {len(ordered)} independent unanimous-negative families available")
+    allocation = {
+        family: "test" if number < test_negatives else "dev"
+        for number, family in enumerate(ordered[: test_negatives + dev_negatives])
+    }
+    encoder = encoder if encoder is not None else load_encoder(threads=2)
+    new_cases, new_corpus = [], {}
+    source_counts: Counter[str] = Counter()
+    for family, split in allocation.items():
+        row = min(candidates[family], key=lambda item: order(item[3]["question_id"]))
+        built = _production_case(row, "dev" if split == "dev" else "test", encoder)
+        if built is None or not built[1][1]:
+            raise ValueError("Preallocated negative family has no usable paper corpus")
+        case, document = built
+        case.id = f"{split}-production-v5-qasper-{case.original_id}"
+        case.provenance.update(
+            {
+                "selection_partition": f"consensus_negative_{split}",
+                "original_annotation_records": row[3]["answers"],
+                "source_archive_sha256": archives[row[0]],
+            }
+        )
+        case.provenance["annotation_agreement"]["unique_annotators"] = len(row[3]["answers"])
+        new_cases.append(case)
+        new_corpus[document[0].id] = document
+        source_counts[row[0]] += 1
+    original_dev = load_human_cases(previous / "cases.jsonl", "dev")
+    original_test = load_human_cases(previous / "cases.jsonl", "test")
+    reused_test = [case for case in original_test if case.answerable]
+    main = original_dev + reused_test + new_cases
+    pairs = [
+        case
+        for split in ("dev", "test")
+        for case in load_human_cases(previous / "pairs.jsonl", split)
+    ]
+    groups = {
+        f"{name}_{split}": {
+            _family(paper)
+            for case in cases
+            if case.split == split
+            for paper in case.scope_paper_ids or []
+        }
+        for name, cases in (("main", main), ("pairs", pairs))
+        for split in ("dev", "test")
+    }
+    if any(left & right for left, right in itertools.combinations(groups.values(), 2)):
+        raise ValueError("Consensus cohort source-family leakage")
+    if set(allocation) & excluded or set().union(*groups.values()) & historical:
+        raise ValueError("Consensus cohort reuses an excluded source family")
+    output.mkdir(parents=True)
+    for name, cases in (
+        ("cases.jsonl", main),
+        ("dev-cases.jsonl", [case for case in main if case.split == "dev"]),
+    ):
+        with (output / name).open("x", encoding="utf-8", newline="\n") as text_stream:
+            for case in sorted(cases, key=lambda case: (case.split, order(case.id))):
+                text_stream.write(case.model_dump_json() + "\n")
+    for name in ("pairs.jsonl", "dev-pairs.jsonl"):
+        with (output / name).open("xb") as binary_stream:
+            binary_stream.write((previous / name).read_bytes())
+    with (output / "corpus.jsonl").open("xb") as corpus_stream:
+        corpus_stream.write((previous / "corpus.jsonl").read_bytes())
+        for paper_id in sorted(new_corpus):
+            paper, chunks = new_corpus[paper_id]
+            corpus_stream.write(
+                (
+                    json.dumps(
+                        {
+                            "paper": paper.model_dump(),
+                            "chunks": [chunk.model_dump() for chunk in chunks],
+                        },
+                        ensure_ascii=True,
+                    )
+                    + "\n"
+                ).encode()
+            )
+    family_proof = {
+        "historical_families": sorted(historical),
+        "v4_corpus_families": sorted(old_families),
+        "new_family_allocation_in_seeded_hash_order": allocation,
+        "cohort_families": {key: sorted(value) for key, value in groups.items()},
+        "pairwise_intersections": {
+            f"{left}__{right}": len(groups[left] & groups[right])
+            for left, right in itertools.combinations(groups, 2)
+        },
+        "new_vs_all_v4_and_historical_intersection": len(set(allocation) & excluded),
+    }
+    _write(output / "family-disjointness.json", family_proof)
+    manifest = {
+        "version": 5,
+        "derived": True,
+        "selection_seed": seed,
+        "counts": {
+            **{
+                f"main_{split}_{label}": sum(
+                    case.split == split and case.answerable == answerable for case in main
+                )
+                for split in ("dev", "test")
+                for label, answerable in (("positive", True), ("negative", False))
+            },
+            **{
+                f"pairs_{split}": sum(case.split == split for case in pairs)
+                for split in ("dev", "test")
+            },
+            "new_negative_dev": dev_negatives,
+            "new_negative_test": test_negatives,
+            "papers": prior["papers"] + len(new_corpus),
+            "chunks": prior["chunks"] + sum(len(chunks) for _, chunks in new_corpus.values()),
+        },
+        "eligible_new_negative_families": len(candidates),
+        "selected_new_negative_source_counts": dict(source_counts),
+        "new_negative_judgment_counts": {
+            split: dict(
+                Counter(
+                    str(case.provenance["annotation_agreement"]["judgments"])
+                    for case in new_cases
+                    if case.split == split
+                )
+            )
+            for split in ("dev", "test")
+        },
+        "files": {
+            name: sha256(output / name)
+            for name in (
+                "cases.jsonl",
+                "dev-cases.jsonl",
+                "pairs.jsonl",
+                "dev-pairs.jsonl",
+                "corpus.jsonl",
+                "family-disjointness.json",
+            )
+        },
+        "source_archives_sha256": {
+            source.name: sha256(source),
+            test_source.name: sha256(test_source),
+        },
+        "original_v4_manifest_sha256": sha256(previous / "manifest.json"),
+        "original_v4_files_sha256": prior["files"],
+        "source_urls": [
+            "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+            "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz",
+        ],
+        "license": LICENSES["qasper"],
+        "attribution": "Dasigi et al. (2021), QASPER v0.3, Allen Institute for AI.",
+        "selection": "Exclude every historical/v4 family. Require every available judgment "
+        "unanswerable, >=2 distinct nonempty worker IDs, no repeated worker. Sort eligible "
+        "families by SHA256(seed:family); first60->test, next14->dev (quotas recorded above). "
+        "Freeze all family roles before constructing text. Select one question per family "
+        "by SHA256(seed:question_id). No model outcomes or generated negatives.",
+        "reuse": "Original v4 development cases are unchanged and augmented with14 stronger "
+        "negatives. Original UNOBSERVED v4 positive test cases and pair test tasks are reused, "
+        "not newly independent positive examples. Pair files are byte-identical. All v4 corpus "
+        "papers remain, including unused original test-negative papers.",
+        "rationale": "Cohort design improvement based on DEVELOPMENT annotation-reliability "
+        "audit, not erasure of failed v4 development scores. All v4 files/results remain intact; "
+        "no original label is overwritten or retuned.",
+        "protocol": {
+            "selection": "Only dev-cases/dev-pairs may be inspected or used for policy "
+            "selection. Freeze implementation, numeric gates and protocol before "
+            "held-out observations.",
+            "test_contents_inspected": False,
+        },
+        "limitations": [
+            "Replicated human unanimity is not proof of scientific absence.",
+            "Public historical papers may occur in model pretraining.",
+            "Pairs are programmatic, not human-authored comparison questions.",
+            "Positive/evidence eligibility is inherited unchanged from v4.",
+        ],
+        "exclusions": dict(exclusions),
+    }
+    _write(output / "manifest.json", manifest)
+    from .quality import import_corpus
+
+    import_corpus(output / "corpus.jsonl", database)
     return manifest
 
 

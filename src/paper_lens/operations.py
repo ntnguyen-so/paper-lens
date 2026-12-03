@@ -83,10 +83,14 @@ def usage_totals(receipt: Any) -> tuple[int | None, int | None]:
 
 
 def unknown_usage_calls(receipt: Any) -> int | None:
-    """Count ledger attempts missing either token count; NULL means no usable ledger."""
+    """Count missing usage except explicitly undispatched attempts; NULL means no ledger."""
     if not isinstance(receipt, dict) or not isinstance(receipt.get("calls"), list):
         return None
-    return sum(None in usage_totals({"calls": [call]}) for call in receipt["calls"])
+    return sum(
+        None in usage_totals({"calls": [call]})
+        for call in receipt["calls"]
+        if not isinstance(call, dict) or call.get("dispatched") is not False
+    )
 
 
 @dataclass(frozen=True)

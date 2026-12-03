@@ -1,0 +1,9 @@
+{
+  "attempts": 8,
+  "all_expected": true,
+  "controls_matched": 4,
+  "constrained_matched": 4,
+  "known_observed_inferences": 8,
+  "errors": [],
+  "limits": "Uses the unmodified audited adapter lifecycle, injecting only the SDK response_schema keyword inside this isolated experiment. A nonce supplied solely in the schema tests field handling, not provider-level token constraints or semantic correctness."
+}

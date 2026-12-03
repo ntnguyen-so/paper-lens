@@ -1,0 +1,78 @@
+{
+  "version": 5,
+  "derived": true,
+  "selection_seed": "paper-lens-production-v5",
+  "counts": {
+    "main_dev_positive": 30,
+    "main_dev_negative": 44,
+    "main_test_positive": 60,
+    "main_test_negative": 60,
+    "pairs_dev": 10,
+    "pairs_test": 20,
+    "new_negative_dev": 14,
+    "new_negative_test": 60,
+    "papers": 314,
+    "chunks": 16299
+  },
+  "eligible_new_negative_families": 74,
+  "selected_new_negative_source_counts": {
+    "qasper-test-v0.3.json": 59,
+    "qasper-dev-v0.3.json": 13,
+    "qasper-train-v0.3.json": 2
+  },
+  "new_negative_judgment_counts": {
+    "dev": {
+      "4": 1,
+      "2": 8,
+      "3": 5
+    },
+    "test": {
+      "2": 47,
+      "3": 13
+    }
+  },
+  "files": {
+    "cases.jsonl": "ff675ef8dbf05d4e4d7ade28b0ead9ef5641f2c2ed6fa7331b36431b89183e6d",
+    "dev-cases.jsonl": "2ea966edd4a5fb80e581122d29fadd20337f6410d106172e459e1f32b8704aa6",
+    "pairs.jsonl": "5102b892ecec49360494b138c9b02dfe0456ed6de80eb60b6dcd3ffd0ac5f3a9",
+    "dev-pairs.jsonl": "88ea5c405f20cdacd74ed8f1ef49eab3de270301b6e229cd6c044a790a2a9159",
+    "corpus.jsonl": "8b0d13519830df54447e03255a2b20655269a591180833032e5fe0b1e5dce9d0",
+    "family-disjointness.json": "551465d55073a61bd8793f9f28f596f32cebc3a90ac31bb628e6168ee85f9656"
+  },
+  "source_archives_sha256": {
+    "qasper-train-dev-v0.3.tgz": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+    "qasper-test-and-evaluator-v0.3.tgz": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+  },
+  "original_v4_manifest_sha256": "e89be72f15ae9422cb0b9bea633ca5063846e8886dc9468d0906a54ee2733808",
+  "original_v4_files_sha256": {
+    "cases.jsonl": "39f6503f41c7b920d61ece4ce7330b6dd47600d2a2b815647647a6be0130ecf0",
+    "pairs.jsonl": "5102b892ecec49360494b138c9b02dfe0456ed6de80eb60b6dcd3ffd0ac5f3a9",
+    "dev-cases.jsonl": "06585b8b71a80c041300f06af7f061333bebb9e422d01615acf1d549ffa913d2",
+    "dev-pairs.jsonl": "88ea5c405f20cdacd74ed8f1ef49eab3de270301b6e229cd6c044a790a2a9159",
+    "corpus.jsonl": "efd1b313f6715ac93ce81d4421a04694bbbd7de1dab7e80949afd6b15a7343f5",
+    "annotation-audit.json": "ee094de61653d4d21aa4534954d0ec65974a36a4bf128710d663740709d3ebda",
+    "family-disjointness.json": "c935ff0b4c8d6ff58973499d39963d45a175b973268245df2bd423970b48e84d"
+  },
+  "source_urls": [
+    "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+    "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz"
+  ],
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Dasigi et al. (2021), QASPER v0.3, Allen Institute for AI.",
+  "selection": "Exclude every historical/v4 family. Require every available judgment unanswerable, >=2 distinct nonempty worker IDs, no repeated worker. Sort eligible families by SHA256(seed:family); first60->test, next14->dev (quotas recorded above). Freeze all family roles before constructing text. Select one question per family by SHA256(seed:question_id). No model outcomes or generated negatives.",
+  "reuse": "Original v4 development cases are unchanged and augmented with14 stronger negatives. Original UNOBSERVED v4 positive test cases and pair test tasks are reused, not newly independent positive examples. Pair files are byte-identical. All v4 corpus papers remain, including unused original test-negative papers.",
+  "rationale": "Cohort design improvement based on DEVELOPMENT annotation-reliability audit, not erasure of failed v4 development scores. All v4 files/results remain intact; no original label is overwritten or retuned.",
+  "protocol": {
+    "selection": "Only dev-cases/dev-pairs may be inspected or used for policy selection. Freeze implementation, numeric gates and protocol before held-out observations.",
+    "test_contents_inspected": false
+  },
+  "limitations": [
+    "Replicated human unanimity is not proof of scientific absence.",
+    "Public historical papers may occur in model pretraining.",
+    "Pairs are programmatic, not human-authored comparison questions.",
+    "Positive/evidence eligibility is inherited unchanged from v4."
+  ],
+  "exclusions": {
+    "not_independent_unanimous_negative": 3747
+  }
+}

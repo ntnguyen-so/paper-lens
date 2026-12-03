@@ -1,0 +1,13 @@
+{
+  "completed": true,
+  "attempted": 24,
+  "agreement_count": 23,
+  "agreement": 0.9583333333333334,
+  "agreement_one_sided_95_lower": 0.8171075302443538,
+  "errors": 0,
+  "correct_reference_accepts": 11,
+  "planted_error_rejections": 12,
+  "known_observed_calls": 24,
+  "caveat": "Twenty-four development calibration fixtures including planted errors, not expert adjudication or deployment precision. Oracle-resolvable subset; existing source labels remain unchanged.",
+  "calibration_passed": true
+}

@@ -23,6 +23,32 @@ DRAFT = {
     ],
     "missing_evidence": "",
 }
+REQUESTED_FACTS = [
+    {
+        "id": "optimizer",
+        "question_quote": "Which optimizer?",
+        "request": "Identify the optimizer.",
+        "conditions": [],
+    }
+]
+SUFFICIENCY = {
+    "requirements_complete": True,
+    "coverage_reason": "The checklist covers the requested optimizer.",
+    "facts": [
+        {
+            "requirement_id": "optimizer",
+            "status": "supported",
+            "claim_indices": [0],
+            "support": DRAFT["claims"][0]["support"],
+            "reason": "The source explicitly identifies Adam.",
+        }
+    ],
+    "short_answer": {
+        "status": "supported",
+        "claim_indices": [0],
+        "reason": "The claim identifies Adam.",
+    },
+}
 
 
 def reply(**changes):
@@ -74,6 +100,7 @@ async def test_tool_free_request_schema_validation_and_usage_contract():
         assert str(sent.url) == "https://owned.example/v1/chat/completions"
         assert sent.headers["authorization"] == "Bearer fake-service-key"
         body = json.loads(sent.content)
+        assert body["max_completion_tokens"] == result.receipt["max_completion_tokens"] == 8192
         assert body["tools"] == [] and body["tool_choice"] == "none"
         assert body["stream"] is False and body["model"] == "requested-fake-model"
         assert body["response_format"]["json_schema"]["strict"] is True
@@ -91,8 +118,16 @@ async def test_tool_free_request_schema_validation_and_usage_contract():
             QueryPlan,
             {"intents": [{"query": "Adam optimizer", "paper_id": None}], "comparison": False},
         ),
-        (GroundedDraft, DRAFT),
-        (GroundingReview, {"decision": "supported", "answer": DRAFT, "issues": []}),
+        (GroundedDraft, {**DRAFT, "requested_facts": REQUESTED_FACTS}),
+        (
+            GroundingReview,
+            {
+                "decision": "supported",
+                "answer": DRAFT,
+                "issues": [],
+                "sufficiency": SUFFICIENCY,
+            },
+        ),
     ],
 )
 async def test_actual_runtime_schemas_satisfy_strict_chat_completions_wire_contract(model, value):
@@ -187,7 +222,7 @@ async def test_actual_runtime_schemas_satisfy_strict_chat_completions_wire_contr
                     ]
                 ),
             ),
-            "invalid_response",
+            "output_limit",
         ),
         (
             httpx.Response(
@@ -218,6 +253,41 @@ async def test_provider_rejects_redirects_tools_truncation_oversize_and_invalid_
             await provider.generate(request())
         assert error.value.code == code
         assert "private-provider-token" not in str(error.value)
+    finally:
+        await provider.close()
+
+
+@pytest.mark.parametrize("content", ['{"ok":', None])
+async def test_output_limit_retains_observed_usage_and_ceiling_without_retry(content):
+    seen = []
+
+    def handler(sent):
+        seen.append(json.loads(sent.content))
+        return httpx.Response(
+            200,
+            json=reply(
+                choices=[{"finish_reason": "length", "message": {"content": content}}],
+                usage={"prompt_tokens": 17, "completion_tokens": 8192, "total_tokens": 8209},
+            ),
+        )
+
+    provider = OpenAIServiceProvider(
+        "https://owned.example/v1", "fake-key", transport=httpx.MockTransport(handler)
+    )
+    try:
+        with pytest.raises(InferenceError) as error:
+            await provider.generate(request())
+        assert error.value.code == "output_limit"
+        receipt = error.value.receipt
+        assert receipt["observed_model"] == "observed-fake-model"
+        assert receipt["usage"] == {
+            "prompt_tokens": 17,
+            "completion_tokens": 8192,
+            "total_tokens": 8209,
+        }
+        assert len(seen) == 1
+        assert seen[0]["max_completion_tokens"] == receipt["max_completion_tokens"] == 8192
+        assert error.value.response_text is None
     finally:
         await provider.close()
 

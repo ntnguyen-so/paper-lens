@@ -1,0 +1,54 @@
+{
+  "task": "independent_human_reference_judge",
+  "created_utc": "2026-12-03T00:29:09Z",
+  "config": {
+    "model": "gemini-4-neon",
+    "split": "dev",
+    "case_ids": [
+      "dev-production-qasper-869aaf397c9b4da7ab52d6dd0961887ae08da9ae",
+      "dev-production-qasper-05e3b831e4c02bbd64a6e35f6c52f0922a41539a",
+      "dev-production-qasper-05c49b9f84772e6df41f530d86c1f7a1da6aa489"
+    ]
+  },
+  "candidate_files_sha256": {
+    "manifest.json": "2dbe42d6613e79dfa9d5a4ced99133fdd70edd9e6e53aa552792a14f37e5617d",
+    "results.jsonl": "960645d4eda5160644a86f1ad462eb32c2d3caae1881c1030bc13d1f0f84bc2f",
+    "calls.jsonl": "925f199680ab75fee3e1e95a9607a5f5bab2518d4cb98673f338a1745647d257"
+  },
+  "cases_sha256": "39f6503f41c7b920d61ece4ce7330b6dd47600d2a2b815647647a6be0130ecf0",
+  "corpus": {
+    "export_sha256": "efd1b313f6715ac93ce81d4421a04694bbbd7de1dab7e80949afd6b15a7343f5",
+    "signature": "b96b55094671078336761c7a004228898811c4841256bed33ad5dae2fff742ac",
+    "vectors_sha256": null,
+    "papers": 240,
+    "chunks": 13331
+  },
+  "sources": {
+    "__init__.py": "941020512dbaa16c2b5a93ca22361933c957cc2efe0e3c9531a120203744dc4e",
+    "__main__.py": "482b8693e2fe6dbd732e3d7961e03827d3efa187bad11d29da188be580ebbeea",
+    "answering.py": "9f37982de27b7c88cf568a5cc48ed79d42f0e8e3d3dd0d8062b3393687e11977",
+    "app.py": "b637e0472c7fec363bd5eaa1dbac936d2dfee57cd4a6c123cf9fb03772c68f05",
+    "benchmarks.py": "590b53587c12cc6c463d1391fd900d60de44c8b21a5a4f231596770cd0573fd7",
+    "cli.py": "14cf2589c21547f5bbcd22276825e4603bfb437c042693566816f1ae5ddf5482",
+    "context.py": "5f8b2ede9fabe8fbc6b64611f61d6af27f3815755d9a2ddedd896940b5d38a80",
+    "evaluation.py": "973f6cadc3756c68dab1edc919f1845d18fe6385888d6a4edcb688e14e0a3f35",
+    "extraction.py": "f875bc695d8e8fbac729e0e8eb05ce3b0140aa36a0dbd7d47ba2e4260665d6f5",
+    "grounding.py": "bc0f7082d242decc689ca16439d0ccacd16f5fb212886600bc18002729e5bea5",
+    "inference/__init__.py": "a98c728dc28b18b55255983f636cb4f94f43fa61f149348237ecb3a959725694",
+    "inference/_lifecycle.py": "f277a70527901201ae4f2f47b8fc3f03d147913229d24e061edaf0b078042540",
+    "inference/contracts.py": "4a13c4a3a515197c2de6bde4770fcfde8657f3a094fa8a79b4cd5312685dbc27",
+    "inference/copilot.py": "e921ce72c91fc4900ff17d4eabdfb3297ef4ac1607698f2d4407d7f5302e41d4",
+    "ingest.py": "539584406c9edea0461a401848a90c9b8c654103a555209921723d078f6f60d4",
+    "models.py": "d06c79d3ee777cec43e08cf76a959480535d9b4ae1986c4fdac090fb38155bd8",
+    "operations.py": "b10a9e11158493535d0b054ba25b212d904a0ed4cea92b325920e0a5c0a28474",
+    "qualification.py": "b51b358930f6b5cf53da6303efd4154d220fe7ba4cee7cfd16f564a018d1926a",
+    "quality.py": "9d754538401cecb4bead4a4368d551e8db345d1019774b518f9b970f90745b71",
+    "quality_judge.py": "ccba6ea14da453896c8a3f8434229e51b2d32d083e4aed8e08e461be1170c5fd",
+    "releases.py": "45fd39cfbb7fa3ac996f1f3dcc1e5304cae78fcb31c413e07f80e586d0a2e85e",
+    "retrieval.py": "7f00b408c0184995b45c60a498c87dd2503e3d236e63af201119ad43c254659b",
+    "service_provider.py": "56eb98ad9ae11f11cdcaa9282e4a41e24b0586752392a2c6ab840e91f7f83bc5",
+    "copilot_transport": "e921ce72c91fc4900ff17d4eabdfb3297ef4ac1607698f2d4407d7f5302e41d4"
+  },
+  "rubric_schema_sha256": "82330bc634132ec4bbbb6f703c666176cdf16d84d8f71045cd8f15b913a3b89d",
+  "caveat": "Fallible AI proxy grounded in original human references; NOT human expert review. Reference conflicts never replace original source labels."
+}

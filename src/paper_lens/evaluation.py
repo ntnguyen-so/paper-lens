@@ -346,6 +346,16 @@ def provenance(database: Path | None, cases_path: Path, config: dict) -> dict:
     }
 
 
+def source_hashes() -> dict[str, str]:
+    root = Path(__file__).parent
+    hashes = {
+        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(root.rglob("*.py"))
+    }
+    hashes["copilot_transport"] = hashes["inference/copilot.py"]
+    return hashes
+
+
 class RunWriter:
     def __init__(self, directory: str | Path, metadata: dict):
         self.directory = Path(directory)

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from paper_lens.inference import InferenceError, InferenceRequest
-from paper_lens.inference.contracts import strict_json, validate_content
+from paper_lens.inference.contracts import strict_json, strict_wire_schema, validate_content
 from paper_lens.inference.copilot import EventAudit, child_environment, session_options
 
 
@@ -44,6 +44,47 @@ def test_reused_contract_accepts_pydantic_local_definitions():
     ).prepared()
     value = '{"status":"answered","claims":[{"text":"Fact","citations":["c"]}]}'
     assert validate_content(value, validator)["claims"][0]["citations"] == ["c"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"facts": [], "confidence": 0.5},
+        {"facts": ["first", "second"], "confidence": 0.5},
+        {"facts": ["x"], "confidence": 0.5},
+        {"facts": ["first"], "confidence": 1.5},
+    ],
+)
+def test_native_structural_projection_keeps_full_bounds_in_local_validation(value):
+    import copy
+    import json
+
+    from jsonschema import Draft202012Validator
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "facts": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": {"type": "string", "minLength": 3},
+            },
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        },
+        "required": ["facts", "confidence"],
+        "additionalProperties": False,
+    }
+    original = copy.deepcopy(schema)
+    wire = strict_wire_schema(schema)
+    Draft202012Validator(wire).validate(value)
+    _, _, validator = InferenceRequest(
+        model="fixture", system="Check.", user="Evidence.", response_schema=schema
+    ).prepared()
+    with pytest.raises(InferenceError) as rejected:
+        validate_content(json.dumps(value), validator)
+    assert rejected.value.code == "schema_violation"
+    assert schema == original
 
 
 def test_runtime_boundary_excludes_tools_memory_instructions_and_mcp():
@@ -168,3 +209,47 @@ async def test_completed_session_detaches_before_deletion_and_retains_failures(
         assert receipt["session_disconnected"]
     assert receipt["session_deleted"]
     assert operations == ["disconnect", "delete"]
+
+
+async def test_schema_is_sent_on_the_runtime_rpc_and_still_validated_locally(tmp_path):
+    import copy
+
+    from paper_lens.inference.copilot import CopilotProvider
+
+    schema = {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean", "default": True}},
+        "additionalProperties": False,
+    }
+    original = copy.deepcopy(schema)
+    observed = {}
+
+    async def create_session(**options):
+        async def send(user, **kwargs):
+            observed.update(kwargs)
+            options["on_event"](usage())
+            return SimpleNamespace(data=SimpleNamespace(content='{"ok":true}'))
+
+        async def disconnect():
+            observed["disconnected"] = True
+
+        return SimpleNamespace(send_and_wait=send, disconnect=disconnect)
+
+    async def delete(session_id):
+        observed["deleted"] = True
+
+    executable = tmp_path / "fixture.exe"
+    executable.write_bytes(b"fixture")
+    provider = CopilotProvider(executable)
+    provider._client = SimpleNamespace(create_session=create_session, delete_session=delete)
+    provider._models = {"fixture": {"provider": {"kind": "copilot"}}}
+    result = await provider.generate(
+        InferenceRequest(model="fixture", system="Fixture", user="{}", response_schema=schema)
+    )
+    assert observed["response_schema"]["required"] == ["ok"]
+    assert "default" not in observed["response_schema"]["properties"]["ok"]
+    assert schema == original
+    assert result.parsed == {"ok": True}
+    assert result.receipt["runtime_response_schema_requested"]
+    assert result.receipt["runtime_response_schema_sha256"]
+    assert observed["disconnected"] and observed["deleted"]

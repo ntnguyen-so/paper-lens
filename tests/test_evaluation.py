@@ -607,11 +607,31 @@ async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
             from paper_lens.grounding import REVIEW_SYSTEM
 
             if request.system == REVIEW_SYSTEM:
+                payload = json.loads(request.user)
                 return SimpleNamespace(
                     parsed={
                         "decision": "supported",
-                        "answer": json.loads(request.user)["draft"],
+                        "answer": payload["draft"],
                         "issues": [],
+                        "sufficiency": {
+                            "requirements_complete": True,
+                            "coverage_reason": "Both fixture sources address the question.",
+                            "facts": [
+                                {
+                                    "requirement_id": fact["id"],
+                                    "status": "supported",
+                                    "claim_indices": [0],
+                                    "support": payload["draft"]["claims"][0]["support"],
+                                    "reason": "The fixture sources directly support the answer.",
+                                }
+                                for fact in payload["requested_facts"]
+                            ],
+                            "short_answer": {
+                                "status": "supported",
+                                "claim_indices": [0],
+                                "reason": "The fixture short answer follows its claim.",
+                            },
+                        },
                     },
                     receipt={"credits": 1},
                 )
@@ -633,7 +653,19 @@ async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
                 short_answer="Supported statement",
             )
             return SimpleNamespace(
-                parsed=draft.model_dump(), text=draft.model_dump_json(), receipt={"credits": 1}
+                parsed={
+                    **draft.model_dump(),
+                    "requested_facts": [
+                        {
+                            "id": "request-1",
+                            "question_quote": json.loads(request.user)["question"],
+                            "request": json.loads(request.user)["question"],
+                            "conditions": [],
+                        }
+                    ],
+                },
+                text=draft.model_dump_json(),
+                receipt={"credits": 1},
             )
 
     summary = await evaluate(

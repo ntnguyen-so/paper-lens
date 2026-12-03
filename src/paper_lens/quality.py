@@ -23,6 +23,7 @@ from .evaluation import (
     generation_metrics,
     percentile,
     provenance,
+    source_hashes,
 )
 from .inference import InferenceRequest
 from .models import Chunk, Paper
@@ -147,6 +148,97 @@ def verify_benchmark_corpus(database: Path, cases: Path) -> dict:
     }
 
 
+def binomial_upper_bound(successes: int, trials: int, confidence: float = 0.95) -> float | None:
+    """One-sided exact Clopper-Pearson bound; cases, not provider variance."""
+    if (
+        type(successes) is not int
+        or type(trials) is not int
+        or not 0 <= successes <= trials
+        or not math.isfinite(confidence)
+        or not 0 < confidence < 1
+    ):
+        raise ValueError("Expected integer counts and a confidence strictly between zero and one")
+    if trials == 0:
+        return None
+    if successes == trials:
+        return 1.0
+    alpha = 1 - confidence
+    if successes == 0:
+        return 1 - alpha ** (1 / trials)
+    coefficients = [
+        math.lgamma(trials + 1) - math.lgamma(k + 1) - math.lgamma(trials - k + 1)
+        for k in range(successes + 1)
+    ]
+    lower, upper = successes / trials, 1.0
+    for _ in range(64):
+        probability = (lower + upper) / 2
+        if probability == 1:
+            break
+        cumulative = sum(
+            math.exp(
+                coefficient + k * math.log(probability) + (trials - k) * math.log1p(-probability)
+            )
+            for k, coefficient in enumerate(coefficients)
+        )
+        if cumulative > alpha:
+            lower = probability
+        else:
+            upper = probability
+    return upper
+
+
+def selective_answering(rows: list[dict]) -> dict:
+    positives = [row for row in rows if row["metrics"].get("answerable") is True]
+    negatives = [row for row in rows if row["metrics"].get("answerable") is False]
+
+    def status(row: dict) -> str | None:
+        return row["result"]["answer"]["status"] if row["error"] is None else None
+
+    answered_positive = [row for row in positives if status(row) == "answered"]
+    missed_positive_upper = binomial_upper_bound(
+        len(positives) - len(answered_positive), len(positives)
+    )
+    false_answers = sum(status(row) == "answered" for row in negatives)
+    correct_abstentions = sum(status(row) == "insufficient_evidence" for row in negatives)
+
+    def fraction(numerator: int | float, denominator: int) -> dict:
+        return {
+            "numerator": numerator,
+            "denominator": denominator,
+            "value": numerator / denominator if denominator else None,
+        }
+
+    return {
+        "positive_cases": len(positives),
+        "negative_cases": len(negatives),
+        "unclassified_cases": len(rows) - len(positives) - len(negatives),
+        "false_answer_rate": {
+            **fraction(false_answers, len(negatives)),
+            "one_sided_95_exact_upper": binomial_upper_bound(false_answers, len(negatives)),
+        },
+        "correct_abstention_rate": fraction(correct_abstentions, len(negatives)),
+        "positive_answer_coverage": {
+            **fraction(len(answered_positive), len(positives)),
+            "one_sided_95_exact_lower": 1 - missed_positive_upper
+            if missed_positive_upper is not None
+            else None,
+        },
+        "positive_reference_f1_all_attempts": fraction(
+            sum(row["metrics"].get("answer_token_f1", 0) for row in positives), len(positives)
+        ),
+        "answered_positive_reference_f1": fraction(
+            sum(row["metrics"].get("answer_token_f1", 0) for row in answered_positive),
+            len(answered_positive),
+        ),
+        "failed_positive_cases": sum(row["error"] is not None for row in positives),
+        "failed_negative_cases": sum(row["error"] is not None for row in negatives),
+        "interpretation": "Human-label agreement and lexical reference overlap, not expert "
+        "semantic correctness. Failed requests count neither as useful answers nor correct "
+        "abstentions. The binomial bound assumes independent representative cases; public "
+        "source-family sampling does not establish a deployment-wide error rate.",
+    }
+
+
 def summarize(rows: list[dict]) -> dict:
     valid = [row for row in rows if row["error"] is None]
     metrics: dict[str, Any] = {}
@@ -176,6 +268,7 @@ def summarize(rows: list[dict]) -> dict:
         "abstained": sum(
             row["result"]["answer"]["status"] == "insufficient_evidence" for row in valid
         ),
+        "selective_answering": selective_answering(rows),
         "metrics_completed_only": metrics,
         "metrics_all_attempts": aggregate(rows),
         "answer_f1_all_attempts_errors_zero": sum(
@@ -189,10 +282,26 @@ def summarize(rows: list[dict]) -> dict:
             "p95": percentile([row["elapsed_seconds"] for row in rows], 0.95),
         },
         "provider_generate_attempts": len(attempts),
-        "inference_calls_known_sum": sum(value for value in counts if isinstance(value, int)),
+        "inference_calls_known_sum": sum(
+            value for value in counts if type(value) is int and value > 0
+        ),
         "inference_count_unknown_attempts": sum(
-            value is None and receipt.get("dispatched") is not False
+            (type(value) is not int or value <= 0) and receipt.get("dispatched") is not False
             for value, receipt in zip(counts, receipts, strict=True)
+        ),
+        "error_codes": dict(
+            Counter(
+                row["error"].get("code") or row["error"].get("type", "unknown")
+                for row in rows
+                if row["error"] is not None
+            )
+        ),
+        "generation_skipped": dict(
+            Counter(
+                reason
+                for row in valid
+                if (reason := row.get("result", {}).get("receipt", {}).get("generation_skipped"))
+            )
         ),
     }
 
@@ -240,6 +349,7 @@ async def run(
     mode: str = "dense",
     review_model: str | None = None,
     count: int | None = None,
+    protocol_path: Path | None = None,
 ) -> dict:
     if not enable_live or model.casefold() in {"auto", "fusion", ""}:
         raise ValueError("Live quality evaluation requires --enable-live and an explicit model")
@@ -261,16 +371,11 @@ async def run(
             "review_model": review_model or model,
             "case_ids": [case.id for case in cases],
             "count_limit": count,
-            "context_policy": "8 per selected paper, at most 24; otherwise 8; 32000 bytes",
+            "context_policy": "12 per selected paper, at most 24; otherwise 8; 32000 bytes",
         },
     )
-    metadata["sources"] = {
-        name: sha256(Path(__file__).with_name(name))
-        for name in ("context.py", "grounding.py", "quality.py", "benchmarks.py", "models.py")
-    }
-    metadata["sources"]["copilot_transport"] = sha256(
-        Path(__file__).with_name("inference") / "copilot.py"
-    )
+    metadata["sources"] = source_hashes()
+    metadata["protocol_sha256"] = sha256(protocol_path) if protocol_path else None
     metadata["corpus"] = corpus
     writer, rows = RunWriter(output, metadata), []
     index, owned = RetrievalIndex(database), LazyCopilotProvider()
@@ -369,9 +474,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="gpt-6.1-sol")
     parser.add_argument("--review-model")
     parser.add_argument("--count", type=int)
+    parser.add_argument("--protocol", type=Path)
     parser.add_argument("--enable-live", action="store_true")
     options = vars(parser.parse_args(argv))
     options["cases_path"] = options.pop("cases")
+    options["protocol_path"] = options.pop("protocol")
     print(json.dumps(asyncio.run(run(**options)), indent=2))
     return 0
 

@@ -1,0 +1,70 @@
+{
+  "comparisons": [
+    {
+      "mode": "dense",
+      "cohort": "cases",
+      "recorded": 30,
+      "metrics": {
+        "evidence_recall_at_12": 0.7246464646464646,
+        "all_required_sources_at_12": null
+      },
+      "p95_seconds": 0.025608739955350755
+    },
+    {
+      "mode": "dense",
+      "cohort": "pairs",
+      "recorded": 10,
+      "metrics": {
+        "evidence_recall_at_24": 0.5119047619047619,
+        "all_required_sources_at_24": 0.2
+      },
+      "p95_seconds": 0.06506126503227279
+    },
+    {
+      "mode": "hybrid",
+      "cohort": "cases",
+      "recorded": 30,
+      "metrics": {
+        "evidence_recall_at_12": 0.7938383838383839,
+        "all_required_sources_at_12": null
+      },
+      "p95_seconds": 0.09032862501335329
+    },
+    {
+      "mode": "hybrid",
+      "cohort": "pairs",
+      "recorded": 10,
+      "metrics": {
+        "evidence_recall_at_24": 0.5857142857142856,
+        "all_required_sources_at_24": 0.4
+      },
+      "p95_seconds": 0.16765989002306012
+    },
+    {
+      "mode": "rerank",
+      "cohort": "cases",
+      "recorded": 30,
+      "metrics": {
+        "evidence_recall_at_12": 0.7746464646464646,
+        "all_required_sources_at_12": null
+      },
+      "p95_seconds": 10.10151348505169
+    },
+    {
+      "mode": "rerank",
+      "cohort": "pairs",
+      "recorded": 1,
+      "metrics": {
+        "evidence_recall_at_24": 0.5,
+        "all_required_sources_at_24": 0.0
+      },
+      "p95_seconds": 12.545454300008714
+    }
+  ],
+  "completed": false,
+  "runner_error": {
+    "mode": "rerank",
+    "message": "Query/passage pair exceeds 512-token input policy; no silent truncation or zero-scored replacement."
+  },
+  "limitation": "Original-query scoped retrieval diagnostic only; not adaptive generation. Partial run retained, not a completed three-method comparison."
+}

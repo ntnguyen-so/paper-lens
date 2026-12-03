@@ -1,5 +1,154 @@
 # Transparent evaluation
 
+## Fresh production-v4 cohort
+
+`production-v4` freezes original QASPER questions separately from programmatic
+two-paper tasks, using one shared licensed corpus and explicit paper scopes.
+Original-human development contains 30 answerable and 30 unanswerable cases;
+untouched test contains 60 of each. Scientific pairs contain 10 development and
+20 test tasks. All 240 paper/version families are disjoint across these cohorts
+and from **both splits** of `human-v1` and `human-derived-cross-v1`.
+
+Production-v4 development now uses 12 passages per explicitly scoped paper,
+capped at 24, with the same 32,000-byte context cap; unscoped search remains
+eight. Earlier 8/16-passage observations remain historical, not matched controls
+for the new policy. Whitespace-normalized exact duplicate passages collapse;
+near-duplicates with different numeric or experimental conditions remain.
+
+Only `production-v4\dev-cases.jsonl` and `production-v4\dev-pairs.jsonl` are
+development inspection inputs. Do not inspect test rows in `cases.jsonl` or
+`pairs.jsonl`, or select policies from their outcomes. Preparation prints only
+aggregate counts, hashes, and filenames. The source archive is already cached;
+reproduction requires new output/database paths:
+
+```powershell
+$env:HF_HUB_OFFLINE = "1"
+$env:OMP_NUM_THREADS = "2"
+uv run python tools\prepare-production-benchmark.py `
+  --output runtime\production-v4-reproduction `
+  --database runtime\production-v4-reproduction\corpus.sqlite --embeddings
+```
+
+Default frozen files are in `eval\production-v4`; the runtime SQLite corpus and
+pinned embedding snapshot are in `runtime\production-v4`. Both case filenames
+work with the existing quality evaluator using that same database.
+`family-disjointness.json` enumerates family partitions and zero intersections;
+the manifest pins cases, corpus, source archive, historical exclusion inputs,
+annotation audit, and disjointness proof by SHA256. Official QASPER train/dev
+are pooled before the new deterministic family partition; original source splits
+are retained. No paid inference or generated negative questions are involved.
+
+**Annotation limitation:** unanimity means all *available* human judgments,
+not necessarily multiple raters. Of the 60 fresh test negatives, 57 have one
+judgment and three have two; per-case original answer/evidence objects and vote
+counts are preserved. After historical exclusion, only 22 unanimously negative
+questions have two judgments anywhere in the cached source. Do not describe the
+60 negatives as independently multi-rater confirmed. The balanced selected
+cohort does not estimate natural class prevalence or certify the deployed PDF
+extraction/index. Programmatic compound questions are not human-authored
+scientific comparison questions.
+
+The source audit found no repeated worker IDs within a question and no negative
+annotation with an extractive/free-form answer, yes/no label, or evidence field.
+Seven source negatives retain `highlighted_evidence` UI text despite empty
+answer/evidence fields; one selected test annotation does so. These originals
+are preserved, not reinterpreted as positive answers or silently relabeled.
+
+The historical constructor already excluded mixed answerability annotations:
+it did **not** label questions negative whenever any annotator abstained.
+Historical test negatives have nine single judgments and one pair of agreeing
+judgments. Both archived workflows answered five single-judgment negatives.
+Those are historical failures under the supplied labels, not fresh evidence or
+proof that the human label is wrong. Historical artifacts remain unchanged.
+
+## Offline independent judging and qualification
+
+These are offline evaluation steps, not runtime agents or additional answer
+calls. The judge reads **recorded answered results only**, is blind to pipeline
+and runtime review certificates, and receives original human reference
+alternatives and actual cited passages. It uses a different explicit model from
+generation and runtime review. A different model ID alone does not establish
+independence between model families. Every final claim and the short answer
+need cited quotations; local checks use the same whitespace normalization and
+12-character minimum as runtime grounding. Missing/duplicate claim assessments,
+invalid quotations, provider failures and malformed rubrics receive zero credit
+without judge retries. Raw responses, receipts, request hashes and failures are
+retained. This is a **fallible AI proxy, not human expert review**. Human source
+labels never change when a judge reports a reference conflict. Conflicting
+references receive no positive credit. Gated answer precision counts only
+supported-complete, reference-consistent **positive cases** in its numerator;
+all answered cases remain in its denominator, including labeled negatives even
+when the AI judge calls their answers grounded.
+
+```powershell
+uv run python -m paper_lens.quality_judge `
+  --run runtime\eval\production-dev `
+  --cases eval\production-v4\dev-cases.jsonl `
+  --model gemini-4-neon --enable-live `
+  --output runtime\eval\production-dev-judge
+
+uv run python -m paper_lens.qualification `
+  --run runtime\eval\production-test `
+  --judge runtime\eval\production-test-judge `
+  --cases eval\production-v4\cases.jsonl `
+  --protocol eval\protocol-v4.json `
+  --output runtime\eval\production-test-gate
+```
+
+Both require new output directories. Qualification exits nonzero on any failed
+criterion or identity/completeness error, and never qualifies an always-abstain
+run. Freeze the protocol **before** test execution; do not select thresholds
+from held-out outcomes. Pass that protocol to the candidate quality run with
+`--protocol`: its manifest must pin the exact `protocol_sha256`. Missing pins or
+changed protocol bytes fail qualification, including loosened post-run criteria.
+Development runs may omit it. The required protocol shape is:
+
+```text
+version: 1
+split: "test"
+cohort: "main" | "pairs"
+frozen_utc: timezone-qualified ISO timestamp
+implementation_commit: implementation source commit, not the protocol's own commit
+cases_sha256: exact case-file SHA256
+case_ids: all IDs in the frozen test split, exactly once
+corpus: exact verified corpus identity dictionary
+sources: exact source_hashes() dictionary, including copilot_transport
+candidate_config: exact candidate manifest config dictionary
+judge_model: explicit model ID distinct from generator and runtime reviewer
+confidence: literal confidence level
+criteria:
+  negative_false_answers_max: literal integer (null only for pairs)
+  negative_false_answer_upper_max: literal fraction (null only for pairs)
+  supported_positive_count_min: literal integer (at least 15 for pairs)
+  positive_supported_coverage_min: literal fraction
+  positive_supported_coverage_lower_min: literal fraction
+  judge_supported_complete_precision_min: literal fraction
+  judge_supported_complete_precision_lower_min: literal fraction
+  source_completeness_min: literal fraction
+  cited_evidence_recall_min: literal fraction
+  error_rate_max: literal fraction
+  actual_calls_per_case_max: literal integer
+  p95_seconds_max: literal seconds
+```
+
+The main cohort requires 60 positives and 60 negatives. Pairs require 20
+positives, no negatives and at least 15 supported-complete answers; negative
+checks are explicitly not applicable. Pair qualification **does not validate
+cross-paper abstention**, and main qualification remains mandatory separately.
+All numeric criteria are mandatory protocol literals; there are no default
+quality thresholds. Source hashes are the implementation identity; the actual
+candidate HEAD is reported separately so a protocol-only commit does not create
+a self-referential commit requirement.
+
+The gate recomputes human evidence and citation coverage from frozen labels and
+source-verified chunks, never supplied row metrics. For the main cohort,
+`source_completeness` means complete human-evidence coverage; for pairs it means
+all required human-evidence sources. It uses exact one-sided binomial bounds,
+all-positive coverage denominators, all-answered precision denominators, and
+keeps candidate/judge errors in the error denominator. Provider ledgers must
+reconcile, usage must be known, and cleanup must succeed. A dispatched attempt
+with zero usage observations has **unknown accounting**, not proven zero calls.
+
 ## Current independent benchmark
 
 The current evaluation uses the frozen [original-human cohort](human-v1) and a
@@ -26,8 +175,8 @@ canonical corpus identity, code hashes, configuration and source-family split.
 Inference receives questions, explicit source scopes and retrieved evidence;
 reference answers and annotated passages remain evaluator-only inputs.
 
-Flat and adaptive conditions share the same answer/review contract and
-32,000 UTF-8 evidence bytes. The final protocol allocates eight passages per
+Historical v3/v6 flat and adaptive observations shared the same answer/review
+contract and 32,000 UTF-8 evidence bytes. That protocol allocated eight passages per
 explicitly selected paper, up to 24: original-human cases use eight and scientific
 pairs use sixteen. This policy was refined on development before held-out runs;
 the original dataset manifests and earlier eight-passage observations remain

@@ -5,7 +5,14 @@ from types import SimpleNamespace
 import pytest
 
 from paper_lens.answering import AnswerService
-from paper_lens.grounding import REVIEW_SYSTEM, validate_grounding
+from paper_lens.grounding import (
+    REVIEW_SYSTEM,
+    GroundedDraft,
+    RequestedFact,
+    review_answer,
+    validate_grounding,
+    validate_requested_facts,
+)
 from paper_lens.inference import InferenceError
 from paper_lens.models import AnswerDraft, Chunk, ExtractionQuality, RetrievalResult, SearchHit
 
@@ -42,6 +49,55 @@ def draft(quote, *, citation="measurement", text="The method achieved 87% test a
     )
 
 
+def requested_facts():
+    return [
+        RequestedFact(
+            id="accuracy",
+            question_quote="test accuracy",
+            request="What was the test accuracy?",
+            conditions=["held-out test set", "accuracy", "percent"],
+        )
+    ]
+
+
+def generation(value):
+    return {
+        **value,
+        "requested_facts": [fact.model_dump() for fact in requested_facts()],
+    }
+
+
+def review_payload(value, *, decision="supported", issues=None):
+    answered = value["status"] == "answered"
+    return {
+        "decision": decision,
+        "answer": value,
+        "issues": [] if issues is None else issues,
+        "sufficiency": {
+            "requirements_complete": True,
+            "coverage_reason": "The only requested fact is held-out test accuracy.",
+            "facts": [
+                {
+                    "requirement_id": "accuracy",
+                    "status": "supported" if answered else "missing",
+                    "claim_indices": [0] if answered else [],
+                    "support": value["claims"][0]["support"] if answered else [],
+                    "reason": "The held-out accuracy is directly reported."
+                    if answered
+                    else "No test accuracy was reported.",
+                }
+            ],
+            "short_answer": {
+                "status": "supported" if answered else "not_applicable",
+                "claim_indices": [0] if answered else [],
+                "reason": "The short answer gives the same reported accuracy."
+                if answered
+                else "This is an abstention.",
+            },
+        },
+    }
+
+
 def test_witness_normalizes_whitespace_but_does_not_invent_words(source):
     result = validate_grounding(
         draft("On the held-out test set, the method achieved 87% accuracy."), [source]
@@ -61,11 +117,429 @@ def test_valid_id_with_unrelated_or_missing_witness_is_rejected(source):
         validate_grounding(draft(source.chunk.text, citation="invented"), [source])
 
 
+@pytest.mark.parametrize("short_answer", ["87%", "Yes", "No, 87%", " unanswerable ", " "])
+def test_abstention_cannot_smuggle_an_unsupported_short_answer(source, short_answer):
+    value = AnswerDraft(
+        status="insufficient_evidence",
+        missing_evidence="The requested experimental conditions are not reported.",
+        short_answer=short_answer,
+    )
+    with pytest.raises(InferenceError) as failed:
+        validate_grounding(value, [source])
+    assert failed.value.code == "invalid_abstention"
+
+
+@pytest.mark.parametrize("short_answer", ["", "unanswerable"])
+def test_canonical_and_legacy_empty_abstention_short_answers_are_valid(source, short_answer):
+    value = AnswerDraft(
+        status="insufficient_evidence",
+        missing_evidence="The requested experimental conditions are not reported.",
+        short_answer=short_answer,
+    )
+    assert validate_grounding(value, [source])["quotes_checked"] == 0
+
+
 def test_unanchored_numbers_are_explicit_review_inputs_not_silent_proof(source):
     result = validate_grounding(
         draft(source.chunk.text, text="It improved by 12.5 points"), [source]
     )
     assert result["numeric_anchor_warnings"] == [{"claim_index": 0, "values": ["12.5"]}]
+
+
+def test_internal_generation_contract_is_separate_from_public_answer(source):
+    value = generation(draft(source.chunk.text).model_dump())
+    grounded = GroundedDraft.model_validate(value)
+    public = AnswerDraft.model_validate(grounded.model_dump(exclude={"requested_facts"}))
+    assert public.short_answer == "87%"
+    assert grounded.requested_facts[0].conditions == ["held-out test set", "accuracy", "percent"]
+
+
+@pytest.mark.parametrize("question_quote", ["training accuracy", " ", "held-out test accuracy"])
+def test_obligation_provenance_must_quote_original_not_rewritten_question(source, question_quote):
+    value = draft(source.chunk.text)
+    requirements = requested_facts()
+    requirements[0].question_quote = question_quote
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            review_payload(value.model_dump()),
+            value,
+            [source],
+            requested_facts=requirements,
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "schema_violation"
+
+
+def test_question_provenance_allows_whitespace_not_semantic_rewrites(source):
+    value = draft(source.chunk.text)
+    answer, _, _ = review_answer(
+        review_payload(value.model_dump()),
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test\n accuracy?",
+    )
+    assert answer.status == "answered"
+
+
+@pytest.mark.parametrize(
+    "defect",
+    ["empty", "duplicate", "blank_id", "blank_request", "blank_condition", "nonoriginal_quote"],
+)
+def test_generated_fact_structure_can_be_repaired_before_freezing(defect):
+    facts = requested_facts()
+    if defect == "empty":
+        facts = []
+    elif defect == "duplicate":
+        facts.append(facts[0].model_copy())
+    elif defect == "blank_id":
+        facts[0].id = " "
+    elif defect == "blank_request":
+        facts[0].request = " "
+    elif defect == "blank_condition":
+        facts[0].conditions = [" "]
+    else:
+        facts[0].question_quote = "invented question"
+    with pytest.raises(InferenceError) as failed:
+        validate_requested_facts(facts, "What was the test accuracy?")
+    assert failed.value.code == "schema_violation"
+    assert "invented question" not in str(failed.value)
+
+
+def test_valid_generated_fact_structure_is_ready_to_freeze():
+    validate_requested_facts(requested_facts(), "What was the test accuracy?")
+
+
+@pytest.mark.parametrize(
+    ("requested", "conditions", "reason"),
+    [
+        (
+            "What was the method's training cost?",
+            ["training cost", "GPU hours"],
+            "A test accuracy does not establish the requested training cost.",
+        ),
+        (
+            "What was the test accuracy at 10 ms latency?",
+            ["held-out test set", "accuracy", "10 ms latency"],
+            "Accuracy at the requested latency operating point is not reported.",
+        ),
+        (
+            "Was the method evaluated zero-shot?",
+            ["yes/no", "zero-shot evaluation"],
+            "The evidence does not establish the yes/no premise about zero-shot evaluation.",
+        ),
+    ],
+)
+def test_true_related_claim_does_not_satisfy_requested_fact(source, requested, conditions, reason):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    fact = parsed["sufficiency"]["facts"][0]
+    fact.update(status="missing", claim_indices=[], support=[], reason=reason)
+    answer, review, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=[
+            RequestedFact(
+                id="accuracy",
+                question_quote=requested,
+                request=requested,
+                conditions=conditions,
+            )
+        ],
+        question=requested,
+    )
+    assert answer.status == "insufficient_evidence"
+    assert answer.claims == []
+    assert answer.short_answer == "unanswerable"
+    assert reason in answer.missing_evidence
+    assert not witnesses["sufficiency"]["accepted"]
+    assert witnesses["sufficiency"]["final_status"] == "insufficient_evidence"
+    assert review.answer.status == "answered"  # Preserve the rejected review for auditing.
+
+
+def test_incomplete_comparison_abstains_despite_supported_first_side(source):
+    value = draft(source.chunk.text)
+    requirements = [
+        *requested_facts(),
+        RequestedFact(
+            id="baseline",
+            question_quote="baseline accuracy",
+            request="What was the baseline accuracy on the same held-out split?",
+            conditions=["held-out test set", "baseline", "accuracy", "percent"],
+        ),
+    ]
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["facts"].append(
+        {
+            "requirement_id": "baseline",
+            "status": "missing",
+            "claim_indices": [],
+            "support": [],
+            "reason": "No baseline measurement on this split is supplied.",
+        }
+    )
+    answer, _, _ = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requirements,
+        question="Compare the test accuracy with baseline accuracy on the same held-out split.",
+    )
+    assert answer.status == "insufficient_evidence"
+    assert "baseline" in answer.missing_evidence
+
+
+def test_reviewer_rejects_an_easier_incomplete_generator_checklist(source):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"].update(
+        requirements_complete=False,
+        coverage_reason="The checklist omits the question's requested baseline comparison.",
+    )
+    answer, _, _ = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="Compare test accuracy and baseline accuracy.",
+    )
+    assert answer.status == "insufficient_evidence"
+    assert "checklist omits" in answer.missing_evidence
+
+
+def test_short_answer_requires_independent_support_not_just_supported_claims(source):
+    value = draft(source.chunk.text)
+    value.short_answer = "Yes, 99%."
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["short_answer"].update(
+        status="unsupported",
+        reason="The claim establishes 87%, not 99%, and no yes/no conclusion.",
+    )
+    answer, _, _ = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.status == "insufficient_evidence"
+    assert "Short answer:" in answer.missing_evidence
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "missing_certificate",
+        "missing_fact",
+        "duplicate_fact",
+        "extra_fact",
+        "no_claim",
+        "bad_index",
+        "no_witness",
+        "invented_witness",
+        "other_source",
+        "coerced_bool",
+        "coerced_index",
+    ],
+)
+def test_malformed_sufficiency_cannot_certify_answer(source, mutation):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    fact = parsed["sufficiency"]["facts"][0]
+    if mutation == "missing_certificate":
+        del parsed["sufficiency"]
+    elif mutation == "missing_fact":
+        parsed["sufficiency"]["facts"] = []
+    elif mutation == "duplicate_fact":
+        parsed["sufficiency"]["facts"].append(dict(fact))
+    elif mutation == "extra_fact":
+        parsed["sufficiency"]["facts"].append({**fact, "requirement_id": "extra"})
+    elif mutation == "coerced_bool":
+        parsed["sufficiency"]["requirements_complete"] = "true"
+    elif mutation == "coerced_index":
+        fact["claim_indices"] = [0.0]
+    elif mutation == "no_claim":
+        fact["claim_indices"] = []
+    elif mutation == "bad_index":
+        fact["claim_indices"] = [1]
+    elif mutation == "no_witness":
+        fact["support"] = []
+    elif mutation == "invented_witness":
+        fact["support"] = [{"chunk_id": "measurement", "quote": "The accuracy was 99 percent."}]
+    else:
+        fact["support"] = [{"chunk_id": "other", "quote": source.chunk.text}]
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+
+
+def test_real_witness_in_available_but_unlinked_source_does_not_certify_fact(source):
+    value = draft(source.chunk.text)
+    other = source.model_copy(deep=True)
+    other.chunk.id = "uncited"
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["facts"][0]["support"] = [
+        {"chunk_id": "uncited", "quote": source.chunk.text}
+    ]
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source, other],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+
+
+def test_answered_review_with_admitted_missing_evidence_abstains(source):
+    value = draft(source.chunk.text)
+    value.missing_evidence = "The baseline measurement is not available."
+    answer, _, witnesses = review_answer(
+        review_payload(value.model_dump()),
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.status == "insufficient_evidence"
+    assert value.missing_evidence in answer.missing_evidence
+    assert witnesses["sufficiency"]["final_status"] == "insufficient_evidence"
+
+
+@pytest.mark.parametrize("decision", ["supported", "insufficient_evidence"])
+@pytest.mark.parametrize("reword_gap", [False, True])
+def test_review_can_agree_with_correct_abstention_without_issues(source, decision, reword_gap):
+    value = AnswerDraft(
+        status="insufficient_evidence",
+        missing_evidence="The passage does not report the requested experimental conditions.",
+        short_answer="unanswerable",
+    )
+    parsed = review_payload(value.model_dump(), decision=decision)
+    if reword_gap:
+        parsed["answer"]["missing_evidence"] = "Evidence under the requested conditions is absent."
+    answer, _, _ = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.status == "insufficient_evidence"
+    assert answer.short_answer == "unanswerable"
+    assert answer.missing_evidence == parsed["answer"]["missing_evidence"]
+
+
+@pytest.mark.parametrize("decision", ["supported", "revised"])
+def test_answered_factual_change_still_requires_explicit_issues(source, decision):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump(), decision=decision)
+    parsed["answer"]["short_answer"] = "99%"
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+    assert "issues" in str(failed.value)
+
+
+def test_review_contract_failure_exposes_safe_actionable_reason(source):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["facts"] = []
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert str(failed.value) == "Sufficiency must assess every frozen requirement exactly once"
+    assert failed.value.code == "invalid_review"
+
+
+def test_review_schema_failure_does_not_echo_untrusted_input(source):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    parsed["decision"] = "untrusted-sensitive-model-output"
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+    assert "literal_error" in str(failed.value)
+    assert "untrusted-sensitive-model-output" not in str(failed.value)
+
+
+def test_fully_supported_answer_is_not_needlessly_abstained(source):
+    value = draft(source.chunk.text)
+    answer, _, witnesses = review_answer(
+        review_payload(value.model_dump()),
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer == value
+    assert witnesses["sufficiency"]["accepted"]
+
+
+def test_valid_review_abstention_keeps_specific_gap(source):
+    value = AnswerDraft(
+        status="insufficient_evidence",
+        missing_evidence="The available passage does not report test accuracy.",
+        short_answer="unanswerable",
+    )
+    answer, _, witnesses = review_answer(
+        review_payload(value.model_dump()),
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer == value
+    assert witnesses["quoted_claims"] == 0
+
+
+def test_revised_answer_must_still_satisfy_all_question_obligations(source):
+    value = AnswerDraft(
+        status="insufficient_evidence",
+        missing_evidence="The test accuracy under the requested conditions is absent.",
+        short_answer="unanswerable",
+    )
+    parsed = review_payload(
+        draft(source.chunk.text).model_dump(),
+        decision="revised",
+        issues=[{"category": "incomplete", "reason": "An accuracy passage was found."}],
+    )
+    parsed["sufficiency"]["facts"][0].update(
+        status="unsupported",
+        reason="The reported accuracy is not under the requested zero-shot conditions.",
+    )
+    answer, _, _ = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.status == "insufficient_evidence"
 
 
 async def test_separate_review_corrects_claim_and_preserves_auditable_issue(source):
@@ -80,19 +554,19 @@ async def test_separate_review_corrects_claim_and_preserves_auditable_issue(sour
                 payload = json.loads(request.user)
                 assert payload["numeric_anchor_warnings"]
                 value.claims[0].text = "The method achieved 87% test accuracy."
-                parsed = {
-                    "decision": "revised",
-                    "answer": value.model_dump(),
-                    "issues": [
+                parsed = review_payload(
+                    value.model_dump(),
+                    decision="revised",
+                    issues=[
                         {
                             "claim_index": 0,
                             "category": "contradicted",
                             "reason": "The source reports 87%, not 99%.",
                         }
                     ],
-                }
+                )
             else:
-                parsed = value.model_dump()
+                parsed = generation(value.model_dump())
             return SimpleNamespace(parsed=parsed, receipt={})
 
     result = await AnswerService(Index(), Provider()).answer("What was the test accuracy?")
@@ -118,9 +592,9 @@ async def test_generation_and_review_receive_selected_source_extraction_warnings
             assert evidence[0]["extraction"]["warnings"] == source.extraction.warnings
             value = draft(source.chunk.text).model_dump()
             return SimpleNamespace(
-                parsed={"decision": "supported", "answer": value, "issues": []}
+                parsed=review_payload(value)
                 if request.system == REVIEW_SYSTEM
-                else value,
+                else generation(value),
                 receipt={},
             )
 
@@ -142,7 +616,7 @@ async def test_review_transport_failure_retains_prior_observed_usage(source, fai
             if request.system == REVIEW_SYSTEM:
                 raise failure("untrusted transport details")
             return SimpleNamespace(
-                parsed=draft(source.chunk.text).model_dump(),
+                parsed=generation(draft(source.chunk.text).model_dump()),
                 receipt={"usage": {"input_tokens": 100, "output_tokens": 20}},
             )
 
@@ -168,7 +642,7 @@ async def test_cancelled_review_keeps_request_local_usage_without_swallowing_can
                 entered.set()
                 await asyncio.Event().wait()
             return SimpleNamespace(
-                parsed=draft(source.chunk.text).model_dump(),
+                parsed=generation(draft(source.chunk.text).model_dump()),
                 receipt={"usage": {"input_tokens": 100, "output_tokens": 20}},
             )
 
@@ -193,10 +667,14 @@ async def test_reviewer_cannot_change_answer_while_claiming_supported(source):
         async def generate(self, request):
             value = draft(source.chunk.text)
             if request.system == REVIEW_SYSTEM:
+                feedback = json.loads(request.user).get("validation_feedback")
+                if feedback is not None:
+                    assert feedback["error_code"] == "invalid_review"
+                    assert "Supported review must preserve" in feedback["error_message"]
                 value.short_answer = "99%"
-                parsed = {"decision": "supported", "answer": value.model_dump(), "issues": []}
+                parsed = review_payload(value.model_dump())
             else:
-                parsed = value.model_dump()
+                parsed = generation(value.model_dump())
             return SimpleNamespace(parsed=parsed, receipt={})
 
     with pytest.raises(InferenceError) as failed:
@@ -228,12 +706,12 @@ async def test_malformed_generation_has_one_recorded_repair_not_an_unbounded_ret
                 )
             value = draft(source.chunk.text).model_dump()
             if request.system == REVIEW_SYSTEM:
-                parsed = {"decision": "supported", "answer": value, "issues": []}
+                parsed = review_payload(value)
             else:
                 feedback = json.loads(request.user)["validation_feedback"]
                 assert feedback["error_code"] == "malformed_json"
                 assert feedback["rejected_output"] == "untrusted rejected output"
-                parsed = value
+                parsed = generation(value)
             return SimpleNamespace(parsed=parsed, receipt={"inference_calls_observed": 1})
 
     provider = Provider()

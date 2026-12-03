@@ -2,12 +2,13 @@
 
 No automatic retries, SDK agents, tools, redirects, environment proxies, or local
 Copilot credentials are used. All responses are locally schema checked.
+The fixed 8192-token completion ceiling is recorded in receipts; truncated
+completions fail explicitly without retries or partial-answer fallbacks.
 """
 
 from __future__ import annotations
 
 import asyncio
-import copy
 import time
 from typing import Any
 
@@ -18,32 +19,11 @@ from .inference.contracts import (
     InferenceRequest,
     InferenceResponse,
     strict_json,
+    strict_wire_schema,
     validate_content,
 )
 
-
-def strict_wire_schema(schema: dict) -> dict:
-    """Adapt authored Pydantic schemas without mutating local validation semantics."""
-    result = copy.deepcopy(schema)
-
-    def visit(value: Any) -> None:
-        if isinstance(value, list):
-            for child in value:
-                visit(child)
-        elif isinstance(value, dict):
-            value.pop("default", None)
-            for key, child in list(value.items()):
-                if key in {"properties", "$defs", "definitions", "patternProperties"}:
-                    for item in child.values():
-                        visit(item)
-                elif key not in {"const", "enum", "examples"}:
-                    visit(child)
-            if value.get("type") == "object" or "properties" in value:
-                value["required"] = list(value.get("properties", {}))
-                value["additionalProperties"] = False
-
-    visit(result)
-    return result
+MAX_COMPLETION_TOKENS = 8192
 
 
 class OpenAIServiceProvider:
@@ -72,7 +52,7 @@ class OpenAIServiceProvider:
             "tools": [],
             "tool_choice": "none",
             "stream": False,
-            "max_completion_tokens": 4096,
+            "max_completion_tokens": MAX_COMPLETION_TOKENS,
         }
         if request.reasoning_effort:
             payload["reasoning_effort"] = request.reasoning_effort
@@ -115,6 +95,7 @@ class OpenAIServiceProvider:
             "elapsed_seconds": time.monotonic() - started,
             "usage": {},
             "tools": False,
+            "max_completion_tokens": MAX_COMPLETION_TOKENS,
         }
         try:
             data = strict_json(body.decode("utf-8"))
@@ -136,6 +117,10 @@ class OpenAIServiceProvider:
             if not isinstance(choices, list) or len(choices) != 1:
                 raise ValueError
             choice = choices[0]
+            if choice.get("finish_reason") == "length":
+                raise InferenceError(
+                    "output_limit", "Service provider completion reached its output limit"
+                )
             message = choice["message"]
             if (
                 choice.get("finish_reason") != "stop"

@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from paper_lens.app import create_app
+from paper_lens.inference import InferenceError
 from paper_lens.models import AnswerDraft, AnswerResult, Chunk, Claim, Paper, SearchHit
 from paper_lens.operations import Settings
 
@@ -436,6 +437,49 @@ def test_provider_errors_are_sanitized(client, service, error, status, code):
     assert "secret" not in response.text
     service.error = None
     assert client.post("/api/ask", json={"question": "Retry?"}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "invalid_review",
+        "invalid_support",
+        "schema_violation",
+        "invalid_query",
+        "invalid_plan",
+        "output_limit",
+        "incomplete_response",
+    ],
+)
+def test_content_failure_does_not_remove_a_reachable_provider_from_readiness(client, service, code):
+    service.error = InferenceError(code, "Rejected model content")
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "generation_failed"
+    assert client.get("/api/ready").status_code == 200
+    observed = client.get("/api/health").json()["generator"]["last_observed"]
+    assert observed["kind"] == "output_validation"
+    assert observed["success"] is False
+    assert observed["error_code"] == code
+    service.error = ConnectionError("Provider disconnected")
+    assert client.post("/api/ask", json={"question": "Another question?"}).status_code == 503
+    assert client.get("/api/ready").status_code == 503
+
+
+def test_local_evidence_failure_preserves_the_last_provider_observation(client, service):
+    assert client.post("/api/ask", json={"question": "A question?"}).status_code == 200
+    observation = client.get("/api/health").json()["generator"]["last_observed"]
+    service.error = InferenceError("context_limit", "Evidence exceeds budget")
+    response = client.post("/api/ask", json={"question": "Another question?"})
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "evidence_unavailable"
+    assert client.get("/api/ready").status_code == 200
+    assert client.get("/api/health").json()["generator"]["last_observed"] == observation
+    service.error = ConnectionError("Provider disconnected")
+    assert client.post("/api/ask", json={"question": "Retry?"}).status_code == 503
+    service.error = InferenceError("context_limit", "Evidence exceeds budget")
+    assert client.post("/api/ask", json={"question": "Another retry?"}).status_code == 503
+    assert client.get("/api/ready").status_code == 503
 
 
 async def test_busy_rejects_without_queuing_and_releases_slot(tmp_path):

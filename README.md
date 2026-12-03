@@ -3,15 +3,16 @@
 I built Paper Lens to make research answers inspectable: ask a question, read
 the supporting passages and open the original paper at the cited page.
 
-The application combines lexical and dense retrieval, bounded question
-decomposition and a separate answer review. Each claim carries an exact source
-quotation. Answers retain missing evidence and the experimental conditions
-attached to reported numbers.
+The application uses a bounded agentic RAG workflow: it routes simple questions
+directly, decomposes harder questions into at most three scoped searches, performs
+at most one deterministic corrective lookup per missing comparison paper, then
+stops, answers or abstains. A separate review checks the final answer. Each claim
+carries an exact source quotation.
 
 The collection contains approximately 1,000 full-text AI/ML papers. BM25, dense,
 hybrid and hybrid-plus-rerank are explicit alternatives. Each branch retrieves
-up to 50 candidates independently of the answer context. Evidence starts at eight
-passages and scales with explicitly selected papers, up to 24 passages within
+up to 50 candidates independently of the answer context. Unscoped questions use
+eight passages; selected papers receive twelve each, capped at 24 passages within
 the same 32,000-byte ceiling.
 Dense is the current development-selected default.
 [Measured results](eval/RESULTS.md) record development selection, held-out
@@ -64,11 +65,13 @@ set them in your shell rather than assuming a dotenv file is automatically read.
 flowchart LR
     P[Permitted papers] --> I[Qualified extraction and OCR]
     I --> S[Verified corpus and vector release]
-    Q[Question and selected papers] --> R[Candidate retrieval]
+    Q[Question and selected papers] --> R[Route direct or planned retrieval]
     S --> R
-    R --> D[Bounded query plan and scoped searches]
-    D --> E[Per-intent evidence selection]
-    E --> A[Grounded draft]
+    R --> D[At most 3 scoped search intents]
+    D --> E[Deterministic selection and one corrective lookup]
+    E --> G{Evidence gate}
+    G -->|Missing selected paper| X[Explicit abstention]
+    G -->|Covered| A[Grounded draft]
     A --> V[Exact quotation checks and separate review]
     V --> C[Answer, source panel and call ledger]
 ```
@@ -78,6 +81,9 @@ lexical retrieval; pinned FastEmbed models and exact NumPy cosine search handle
 semantic retrieval. This corpus fits an in-process index. Parsing and index
 construction run separately from requests.
 
+This is agentic retrieval, not an open-ended autonomous or role-playing
+multi-agent system. The model may plan scoped searches; deterministic code owns
+retrieval, limits, source identity, correction, stopping and validation.
 The workflow has a four-call ceiling and a 110-second generation deadline.
 Question planning receives source previews, while drafting and review receive
 bounded evidence. Exact-quotation validation rejects invented citations and

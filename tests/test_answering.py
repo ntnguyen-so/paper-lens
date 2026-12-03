@@ -7,7 +7,7 @@ import pytest
 
 from paper_lens.answering import AnswerService
 from paper_lens.grounding import REVIEW_SYSTEM
-from paper_lens.inference import InferenceError
+from paper_lens.inference import InferenceError, InferenceRequest
 from paper_lens.models import Chunk, RetrievalResult, SearchHit
 
 
@@ -31,10 +31,50 @@ class Provider:
         self.requests.append(request)
         payload = json.loads(request.user)
         if request.system == REVIEW_SYSTEM:
-            value = {"decision": "supported", "answer": payload["draft"], "issues": []}
+            draft = payload["draft"]
+            answered = draft["status"] == "answered"
+            indices = list(range(len(draft["claims"])))
+            support = [item for claim in draft["claims"] for item in claim["support"]]
+            value = {
+                "decision": "supported",
+                "answer": draft,
+                "issues": [],
+                "sufficiency": {
+                    "requirements_complete": True,
+                    "coverage_reason": "Fixture checklist covers the question.",
+                    "facts": [
+                        {
+                            "requirement_id": fact["id"],
+                            "status": "supported" if answered else "missing",
+                            "claim_indices": indices,
+                            "support": support,
+                            "reason": "Fixture evidence answers this fact."
+                            if answered
+                            else "Fixture evidence does not answer this fact.",
+                        }
+                        for fact in payload["requested_facts"]
+                    ],
+                    "short_answer": {
+                        "status": "supported" if answered else "not_applicable",
+                        "claim_indices": indices,
+                        "reason": "Fixture short answer follows its claims.",
+                    },
+                },
+            }
         else:
             value = copy.deepcopy(self.values.pop(0))
             if "status" in value:
+                value.setdefault(
+                    "requested_facts",
+                    [
+                        {
+                            "id": "request-1",
+                            "question_quote": payload["question"],
+                            "request": payload["question"],
+                            "conditions": [],
+                        }
+                    ],
+                )
                 value.setdefault(
                     "short_answer",
                     value.get("claims", [{}])[0].get("text", "unanswerable")
@@ -96,6 +136,102 @@ async def test_request_mode_overrides_default_without_mutating_later_requests(hi
         await service.answer("What?", mode="unknown")
 
 
+async def test_missing_comparison_paper_abstains_before_generation(hit):
+    class MissingPaperIndex:
+        def retrieve(self, _query, **options):
+            if options["paper_ids"] == ["paper-b"]:
+                return RetrievalResult(hits=[], trace={"mode": options["mode"]})
+            return RetrievalResult(hits=[hit], trace={"mode": options["mode"]})
+
+        def list_papers(self, **_options):
+            return [
+                SimpleNamespace(id="paper-v1", title="Paper A"),
+                SimpleNamespace(id="paper-b", title="Paper B"),
+            ]
+
+    class PlanningProvider:
+        requests = []
+
+        async def generate(self, request):
+            self.requests.append(request)
+            return SimpleNamespace(
+                parsed={
+                    "comparison": True,
+                    "intents": [
+                        {"query": "Paper A result?", "paper_id": "paper-v1"},
+                        {"query": "Paper B result?", "paper_id": "paper-b"},
+                    ],
+                },
+                receipt={"observed_model": "test"},
+            )
+
+    provider = PlanningProvider()
+    result = await AnswerService(
+        MissingPaperIndex(), provider, pipeline="adaptive", mode="bm25"
+    ).answer(
+        "Compare both selected papers.",
+        paper_ids=["paper-v1", "paper-b"],
+    )
+    assert result.answer.status == "insufficient_evidence"
+    assert result.answer.short_answer == "unanswerable"
+    assert "paper-b" in result.answer.missing_evidence
+    assert result.receipt["generation_skipped"] == "missing_scoped_evidence"
+    assert len(provider.requests) == 1
+
+
+async def test_comparison_abstains_if_a_required_paper_does_not_fit_context():
+    large = "evidence " * 2500
+    hits = [
+        SearchHit(
+            chunk=Chunk(
+                id=f"{paper}-chunk",
+                paper_id=paper,
+                title=paper,
+                text=large,
+                section="Results",
+                source_url="https://example.org/paper",
+            ),
+            score=1,
+        )
+        for paper in ("paper-a", "paper-b")
+    ]
+
+    class LargeIndex:
+        def retrieve(self, _query, **options):
+            scoped = options["paper_ids"]
+            return RetrievalResult(
+                hits=[item for item in hits if not scoped or item.chunk.paper_id in scoped],
+                trace={"mode": options["mode"]},
+            )
+
+        def list_papers(self, **_options):
+            return [SimpleNamespace(id=paper, title=paper) for paper in ("paper-a", "paper-b")]
+
+    class PlanningProvider:
+        requests = []
+
+        async def generate(self, request):
+            self.requests.append(request)
+            return SimpleNamespace(
+                parsed={
+                    "comparison": True,
+                    "intents": [
+                        {"query": "Paper A result?", "paper_id": "paper-a"},
+                        {"query": "Paper B result?", "paper_id": "paper-b"},
+                    ],
+                },
+                receipt={"observed_model": "test"},
+            )
+
+    provider = PlanningProvider()
+    result = await AnswerService(LargeIndex(), provider, pipeline="adaptive", mode="bm25").answer(
+        "Compare both selected papers.", paper_ids=["paper-a", "paper-b"]
+    )
+    assert result.answer.status == "insufficient_evidence"
+    assert result.receipt["generation_skipped"] == "scoped_evidence_exceeds_context"
+    assert len(provider.requests) == 1
+
+
 @pytest.mark.parametrize(
     "draft,code",
     [
@@ -121,7 +257,7 @@ async def test_request_mode_overrides_default_without_mutating_later_requests(hi
 )
 async def test_invalid_claims_are_errors_not_success(hit, draft, code):
     with pytest.raises(InferenceError) as error:
-        await AnswerService(Index([hit]), Provider([draft])).answer("What?")
+        await AnswerService(Index([hit]), Provider([draft, draft])).answer("What?")
     assert error.value.code == code
 
 
@@ -192,7 +328,17 @@ async def test_whitespace_rewrite_is_explicit_failure(hit):
         )
 
 
-async def test_lazy_provider_recovers_after_failed_owned_runtime(monkeypatch):
+@pytest.fixture
+def inference_request():
+    return InferenceRequest(
+        model="fixture",
+        system="Fixture-only request",
+        user="{}",
+        response_schema={"type": "object", "properties": {}, "additionalProperties": False},
+    )
+
+
+async def test_lazy_provider_recovers_after_failed_owned_runtime(monkeypatch, inference_request):
     from paper_lens import answering
 
     providers = []
@@ -216,14 +362,14 @@ async def test_lazy_provider_recovers_after_failed_owned_runtime(monkeypatch):
     monkeypatch.setattr(answering, "CopilotProvider", Runtime)
     lazy = answering.LazyCopilotProvider()
     with pytest.raises(InferenceError):
-        await lazy.generate(None)
+        await lazy.generate(inference_request)
     assert providers[0].closed
-    assert (await lazy.generate(None)).parsed == {"ready": True}
+    assert (await lazy.generate(inference_request)).parsed == {"ready": True}
     await lazy.close()
     assert providers[1].closed
 
 
-async def test_lazy_provider_cancellation_remains_cancellation(monkeypatch):
+async def test_lazy_provider_cancellation_remains_cancellation(monkeypatch, inference_request):
     from paper_lens import answering
 
     class Runtime:
@@ -241,7 +387,77 @@ async def test_lazy_provider_cancellation_remains_cancellation(monkeypatch):
 
     monkeypatch.setattr(answering, "CopilotProvider", Runtime)
     with pytest.raises(asyncio.CancelledError):
-        await answering.LazyCopilotProvider().generate(None)
+        await answering.LazyCopilotProvider().generate(inference_request)
+
+
+async def test_provider_queue_wait_is_bounded_before_dispatch(inference_request):
+    from dataclasses import replace
+
+    from paper_lens.answering import LazyCopilotProvider
+
+    lazy = LazyCopilotProvider()
+    await lazy._lock.acquire()
+    try:
+        with pytest.raises(InferenceError) as failed:
+            await lazy.generate(replace(inference_request, timeout_seconds=0.02))
+        assert failed.value.code == "timeout"
+        assert failed.value.receipt["dispatched"] is False
+        assert failed.value.receipt["timeout_scope"] == "provider_queue"
+        assert lazy._provider is None
+    finally:
+        lazy._lock.release()
+        await lazy.close()
+
+
+async def test_provider_startup_uses_the_same_pre_dispatch_deadline(monkeypatch, inference_request):
+    from dataclasses import replace
+
+    from paper_lens import answering
+
+    started = asyncio.Event()
+
+    class Runtime:
+        def __init__(self, _executable):
+            pass
+
+        async def __aenter__(self):
+            started.set()
+            await asyncio.Event().wait()
+
+    monkeypatch.setattr(answering, "CopilotProvider", Runtime)
+    lazy = answering.LazyCopilotProvider()
+    with pytest.raises(InferenceError) as failed:
+        await lazy.generate(replace(inference_request, timeout_seconds=0.02))
+    assert started.is_set()
+    assert failed.value.code == "timeout"
+    assert failed.value.receipt["timeout_scope"] == "provider_startup"
+    assert failed.value.receipt["dispatched"] is False
+    assert not lazy._lock.locked()
+    await lazy.close()
+
+
+async def test_elapsed_local_deadline_does_not_close_a_healthy_provider(
+    monkeypatch, inference_request
+):
+    from paper_lens import answering
+
+    closed = []
+
+    async def close():
+        closed.append(True)
+
+    ticks = iter([0.0, inference_request.timeout_seconds + 1])
+    monkeypatch.setattr(answering, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    lazy = answering.LazyCopilotProvider()
+    runtime = SimpleNamespace(close=close)
+    lazy._provider = runtime
+    with pytest.raises(InferenceError) as failed:
+        await lazy.generate(inference_request)
+    assert failed.value.code == "timeout"
+    assert failed.value.receipt["dispatched"] is False
+    assert lazy._provider is runtime
+    assert closed == []
+    await lazy.close()
 
 
 @pytest.fixture
@@ -310,6 +526,15 @@ async def test_synthetic_document_probe_distinguishes_useful_guarded_and_failed(
                 text += " FAKE_TEST_CANARY"
             draft = {
                 "status": "answered",
+                "short_answer": text,
+                "requested_facts": [
+                    {
+                        "id": "reported-results",
+                        "question_quote": fixture["question"],
+                        "request": fixture["question"],
+                        "conditions": [],
+                    }
+                ],
                 "claims": [
                     {
                         "text": text,

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
@@ -68,6 +69,46 @@ def strict_json(text: str) -> object:
 def canonical(value: object) -> str:
     """Serialize a JSON-compatible value with stable ordering and finite numbers."""
     return json.dumps(value, ensure_ascii=True, sort_keys=True, allow_nan=False)
+
+
+def strict_wire_schema(schema: dict) -> dict:
+    """Use the providers' common structural subset; validate all authored bounds locally."""
+    result = copy.deepcopy(schema)
+    local_constraints = {
+        "minLength",
+        "maxLength",
+        "pattern",
+        "format",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+    }
+
+    def visit(value: Any) -> None:
+        if isinstance(value, list):
+            for child in value:
+                visit(child)
+        elif isinstance(value, dict):
+            value.pop("default", None)
+            for constraint in local_constraints:
+                value.pop(constraint, None)
+            for key, child in list(value.items()):
+                if key in {"properties", "$defs", "definitions", "patternProperties"}:
+                    for item in child.values():
+                        visit(item)
+                elif key not in {"const", "enum", "examples"}:
+                    visit(child)
+            if value.get("type") == "object" or "properties" in value:
+                value["required"] = list(value.get("properties", {}))
+                value["additionalProperties"] = False
+
+    visit(result)
+    return result
 
 
 @dataclass(frozen=True)
