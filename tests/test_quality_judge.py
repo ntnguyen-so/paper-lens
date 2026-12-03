@@ -12,6 +12,7 @@ from paper_lens.quality import binomial_upper_bound as binomial_upper
 from paper_lens.quality_judge import (
     Assessment,
     assessment_passed,
+    recorded_inputs,
     run_hashes,
     validate_assessment,
 )
@@ -545,6 +546,21 @@ def test_gate_requires_exact_pre_run_protocol_digest(recorded, drift):
     report = gate(fixture)
     assert not report["qualified"]
     assert "pin this frozen protocol" in report["criteria"][0]["reason"]
+
+
+def test_recorded_question_matches_application_whitespace_normalization(recorded):
+    root, run, _, _, _ = recorded()
+    cases = [json.loads(line) for line in (root / "cases.jsonl").read_text("utf-8").splitlines()]
+    cases[0]["question"] += " "
+    lines(root / "cases.jsonl", cases)
+    frozen = json.loads((root / "manifest.json").read_text("utf-8"))
+    frozen["files"]["cases.jsonl"] = sha256(root / "cases.jsonl")
+    write(root / "manifest.json", frozen)
+    manifest = json.loads((run / "manifest.json").read_text("utf-8"))
+    manifest["cases_sha256"] = sha256(root / "cases.jsonl")
+    write(run / "manifest.json", manifest)
+    _, rows, parsed = recorded_inputs(run, root / "cases.jsonl")
+    assert rows[0]["result"]["query"] == parsed[rows[0]["case_id"]].question.strip()
 
 
 @pytest.mark.asyncio

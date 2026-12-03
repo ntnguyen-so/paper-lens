@@ -123,7 +123,7 @@ def recorded_inputs(run: Path, cases_path: Path) -> tuple[dict, list[dict], dict
                 raise ValueError("Error row ambiguously includes a final result")
             continue
         result = AnswerResult.model_validate(row["result"])
-        if result.query != case.question:
+        if result.query != case.question.strip():
             raise ValueError("Recorded answer belongs to a different question")
         if result.answer.status == "answered" and not result.answer.claims:
             raise ValueError("Answered result has no final claims")
