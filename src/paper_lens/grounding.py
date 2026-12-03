@@ -11,18 +11,18 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .inference import InferenceError
 from .models import AnswerDraft, Claim, SearchHit, SupportQuote
 
+RequirementId = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[a-z][a-z0-9_-]*$")]
+
 
 class GroundedClaim(Claim):
     support: list[SupportQuote] = Field(min_length=1, max_length=8)
-    requirement_ids: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
-        min_length=1, max_length=12
-    )
+    requirement_ids: list[RequirementId] = Field(min_length=1, max_length=12)
 
 
 class RequestedFact(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    id: str = Field(min_length=1, max_length=80)
+    id: RequirementId
     question_quote: str = Field(min_length=1, max_length=4000)
     request: str = Field(min_length=1, max_length=800)
     conditions: list[Annotated[str, Field(min_length=1, max_length=250)]] = Field(max_length=8)
@@ -44,7 +44,7 @@ class GroundedDraft(GroundedAnswer):
 class FactAssessment(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    requirement_id: str = Field(min_length=1, max_length=80)
+    requirement_id: RequirementId
     status: Literal["supported", "missing", "unsupported"]
     claim_indices: list[Annotated[int, Field(ge=0, le=11, strict=True)]] = Field(max_length=12)
     support: list[SupportQuote] = Field(max_length=8)
@@ -94,6 +94,35 @@ original question is actually addressed. Reject adjacent facts that do not answe
 the requested scope. References to other papers are not that paper's experimental
 evidence. Do not rank incompatible results. An exact quote alone does not establish
 that the surrounding claim follows.
+For a question asking how a task is performed or identified in the paper, require
+the authors' own proposed method when it is directly supported. Definitions and
+prior-work methods alone do not complete that request unless explicitly asked.
+Do not distribute a date, period, dataset or qualifier from one coordinated entity
+to another unless the evidence explicitly applies it to both. If a requested fact
+varies across named datasets or settings in the supplied evidence, require each
+supported setting. For "what experiments" questions, require the directly supported
+cohort or dataset selection, split or validation protocol, task and baselines needed
+to identify the experiment, not only its outcome.
+For "evaluation metrics" questions, require any directly supported rated criteria,
+scale and reported aggregation, normalization or dispersion; do not treat the
+criteria alone as the complete metric when the evidence also states how scores are
+summarized.
+Do not invent another task or evaluation scope absent from the question. A directly
+supported metric answers a singular metric request unless the question explicitly
+asks across multiple tasks or experiments.
+For "how is X measured" questions, require claim-local evidence that links X to the
+reported measure. A passage defining the measure without naming that relationship
+is insufficient.
+Require minimal sufficient claims. Remove dates, periods, splits, implementation
+details and negative caveats that are not needed to answer a requested fact; a
+detail being present in a source does not make it requested.
+Check citation locality for every material proper name, including model, method and
+dataset names: the name must appear in an exact quotation attached to that same
+claim. Evidence attached to another claim or only to the short answer is not enough.
+Do not expand "our model" to a proper name from another passage unless needed for
+the requested answer and directly cited by the claim. If the needed naming passage
+is supplied, return revised with an explicit issue and add its citation and quote;
+otherwise remove the unnecessary name or mark the claim unsupported.
 Respect extraction warnings: unqualified table layout cannot establish row/column
 associations. Other clear text on the supplied pages may still support an answer.
 Return decision supported if the draft is already correct, including a justified
@@ -108,6 +137,10 @@ Each factual claim needs exact source quotations and matching citation IDs.
 Quote text verbatim (whitespace differences only); no ellipses or invented text.
 The short_answer must directly answer the question using only the supported
 claims, not introduce extra facts. Preserve yes/no for yes/no questions.
+Require it to reuse the claims' factual terminology rather than adding an
+uncited taxonomy, synonym or interpretation.
+For yes/no questions, reject any condition or qualification in short_answer that
+is absent from the linked claims.
 Use insufficient_evidence, no claims and a specific explanation if unsupported.
 For an abstention, short_answer must be EXACTLY "unanswerable"; put the specific
 gap ONLY in missing_evidence.
@@ -138,6 +171,10 @@ answer a requested interval, quantity or measured difference. Require an actual
 value, bound or concrete event rule, rather than a related qualitative statement.
 An unsupported premise is not evidence for a No answer. Explain entailment and
 applicability in reason; quotation matching alone does not establish either.
+When revising, delete paper-wide absence claims such as "not reported",
+"does not report", "no ... is given" or "not a separate ..." unless a supplied
+source explicitly states that absence. Bounded evidence cannot prove it; preserve
+the supported positive comparison without a negative qualification.
 Independently assess the final short_answer against its linked final claims,
 including any yes/no conclusion, numbers and qualifications. If the claims do not
 entail it mark unsupported. For an abstention use not_applicable and no claim links.
@@ -148,6 +185,60 @@ are valid. All assessments refer to the final answer, including after revision."
 
 def normalize_quote(text: str) -> str:
     return " ".join(text.split())
+
+
+_SHORT_ANSWER_STOPWORDS = {
+    "also",
+    "and",
+    "are",
+    "both",
+    "but",
+    "by",
+    "can",
+    "cannot",
+    "could",
+    "did",
+    "does",
+    "for",
+    "from",
+    "has",
+    "have",
+    "into",
+    "just",
+    "may",
+    "might",
+    "must",
+    "non",
+    "not",
+    "only",
+    "should",
+    "solely",
+    "the",
+    "their",
+    "they",
+    "this",
+    "was",
+    "were",
+    "will",
+    "with",
+    "would",
+    "yes",
+}
+
+
+def _short_answer_terms(text: str) -> set[str]:
+    terms = set()
+    for raw in re.findall(r"[a-z0-9]+", text.casefold()):
+        term = raw
+        if term.endswith("ies") and len(term) > 4:
+            term = term[:-3] + "y"
+        elif term.endswith(("ses", "xes", "zes", "ches", "shes")) and len(term) > 4:
+            term = term[:-2]
+        elif term.endswith("s") and not term.endswith("ss") and len(term) > 3:
+            term = term[:-1]
+        if len(term) > 2 and term not in _SHORT_ANSWER_STOPWORDS:
+            terms.add(term)
+    return terms
 
 
 _TYPOGRAPHIC_EQUIVALENTS = str.maketrans(
@@ -167,7 +258,8 @@ _TYPOGRAPHIC_EQUIVALENTS = str.maketrans(
 def _preserved_content(value: object) -> object:
     """Ignore presentation-only typography while detecting factual review changes."""
     if isinstance(value, str):
-        return normalize_quote(value.translate(_TYPOGRAPHIC_EQUIVALENTS))
+        normalized = normalize_quote(value.translate(_TYPOGRAPHIC_EQUIVALENTS))
+        return re.sub(r"(?<=\w)-(?=\w)", " ", normalized)
     if isinstance(value, list):
         return [_preserved_content(item) for item in value]
     if isinstance(value, dict):
@@ -196,6 +288,13 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
         return {"quoted_claims": 0, "quotes_checked": 0, "numeric_anchor_warnings": []}
     if not draft.claims or any(not claim.citations for claim in draft.claims):
         raise InferenceError("invalid_citations", "An answer requires source-linked claims")
+    if re.match(r"^\s*(?:yes|no)\b", draft.short_answer, re.I):
+        claim_terms = _short_answer_terms(" ".join(claim.text for claim in draft.claims))
+        if _short_answer_terms(draft.short_answer) - claim_terms:
+            raise InferenceError(
+                "invalid_short_answer",
+                "A yes/no short answer cannot add terms absent from its claims",
+            )
     checked, warnings = 0, []
     for position, claim in enumerate(draft.claims):
         if any(citation not in sources for citation in claim.citations):
@@ -224,11 +323,24 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
 def validate_requested_facts(requested_facts: list[RequestedFact], question: str) -> None:
     """Validate question provenance before freezing facts; this is not semantic coverage."""
     identifiers = [fact.id for fact in requested_facts]
+    question_words = set(re.findall(r"[a-z]+", question.casefold()))
+    universal = {"all", "each", "every"}
+    question_has_universal = bool(universal & question_words)
+    if not question_has_universal and any(
+        universal
+        & set(re.findall(r"[a-z]+", " ".join([fact.request, *fact.conditions]).casefold()))
+        for fact in requested_facts
+    ):
+        raise InferenceError(
+            "schema_violation",
+            "Requested facts cannot add universal scope absent from the original question",
+        )
     if (
         not 1 <= len(identifiers) <= 12
         or len(identifiers) != len(set(identifiers))
         or any(
             not fact.id.strip()
+            or re.fullmatch(r"[a-z][a-z0-9_-]*", fact.id) is None
             or not fact.request.strip()
             or not normalize_quote(fact.question_quote)
             or normalize_quote(fact.question_quote) not in normalize_quote(question)
@@ -337,6 +449,30 @@ def review_answer(
 ) -> tuple[AnswerDraft, GroundingReview, dict]:
     try:
         review = GroundingReview.model_validate(parsed)
+        if review.decision == "supported":
+            if (
+                review.issues
+                or review.answer.status != draft.status
+                or len(review.answer.claims) != len(draft.claims)
+                or any(
+                    reviewed.citations != original.citations
+                    for reviewed, original in zip(review.answer.claims, draft.claims, strict=True)
+                )
+            ):
+                raise ValueError("Supported review must preserve answer structure without issues")
+            reviewed_content, draft_content = review.answer.model_dump(), draft.model_dump()
+            for content in (reviewed_content, draft_content):
+                for claim in content["claims"]:
+                    claim.pop("support", None)
+                    claim.pop("requirement_ids", None)
+            if review.answer.status == draft.status == "insufficient_evidence":
+                reviewed_content.pop("missing_evidence")
+                draft_content.pop("missing_evidence")
+            if _preserved_content(reviewed_content) != _preserved_content(draft_content):
+                raise ValueError("Supported review cannot change factual content")
+            for reviewed, original in zip(review.answer.claims, draft.claims, strict=True):
+                reviewed.text = original.text
+            review.answer.short_answer = draft.short_answer
         reviewed_content, draft_content = review.answer.model_dump(), draft.model_dump()
         for content in (reviewed_content, draft_content):
             for claim in content["claims"]:
@@ -346,7 +482,7 @@ def review_answer(
             reviewed_content.pop("missing_evidence")
             draft_content.pop("missing_evidence")
         factual_change = _preserved_content(reviewed_content) != _preserved_content(draft_content)
-        if review.decision == "supported" and (review.issues or factual_change):
+        if review.decision == "supported" and factual_change:
             raise ValueError("Supported review must preserve factual content without issues")
         if (
             review.decision != "supported"

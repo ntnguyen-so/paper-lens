@@ -43,6 +43,7 @@ CAPABILITIES = {
     "max_output_tokens": False,
     "reasoning_effort": "catalog_validated_when_supplied",
     "adapter_retries": 0,
+    "completed_response_survives_cleanup_failure": True,
     "internal_http_retries": "unknown",
     "raw_provider_equivalence": False,
 }
@@ -512,7 +513,10 @@ class CopilotProvider:
                     receipt["primary_error_class"] = (
                         failure.code if isinstance(failure, InferenceError) else None
                     )
-                    if isinstance(failure, asyncio.CancelledError):
+                    if failure is None and completed:
+                        receipt["cleanup_error_class"] = error.code
+                        receipt["provider_reusable"] = False
+                    elif isinstance(failure, asyncio.CancelledError):
                         receipt["cleanup_error_class"] = error.code
                         failure.add_note("Copilot session cleanup failed after cancellation")
                     else:

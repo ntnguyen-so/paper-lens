@@ -253,3 +253,48 @@ async def test_schema_is_sent_on_the_runtime_rpc_and_still_validated_locally(tmp
     assert result.receipt["runtime_response_schema_requested"]
     assert result.receipt["runtime_response_schema_sha256"]
     assert observed["disconnected"] and observed["deleted"]
+
+
+async def test_completed_response_survives_session_cleanup_failure(tmp_path):
+    from paper_lens.inference.copilot import CopilotProvider
+
+    async def create_session(**options):
+        async def send(_user, **_kwargs):
+            options["on_event"](usage())
+            return SimpleNamespace(data=SimpleNamespace(content='{"ok":true}'))
+
+        async def disconnect():
+            raise RuntimeError("Detach failed")
+
+        return SimpleNamespace(send_and_wait=send, disconnect=disconnect)
+
+    async def delete(_session_id):
+        return None
+
+    executable = tmp_path / "fixture.exe"
+    executable.write_bytes(b"fixture")
+    provider = CopilotProvider(executable)
+    provider._client = SimpleNamespace(create_session=create_session, delete_session=delete)
+    provider._models = {"fixture": {"provider": {"kind": "copilot"}}}
+
+    result = await provider.generate(
+        InferenceRequest(
+            model="fixture",
+            system="Fixture",
+            user="{}",
+            response_schema={
+                "type": "object",
+                "properties": {"ok": {"type": "boolean"}},
+                "required": ["ok"],
+                "additionalProperties": False,
+            },
+        )
+    )
+
+    assert result.parsed == {"ok": True}
+    assert result.receipt["provider_reusable"] is False
+    assert result.receipt["cleanup_error_class"] == "cleanup"
+    assert result.receipt["cleanup_errors"] == [
+        {"operation": "disconnect", "error_class": "RuntimeError"}
+    ]
+    assert provider._poisoned

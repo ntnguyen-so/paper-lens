@@ -193,6 +193,177 @@ def test_contiguous_window_atomically_fills_same_section_hole():
     assert trace["window_replaced_ids"] == ["paper:p0021:0", "paper:p0020:0"]
 
 
+def test_multi_paper_window_may_use_a_lower_ranked_bracketed_paragraph():
+    left = hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10)
+    right = hit("paper:p0012:0", "paper", "Right boundary.", reading_order=12)
+    other = hit("other:p0001:0", "other", "Other paper evidence.", reading_order=1)
+    fillers = [
+        hit(
+            f"filler-{number}",
+            "paper",
+            (f"Long replaceable discussion {number}. " * 8),
+        )
+        for number in range(24)
+    ]
+    missing = hit("paper:p0011:0", "paper", "Direct result.", reading_order=11)
+    result, trace = select_evidence(
+        [[left, right, other, *fillers, missing]], limit=5, comparison=True
+    )
+    assert missing in result
+    assert trace["window_promoted_ids"] == [missing.chunk.id]
+    assert other in result
+    assert len(result) == 5
+
+
+def test_multi_paper_window_atomically_fills_four_paragraph_hole():
+    left = hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10)
+    right = hit("paper:p0015:0", "paper", "Right boundary.", reading_order=15)
+    other = hit("other:p0001:0", "other", "Other paper evidence.", reading_order=1)
+    fillers = [
+        hit(
+            f"filler-{number}",
+            "paper",
+            (f"Long replaceable discussion {number}. " * 8),
+        )
+        for number in range(24)
+    ]
+    missing = [
+        hit(
+            f"paper:p{position:04d}:0",
+            "paper",
+            f"Contiguous baseline {position}.",
+            reading_order=position,
+        )
+        for position in range(11, 15)
+    ]
+
+    result, trace = select_evidence(
+        [[left, right, other, *fillers, *missing]],
+        limit=8,
+        comparison=True,
+    )
+
+    assert {item.chunk.id for item in missing} <= {item.chunk.id for item in result}
+    assert len(trace["window_promoted_ids"]) == 4
+    assert len(result) == 8
+
+
+def test_multi_paper_window_fills_multiple_small_holes_within_shared_cap():
+    anchors = [
+        hit("paper:p0010:0", "paper", "First left boundary.", reading_order=10),
+        hit("paper:p0012:0", "paper", "First right boundary.", reading_order=12),
+        hit("paper:p0020:0", "paper", "Second left boundary.", reading_order=20),
+        hit("paper:p0022:0", "paper", "Second right boundary.", reading_order=22),
+    ]
+    missing = [
+        hit("paper:p0011:0", "paper", "First direct result.", reading_order=11),
+        hit("paper:p0021:0", "paper", "Second direct result.", reading_order=21),
+    ]
+    other = hit("other:p0001:0", "other", "Other paper evidence.", reading_order=1)
+    victims = [
+        hit(
+            f"paper:p{30 + number:04d}:0",
+            "paper",
+            (f"Long replaceable discussion {number}. " * 8),
+            reading_order=30 + number,
+        )
+        for number in range(3)
+    ]
+
+    result, trace = select_evidence(
+        [[], [*anchors, *missing], [other, *victims]],
+        limit=8,
+        comparison=True,
+    )
+
+    assert {item.chunk.id for item in missing} <= {item.chunk.id for item in result}
+    assert set(trace["window_promoted_ids"]) == {item.chunk.id for item in missing}
+
+
+def test_multi_paper_windows_never_replace_another_chosen_window_anchor():
+    anchors = [
+        hit("paper:p0010:0", "paper", "First left boundary.", reading_order=10),
+        hit("paper:p0013:0", "paper", "First right boundary.", reading_order=13),
+        hit("paper:p0020:0", "paper", "Second left boundary.", reading_order=20),
+        hit("paper:p0023:0", "paper", "Second right boundary.", reading_order=23),
+    ]
+    missing = [
+        hit(f"paper:p{position:04d}:0", "paper", f"Missing {position}.", reading_order=position)
+        for position in (11, 12, 21, 22)
+    ]
+    other = hit("other:p0001:0", "other", "Other paper evidence.", reading_order=1)
+
+    result, trace = select_evidence(
+        [[*anchors, other, *missing]],
+        limit=5,
+        comparison=True,
+    )
+
+    assert {item.chunk.id for item in anchors} <= {item.chunk.id for item in result}
+    assert trace["window_promoted_ids"] == []
+    assert set(trace["window_anchor_ids"]) == {item.chunk.id for item in anchors}
+
+
+def test_single_paper_window_keeps_the_rank_bound():
+    left = hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10)
+    right = hit("paper:p0012:0", "paper", "Right boundary.", reading_order=12)
+    fillers = [
+        hit(f"filler-{number}", "paper", f"Distinct result {number}.") for number in range(24)
+    ]
+    missing = hit("paper:p0011:0", "paper", "Direct result.", reading_order=11)
+    result, trace = select_evidence([[left, right, *fillers, missing]], limit=4)
+    assert missing not in result
+    assert trace["window_promoted_ids"] == []
+
+
+def test_multi_paper_reserves_an_unrepresented_result_section():
+    selected = [
+        hit("a:p0010:0", "a", "Long introduction. " * 8, reading_order=10),
+        hit("a:p0020:0", "a", "Long background. " * 8, reading_order=20),
+        hit("a:p0025:0", "a", "Long related work. " * 8, reading_order=25),
+        hit("b:p0010:0", "b", "Long introduction. " * 8, reading_order=10),
+        hit("b:p0020:0", "b", "Long background. " * 8, reading_order=20),
+        hit("b:p0025:0", "b", "Long related work. " * 8, reading_order=25),
+    ]
+    results = [
+        hit("a:p0030:0", "a", "Direct result.", reading_order=30),
+        hit("b:p0030:0", "b", "Direct evaluation.", reading_order=30),
+    ]
+    for candidate in results:
+        candidate.chunk.section = "Experiments ::: Results / paragraph 31"
+    result, trace = select_evidence(
+        [[], [*selected[:3], results[0]], [*selected[3:], results[1]]],
+        query="Compare the reported experiments, evaluations and results.",
+        limit=6,
+        comparison=True,
+    )
+    assert all(candidate in result for candidate in results)
+    assert trace["result_promoted_ids"] == [candidate.chunk.id for candidate in results]
+
+
+def test_unplanned_multi_source_results_are_not_promoted():
+    introductions = [
+        hit("a:p0010:0", "a", "Architecture A.", reading_order=10),
+        hit("b:p0010:0", "b", "Architecture B.", reading_order=10),
+    ]
+    results = [
+        hit("a:p0030:0", "a", "Unrelated result A.", reading_order=30),
+        hit("b:p0030:0", "b", "Unrelated result B.", reading_order=30),
+    ]
+    for candidate in results:
+        candidate.chunk.section = "Experiments / Results"
+
+    selected, trace = select_evidence(
+        [[*introductions, *results]],
+        query="How are the methods architected?",
+        limit=2,
+        comparison=True,
+    )
+
+    assert selected == introductions
+    assert trace["result_promoted_ids"] == []
+
+
 def test_contiguous_window_is_not_partially_applied_when_bytes_do_not_fit():
     selected = [
         hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10),
@@ -218,6 +389,63 @@ def test_contiguous_window_is_not_partially_applied_when_bytes_do_not_fit():
     assert result == selected
     assert trace["window_promoted_ids"] == []
     assert trace["window_replaced_ids"] == []
+
+
+def test_comparison_retains_one_unprotected_discovery_hit_per_paper():
+    discovery = [
+        hit(
+            "a:p0030:0",
+            "a",
+            "Long whole-question evidence that intent fusion would replace. " * 8,
+            reading_order=30,
+        ),
+        hit("b:p0030:0", "b", "Other whole-question evidence.", reading_order=30),
+    ]
+    left = hit("a:p0010:0", "a", "Left boundary.", reading_order=10)
+    right = hit("a:p0012:0", "a", "Right boundary.", reading_order=12)
+    missing = hit("a:p0011:0", "a", "Direct result.", reading_order=11)
+    other_intent = [
+        hit("b:p0010:0", "b", "First protected result.", reading_order=10),
+        hit("b:p0011:0", "b", "Second protected result.", reading_order=11),
+    ]
+
+    result, trace = select_evidence(
+        [discovery, [left, right, missing], other_intent],
+        limit=5,
+        comparison=True,
+    )
+
+    assert discovery[0] in result
+    assert missing not in result
+    assert trace["discovery_retained_ids"] == [discovery[0].chunk.id]
+
+
+def test_discovery_reservation_never_reintroduces_a_dropped_duplicate():
+    original = hit(
+        "a:p0010:0",
+        "a",
+        "Long exact whole-question evidence. " * 8,
+        reading_order=10,
+    )
+    duplicate = hit(
+        "a:p0011:0",
+        "a",
+        "Long exact whole-question evidence. " * 8,
+        reading_order=11,
+    )
+    unique = hit("a:p0020:0", "a", "Unique answer evidence.", reading_order=20)
+    other = hit("b:p0010:0", "b", "Other paper evidence.", reading_order=10)
+
+    selected, trace = select_evidence(
+        [[original, duplicate, other], [original, unique], [other]],
+        limit=3,
+        required_papers={"a", "b"},
+        comparison=True,
+    )
+
+    assert original in selected
+    assert duplicate not in selected
+    assert trace["discovery_promoted_ids"] == []
 
 
 def test_contiguous_window_does_not_remove_neighbor_promotion():
@@ -376,6 +604,163 @@ async def test_bounded_planner_preserves_explicit_scope_and_uses_no_gold_labels(
     assert result.trace["selection"]["selected_per_paper"] == {"allowed-a": 1, "allowed-b": 1}
 
 
+async def test_corpus_identification_intent_adds_bounded_provenance_terms():
+    class Index:
+        calls = []
+
+        def retrieve(self, query, **options):
+            self.calls.append((query, options))
+            return RetrievalResult(
+                hits=[hit("a", "corpus-paper"), hit("b", "baseline-paper")],
+                trace={"mode": options["mode"]},
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {
+                        "query": "Which Twitter corpus was used to train the word vectors?",
+                        "paper_id": "corpus-paper",
+                    },
+                    {
+                        "query": "Which baselines were compared?",
+                        "paper_id": "baseline-paper",
+                    },
+                ],
+            }
+        )
+
+    index = Index()
+    result = await gather_evidence(
+        index,
+        "Answer both corpus and baseline questions.",
+        mode="hybrid",
+        paper_ids=["corpus-paper", "baseline-paper"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+    assert index.calls[1][0] == "Which Twitter corpus was used to train the word vectors?"
+    assert index.calls[2][0].endswith(
+        "source collection method sampling filtering query endpoint"
+    )
+    assert index.calls[3][0] == "Which baselines were compared?"
+    expansion = result.trace["intent_query_expansions"]
+    assert len(expansion) == 1
+    assert expansion[0]["paper_id"] == "corpus-paper"
+    assert expansion[0]["original"] == index.calls[1][0]
+    assert expansion[0]["expanded"] == index.calls[2][0]
+
+
+async def test_provenance_expansion_keeps_the_exact_original_top_hit():
+    exact = hit("exact", "corpus-paper", "The exact corpus is Dataset X.")
+    generic = hit("generic", "corpus-paper", "Generic collection and filtering details.")
+    other = hit("other", "baseline-paper", "The baseline result.")
+
+    class Index:
+        def retrieve(self, query, **options):
+            if "source collection method" in query:
+                values = [generic]
+            elif options["paper_ids"] == ["corpus-paper"]:
+                values = [exact]
+            elif options["paper_ids"] == ["baseline-paper"]:
+                values = [other]
+            else:
+                values = [exact, other]
+            return RetrievalResult(hits=values, trace={"mode": options["mode"]})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {
+                        "query": "Which corpus was used to train the model?",
+                        "paper_id": "corpus-paper",
+                    },
+                    {"query": "Which baseline was used?", "paper_id": "baseline-paper"},
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "Answer both corpus and baseline questions.",
+        mode="hybrid",
+        paper_ids=["corpus-paper", "baseline-paper"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+    assert exact in result.hits
+    assert other in result.hits
+
+
+async def test_state_of_art_intent_expands_across_benchmark_result_sections():
+    first = hit(
+        "first-sota",
+        "results-paper",
+        "TRADE is the current state-of-the-art model on Dataset A.",
+    )
+    second = hit(
+        "second-sota",
+        "results-paper",
+        "SUMBT is the current state-of-the-art model on Dataset B.",
+    )
+
+    class Index:
+        calls = []
+
+        def retrieve(self, query, **options):
+            self.calls.append((query, options))
+            if query == (
+                "current state-of-the-art model "
+                "benchmark dataset baseline leaderboard results"
+            ):
+                return RetrievalResult(
+                    hits=[first, second],
+                    trace={"mode": options["mode"]},
+                )
+            return RetrievalResult(
+                hits=[hit("a", "results-paper"), hit("b", "other-paper")],
+                trace={"mode": options["mode"]},
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {
+                        "query": "What is the current state-of-the-art model?",
+                        "paper_id": "results-paper",
+                    },
+                    {"query": "What data was used?", "paper_id": "other-paper"},
+                ],
+            }
+        )
+
+    index = Index()
+    result = await gather_evidence(
+        index,
+        "Answer both paper questions.",
+        mode="hybrid",
+        paper_ids=["results-paper", "other-paper"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+    assert index.calls[2][0] == (
+        "current state-of-the-art model "
+        "benchmark dataset baseline leaderboard results"
+    )
+    assert result.trace["intent_query_expansions"][0]["paper_id"] == "results-paper"
+    assert first in result.hits
+    assert second in result.hits
+
+
 async def test_cancelled_snapshot_acquisition_releases_late_borrow():
     started, release, closed = threading.Event(), threading.Event(), threading.Event()
 
@@ -446,7 +831,13 @@ async def test_hybrid_reserves_minority_branch_evidence_for_each_comparison_subj
     )
     assert {"a-answer", "b-answer"} <= {item.chunk.id for item in result.hits}
     assert len(result.hits) == 14
-    assert result.trace["selection"]["discovery_ranking_in_fusion"] is False
+    assert result.trace["selection"]["discovery_ranking_in_fusion"] is True
+    assert len(result.trace["discovery_candidates"]) == 6
+    reserved = [
+        *result.trace["selection"]["discovery_promoted_ids"],
+        *result.trace["selection"]["discovery_retained_ids"],
+    ]
+    assert len({identifier.split("-", 1)[0] for identifier in reserved}) == len(reserved)
 
 
 async def test_explicit_scope_supplies_catalog_subject_missing_from_initial_ranking():
@@ -480,6 +871,41 @@ async def test_explicit_scope_supplies_catalog_subject_missing_from_initial_rank
         model="test",
     )
     assert {item.chunk.paper_id for item in result.hits} == {"a", "b"}
+
+
+async def test_multiple_selected_papers_cannot_be_downgraded_by_planner():
+    class Index:
+        def retrieve(self, _query, **options):
+            selected = options["paper_ids"] or ["a", "b"]
+            return RetrievalResult(
+                hits=[hit(f"{paper}-result", paper) for paper in selected],
+                trace={"mode": "bm25"},
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": False,
+                "intents": [
+                    {"query": "First result?", "paper_id": "a"},
+                    {"query": "Second result?", "paper_id": "b"},
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "What was reported?",
+        mode="bm25",
+        paper_ids=["a", "b"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert result.trace["plan"]["comparison"] is True
+    assert result.trace["comparison_forced_by_route"] == "multiple_selected_papers"
+    assert result.trace["selection"]["discovery_ranking_in_fusion"] is True
 
 
 async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():

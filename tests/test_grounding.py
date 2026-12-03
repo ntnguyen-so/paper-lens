@@ -152,6 +152,36 @@ def test_unanchored_numbers_are_explicit_review_inputs_not_silent_proof(source):
     assert result["numeric_anchor_warnings"] == [{"claim_index": 0, "values": ["12.5"]}]
 
 
+def test_yes_no_short_answer_cannot_add_terms_absent_from_claims(source):
+    value = draft(
+        source.chunk.text,
+        text="They evaluated the model against baselines.",
+    )
+    value.short_answer = "Yes, providing the draft remains consistent."
+    with pytest.raises(InferenceError) as failed:
+        validate_grounding(value, [source])
+    assert failed.value.code == "invalid_short_answer"
+    assert "absent from its claims" in str(failed.value)
+
+
+def test_yes_no_short_answer_allows_grammatical_auxiliaries(source):
+    value = draft(
+        source.chunk.text,
+        text="The model handles long documents.",
+    )
+    value.short_answer = "Yes, it can."
+    assert validate_grounding(value, [source])["quotes_checked"] == 1
+
+
+def test_yes_no_short_answer_allows_plural_and_function_word_variants(source):
+    value = draft(
+        source.chunk.text,
+        text="The system ensembles model variants and uses a solver.",
+    )
+    value.short_answer = "No. It uses model variants and also uses solvers."
+    assert validate_grounding(value, [source])["quotes_checked"] == 1
+
+
 def test_internal_generation_contract_is_separate_from_public_answer(source):
     value = generation(draft(source.chunk.text).model_dump())
     grounded = GroundedDraft.model_validate(value)
@@ -193,7 +223,15 @@ def test_question_provenance_allows_whitespace_not_semantic_rewrites(source):
 
 @pytest.mark.parametrize(
     "defect",
-    ["empty", "duplicate", "blank_id", "blank_request", "blank_condition", "nonoriginal_quote"],
+    [
+        "empty",
+        "duplicate",
+        "blank_id",
+        "non_ascii_id",
+        "blank_request",
+        "blank_condition",
+        "nonoriginal_quote",
+    ],
 )
 def test_generated_fact_structure_can_be_repaired_before_freezing(defect):
     facts = requested_facts()
@@ -203,6 +241,8 @@ def test_generated_fact_structure_can_be_repaired_before_freezing(defect):
         facts.append(facts[0].model_copy())
     elif defect == "blank_id":
         facts[0].id = " "
+    elif defect == "non_ascii_id":
+        facts[0].id = "accuracy_क"
     elif defect == "blank_request":
         facts[0].request = " "
     elif defect == "blank_condition":
@@ -217,6 +257,38 @@ def test_generated_fact_structure_can_be_repaired_before_freezing(defect):
 
 def test_valid_generated_fact_structure_is_ready_to_freeze():
     validate_requested_facts(requested_facts(), "What was the test accuracy?")
+
+
+def test_generated_fact_cannot_strengthen_question_with_universal_scope():
+    facts = requested_facts()
+    facts[0].conditions = ["Report each baseline separately"]
+    with pytest.raises(InferenceError) as failed:
+        validate_requested_facts(facts, "What was the test accuracy over the baselines?")
+    assert failed.value.code == "schema_violation"
+    assert "universal scope" in str(failed.value)
+
+
+def test_generated_fact_request_cannot_hide_universal_scope():
+    facts = requested_facts()
+    facts[0].request = "Report every baseline's accuracy"
+    facts[0].conditions = []
+    with pytest.raises(InferenceError) as failed:
+        validate_requested_facts(facts, "What was the test accuracy over the baselines?")
+    assert failed.value.code == "schema_violation"
+    assert "universal scope" in str(failed.value)
+
+
+def test_question_may_explicitly_request_universal_scope():
+    facts = requested_facts()
+    facts[0].conditions = ["Report each baseline separately"]
+    validate_requested_facts(facts, "What was the test accuracy for each baseline?")
+
+
+def test_equivalent_universal_quantifiers_preserve_question_scope():
+    facts = requested_facts()
+    facts[0].request = "Report each baseline separately"
+    facts[0].conditions = []
+    validate_requested_facts(facts, "Compare all baselines by test accuracy")
 
 
 @pytest.mark.parametrize(
@@ -530,10 +602,37 @@ def test_review_can_agree_with_correct_abstention_without_issues(source, decisio
     assert answer.missing_evidence == parsed["answer"]["missing_evidence"]
 
 
-@pytest.mark.parametrize("decision", ["supported", "revised"])
-def test_answered_factual_change_still_requires_explicit_issues(source, decision):
+def test_supported_review_rejects_substantive_text_drift(source):
     value = draft(source.chunk.text)
-    parsed = review_payload(value.model_dump(), decision=decision)
+    parsed = review_payload(value.model_dump(), decision="supported")
+    parsed["answer"]["claims"][0]["text"] = "The reviewer paraphrased the claim."
+    parsed["answer"]["short_answer"] = "99%"
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+    assert "factual content" in str(failed.value)
+
+
+def test_review_contract_requires_claim_local_support_for_proper_names():
+    assert "citation locality for every material proper name" in REVIEW_SYSTEM
+    assert "Evidence attached to another claim" in REVIEW_SYSTEM
+    assert "reported aggregation, normalization or dispersion" in REVIEW_SYSTEM
+    assert "another task or evaluation scope" in REVIEW_SYSTEM
+    assert "reuse the claims' factual terminology" in REVIEW_SYSTEM
+    assert "authors' own proposed method" in REVIEW_SYSTEM
+    assert "reported measure" in REVIEW_SYSTEM
+    assert "condition or qualification in short_answer" in REVIEW_SYSTEM
+
+
+def test_revised_factual_change_still_requires_explicit_issues(source):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump(), decision="revised")
     parsed["answer"]["short_answer"] = "99%"
     with pytest.raises(InferenceError) as failed:
         review_answer(
@@ -545,6 +644,22 @@ def test_answered_factual_change_still_requires_explicit_issues(source, decision
         )
     assert failed.value.code == "invalid_review"
     assert "issues" in str(failed.value)
+
+
+def test_supported_review_cannot_change_citations(source):
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump(), decision="supported")
+    parsed["answer"]["claims"][0]["citations"] = ["other"]
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+    assert "structure" in str(failed.value)
 
 
 def test_supported_review_may_normalize_typographic_punctuation(source):
@@ -559,6 +674,23 @@ def test_supported_review_may_normalize_typographic_punctuation(source):
         question="What was the test accuracy?",
     )
     assert answer.status == "answered"
+    assert witnesses["sufficiency"]["accepted"]
+
+
+def test_supported_review_may_normalize_intra_word_hyphens(source):
+    value = draft(source.chunk.text, text="The model transfers relation-specific information.")
+    parsed = review_payload(value.model_dump())
+    parsed["answer"]["claims"][0]["text"] = (
+        "The model transfers relation specific information."
+    )
+    answer, _, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.claims[0].text == value.claims[0].text
     assert witnesses["sufficiency"]["accepted"]
 
 
@@ -778,8 +910,8 @@ async def test_repeated_invalid_review_fails_closed_after_one_repair(source):
                 feedback = json.loads(request.user).get("validation_feedback")
                 if feedback is not None:
                     assert feedback["error_code"] == "invalid_review"
-                    assert "Supported review must preserve" in feedback["error_message"]
-                value.short_answer = "99%"
+                    assert "structure" in feedback["error_message"]
+                value = draft(source.chunk.text, citation="other")
                 parsed = review_payload(value.model_dump())
             else:
                 parsed = generation(value.model_dump())

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from paper_lens.answering import AnswerService
+from paper_lens.answering import SYSTEM, AnswerService
 from paper_lens.grounding import REVIEW_SYSTEM
 from paper_lens.inference import InferenceError, InferenceRequest
 from paper_lens.models import Chunk, RetrievalResult, SearchHit
@@ -96,6 +96,17 @@ class Provider:
                     ],
                 )
         return SimpleNamespace(parsed=value, receipt={"observed_model": "test"})
+
+
+def test_generation_contract_requires_claim_local_support_for_proper_names():
+    assert "proper name in a claim" in SYSTEM
+    assert "local citation gap" in SYSTEM
+    assert "reported aggregate metrics" in SYSTEM
+    assert "another task or evaluation scope" in SYSTEM
+    assert "Reuse the claims' factual terminology" in SYSTEM
+    assert "prioritize the authors' own proposed method" in SYSTEM
+    assert "relationship between X and the reported measure" in SYSTEM
+    assert "condition or qualification absent from the claims" in SYSTEM
 
 
 @pytest.fixture
@@ -236,6 +247,85 @@ async def test_comparison_abstains_if_a_required_paper_does_not_fit_context():
     assert len(provider.requests) == 1
 
 
+async def test_context_budget_reserves_each_required_paper_before_reading_order(hit):
+    large = "evidence " * 650
+    paper_a = [
+        SearchHit(
+            chunk=Chunk(
+                id=f"paper-a-{index}",
+                paper_id="paper-a",
+                title="Paper A",
+                text=f"{large} A{index}",
+                section=f"Results / paragraph {index + 1}",
+                source_url="https://example.org/a",
+            ),
+            score=1 - index / 100,
+            reading_order=index,
+        )
+        for index in range(8)
+    ]
+    paper_b = SearchHit(
+        chunk=Chunk(
+            id="paper-b-0",
+            paper_id="paper-b",
+            title="Paper B",
+            text=f"{large} B",
+            section="Results / paragraph 1",
+            source_url="https://example.org/b",
+        ),
+        score=0.99,
+        reading_order=0,
+    )
+
+    class BudgetIndex:
+        def retrieve(self, _query, **options):
+            scoped = options["paper_ids"]
+            values = [paper_a[0], paper_b, *paper_a[1:]]
+            return RetrievalResult(
+                hits=[item for item in values if not scoped or item.chunk.paper_id in scoped],
+                trace={"mode": options["mode"]},
+            )
+
+        def list_papers(self, **_options):
+            return [
+                SimpleNamespace(id="paper-a", title="Paper A"),
+                SimpleNamespace(id="paper-b", title="Paper B"),
+            ]
+
+    provider = Provider(
+        [
+            {
+                "comparison": True,
+                "intents": [
+                    {"query": "Paper A result?", "paper_id": "paper-a"},
+                    {"query": "Paper B result?", "paper_id": "paper-b"},
+                ],
+            },
+            {
+                "status": "answered",
+                "claims": [
+                    {
+                        "text": "Paper A result.",
+                        "citations": ["paper-a-0"],
+                        "support": [
+                            {
+                                "chunk_id": "paper-a-0",
+                                "quote": "evidence evidence evidence",
+                            }
+                        ],
+                    }
+                ],
+            },
+        ]
+    )
+    result = await AnswerService(BudgetIndex(), provider, pipeline="adaptive", mode="bm25").answer(
+        "Compare both selected papers.", paper_ids=["paper-a", "paper-b"]
+    )
+    evidence = json.loads(provider.requests[1].user)["evidence"]
+    assert {item["paper_id"] for item in evidence} == {"paper-a", "paper-b"}
+    assert result.answer.status == "answered"
+
+
 @pytest.mark.parametrize(
     "draft,code",
     [
@@ -283,6 +373,68 @@ async def test_invalid_citations_get_one_bounded_repair(hit):
         "review",
     ]
     assert result.receipt["calls"][0]["error_class"] == "invalid_citations"
+
+
+async def test_invalid_support_repair_explains_the_exact_set_invariant(hit):
+    second = hit.model_copy(
+        update={"chunk": hit.chunk.model_copy(update={"id": "chunk-2", "text": "A second source."})}
+    )
+    provider = Provider(
+        [
+            {
+                "status": "answered",
+                "claims": [
+                    {
+                        "text": "Combines ranks.",
+                        "citations": ["chunk-1", "chunk-2"],
+                        "support": [
+                            {
+                                "chunk_id": "chunk-1",
+                                "quote": "Rank fusion combines ranked results.",
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "status": "answered",
+                "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}],
+            },
+        ]
+    )
+    result = await AnswerService(Index([hit, second]), provider).answer(
+        "What does fusion combine?"
+    )
+    feedback = json.loads(provider.requests[1].user)["validation_feedback"]
+    assert feedback["error_code"] == "invalid_support"
+    assert "citations and support chunk_id values must be identical sets" in feedback["instruction"]
+    assert result.answer.status == "answered"
+
+
+async def test_invalid_short_answer_repair_targets_novel_qualifications(hit):
+    claim = {"text": "Rank fusion combines ranked results.", "citations": ["chunk-1"]}
+    provider = Provider(
+        [
+            {
+                "status": "answered",
+                "claims": [claim],
+                "short_answer": "Yes, providing the draft remains consistent.",
+            },
+            {
+                "status": "answered",
+                "claims": [claim],
+                "short_answer": "Yes, rank fusion combines ranked results.",
+            },
+        ]
+    )
+    result = await AnswerService(Index([hit]), provider).answer(
+        "Does rank fusion combine ranked results?"
+    )
+    feedback = json.loads(provider.requests[1].user)["validation_feedback"]
+    assert feedback["error_code"] == "invalid_short_answer"
+    assert "remove any factual condition" in feedback["instruction"]
+    assert "citations and support chunk_id" not in feedback["instruction"]
+    assert result.answer.status == "answered"
 
 
 async def test_no_hits_abstains_without_call():
@@ -352,6 +504,27 @@ async def test_whitespace_rewrite_is_explicit_failure(hit):
         )
 
 
+def test_multi_paper_context_groups_passages_in_reading_order(hit):
+    from paper_lens.answering import _contextual_order
+
+    items = []
+    for identifier, paper, reading_order in (
+        ("b-2", "b", 2),
+        ("a-3", "a", 3),
+        ("b-1", "b", 1),
+        ("a-1", "a", 1),
+    ):
+        item = hit.model_copy(deep=True)
+        item.chunk.id = identifier
+        item.chunk.paper_id = paper
+        item.reading_order = reading_order
+        items.append(item)
+
+    ordered = _contextual_order(items, ["a", "b"])
+
+    assert [item.chunk.id for item in ordered] == ["a-1", "a-3", "b-1", "b-2"]
+
+
 @pytest.fixture
 def inference_request():
     return InferenceRequest(
@@ -389,6 +562,41 @@ async def test_lazy_provider_recovers_after_failed_owned_runtime(monkeypatch, in
         await lazy.generate(inference_request)
     assert providers[0].closed
     assert (await lazy.generate(inference_request)).parsed == {"ready": True}
+    await lazy.close()
+    assert providers[1].closed
+
+
+async def test_lazy_provider_rotates_after_completed_response_cleanup_failure(
+    monkeypatch, inference_request
+):
+    from paper_lens import answering
+
+    providers = []
+
+    class Runtime:
+        def __init__(self, _executable):
+            self.closed = False
+            providers.append(self)
+
+        async def __aenter__(self):
+            return self
+
+        async def generate(self, _request):
+            return SimpleNamespace(
+                parsed={"ready": True},
+                receipt={"provider_reusable": len(providers) != 1},
+            )
+
+        async def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(answering, "CopilotProvider", Runtime)
+    lazy = answering.LazyCopilotProvider()
+
+    assert (await lazy.generate(inference_request)).parsed == {"ready": True}
+    assert providers[0].closed
+    assert (await lazy.generate(inference_request)).parsed == {"ready": True}
+    assert len(providers) == 2
     await lazy.close()
     assert providers[1].closed
 

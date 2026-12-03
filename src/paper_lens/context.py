@@ -95,6 +95,8 @@ def select_evidence(
     limit: int = 8,
     max_per_paper: int = 4,
     required_papers: set[str] | None = None,
+    comparison: bool = False,
+    reservation_rankings: list[list[SearchHit]] | None = None,
 ) -> tuple[list[SearchHit], dict]:
     """Reserve slots per intent, then fill by RRF without repeated source passages."""
     fused: dict[str, float] = {}
@@ -135,8 +137,9 @@ def select_evidence(
 
     # The original whole question contributes to ranking, not a separate source quota.
     intent_rankings = rankings[1:] if len(rankings) > 1 else rankings
+    quota_rankings = reservation_rankings or intent_rankings
     for depth in range(2):
-        for ranking in intent_rankings:
+        for ranking in quota_rankings:
             if len(selected) >= limit:
                 break
             eligible = ranking[depth:]
@@ -156,12 +159,40 @@ def select_evidence(
         query=query,
         protected=protected,
     )
-    window_promoted, window_replaced = _reserve_contiguous_windows(
+    discovery_promoted, discovery_replaced, discovery_retained = (
+        _reserve_multi_paper_discovery(
+            selected,
+            rankings[0],
+            fused,
+            protected=protected | set(promoted),
+        )
+        if comparison
+        else ([], [], [])
+    )
+    window_promoted, window_replaced, window_anchors = _reserve_contiguous_windows(
         selected,
         ordered,
         fused,
-        protected=protected | set(promoted),
+        query=query,
+        protected=protected | set(promoted) | set(discovery_promoted) | set(discovery_retained),
         intent_rankings=intent_rankings,
+        comparison=comparison,
+    )
+    result_promoted, result_replaced = (
+        _promote_multi_paper_result_sections(
+            selected,
+            ordered,
+            fused,
+            query=query,
+            protected=protected
+            | set(promoted)
+            | set(discovery_promoted)
+            | set(discovery_retained)
+            | set(window_promoted)
+            | set(window_anchors),
+        )
+        if comparison and query
+        else ([], [])
     )
     return selected, {
         "candidate_count": len(candidates),
@@ -170,8 +201,14 @@ def select_evidence(
         "overlap_dropped_ids": sorted(skipped),
         "neighbor_promoted_ids": promoted,
         "neighbor_replaced_ids": replaced,
+        "discovery_promoted_ids": discovery_promoted,
+        "discovery_replaced_ids": discovery_replaced,
+        "discovery_retained_ids": discovery_retained,
         "window_promoted_ids": window_promoted,
         "window_replaced_ids": window_replaced,
+        "window_anchor_ids": window_anchors,
+        "result_promoted_ids": result_promoted,
+        "result_replaced_ids": result_replaced,
         "protected_ids": sorted(protected),
         "ranking_selected_counts": [
             sum(any(item.chunk.id == hit.chunk.id for item in selected) for hit in ranking)
@@ -228,6 +265,23 @@ def _terms(text: str) -> set[str]:
     return terms
 
 
+def _expand_intent_query(query: str) -> str:
+    """Add bounded terms for intent details commonly split across result sections."""
+    if re.search(r"\b(?:corpus|dataset)\b", query, re.I) and re.search(
+        r"\b(?:train(?:ed|ing)?|use[ds]?)\b", query, re.I
+    ):
+        return (
+            f"{query} source collection method sampling filtering query endpoint"
+        )
+    sota_kind = re.search(r"\b(model|method|system)s?\b", query, re.I)
+    if re.search(r"\bstate[- ]of[- ]the[- ]art\b", query, re.I) and sota_kind:
+        return (
+            f"current state-of-the-art {sota_kind.group(1).casefold()} "
+            "benchmark dataset baseline leaderboard results"
+        )
+    return query
+
+
 def _paragraph_position(hit: SearchHit) -> int | None:
     if hit.reading_order is not None:
         return hit.reading_order
@@ -268,12 +322,8 @@ def _promote_answer_neighbors(
         )
         for paper_id in {hit.chunk.paper_id for hit in selected}
     }
-    positions = {
-        hit.chunk.id: _paragraph_position(hit) for hit in [*selected, *ordered]
-    }
-    candidates: dict[
-        str, list[tuple[tuple[int, int, int, float], SearchHit, set[str]]]
-    ] = {}
+    positions = {hit.chunk.id: _paragraph_position(hit) for hit in [*selected, *ordered]}
+    candidates: dict[str, list[tuple[tuple[int, int, int, float], SearchHit, set[str]]]] = {}
     for candidate in ordered:
         if candidate.chunk.id in selected_ids:
             continue
@@ -300,10 +350,7 @@ def _promote_answer_neighbors(
             query_terms - covered_terms.get(candidate.chunk.paper_id, set())
         )
         contribution = _own_contribution(candidate.chunk.text)
-        if not (
-            contribution
-            or uncovered
-        ):
+        if not (contribution or uncovered):
             continue
         candidates.setdefault(candidate.chunk.paper_id, []).append(
             (
@@ -362,14 +409,82 @@ def _promote_answer_neighbors(
     return promoted, replaced
 
 
+def _reserve_multi_paper_discovery(
+    selected: list[SearchHit],
+    discovery: list[SearchHit],
+    fused: dict[str, float],
+    *,
+    protected: set[str],
+) -> tuple[list[str], list[str], list[str]]:
+    """Keep one bounded discovery hit per comparison paper when intent fusion drops it."""
+    papers = {hit.chunk.paper_id for hit in selected}
+    if len(papers) < 2 or not discovery:
+        return [], [], []
+
+    selected_ids = {hit.chunk.id for hit in selected}
+    promoted: list[str] = []
+    replaced: list[str] = []
+    retained: list[str] = []
+    for paper_id in sorted(papers):
+        existing = next(
+            (
+                hit
+                for hit in discovery
+                if hit.chunk.paper_id == paper_id
+                and hit.chunk.id in selected_ids
+                and hit.chunk.id not in protected
+            ),
+            None,
+        )
+        if existing is not None:
+            retained.append(existing.chunk.id)
+            continue
+        candidate = next(
+            (
+                hit
+                for hit in discovery
+                if hit.chunk.paper_id == paper_id
+                and hit.chunk.id not in selected_ids
+                and " ".join(hit.chunk.text.split())
+                not in {
+                    " ".join(selected_hit.chunk.text.split())
+                    for selected_hit in selected
+                    if selected_hit.chunk.paper_id == paper_id
+                }
+            ),
+            None,
+        )
+        if candidate is None:
+            continue
+        candidate_bytes = len(candidate.chunk.text.encode("utf-8"))
+        victims = [
+            hit
+            for hit in selected
+            if hit.chunk.paper_id == paper_id
+            and hit.chunk.id not in protected
+            and len(hit.chunk.text.encode("utf-8")) >= candidate_bytes
+        ]
+        if not victims:
+            continue
+        victim = min(victims, key=lambda hit: (fused.get(hit.chunk.id, 0), hit.chunk.id))
+        selected[selected.index(victim)] = candidate.model_copy(deep=True)
+        selected_ids.remove(victim.chunk.id)
+        selected_ids.add(candidate.chunk.id)
+        promoted.append(candidate.chunk.id)
+        replaced.append(victim.chunk.id)
+    return promoted, replaced, retained
+
+
 def _reserve_contiguous_windows(
     selected: list[SearchHit],
     ordered: list[SearchHit],
     fused: dict[str, float],
     *,
+    query: str | None,
     protected: set[str],
     intent_rankings: list[list[SearchHit]],
-) -> tuple[list[str], list[str]]:
+    comparison: bool,
+) -> tuple[list[str], list[str], list[str]]:
     """Fill small same-section holes atomically without growing the context."""
 
     def heading(hit: SearchHit) -> str:
@@ -387,6 +502,8 @@ def _reserve_contiguous_windows(
         )
 
     selected_ids = {hit.chunk.id for hit in selected}
+    query_terms = _terms(query or "")
+    multi_paper = comparison and len({hit.chunk.paper_id for hit in selected}) > 1
     windows: list[
         tuple[
             tuple[int, int, int, float],
@@ -400,18 +517,16 @@ def _reserve_contiguous_windows(
         candidates_by_position = {
             position: hit
             for hit in ordered
-            if hit.chunk.paper_id == paper_id
-            and (position := _paragraph_position(hit)) is not None
+            if hit.chunk.paper_id == paper_id and (position := _paragraph_position(hit)) is not None
         }
         selected_by_position = {
             position: hit
             for hit in selected
-            if hit.chunk.paper_id == paper_id
-            and (position := _paragraph_position(hit)) is not None
+            if hit.chunk.paper_id == paper_id and (position := _paragraph_position(hit)) is not None
         }
         positions = sorted(selected_by_position)
         for lower, upper in zip(positions, positions[1:], strict=False):
-            if not 2 <= upper - lower <= 4:
+            if not 2 <= upper - lower <= (5 if multi_paper else 4):
                 continue
             left, right = selected_by_position[lower], selected_by_position[upper]
             if heading(left) != heading(right):
@@ -427,7 +542,7 @@ def _reserve_contiguous_windows(
                 if (
                     heading(candidate) != heading(left)
                     or candidate.chunk.id in selected_ids
-                    or best_rank(candidate) > 24
+                    or (not multi_paper and best_rank(candidate) > 24)
                     or normalized in normalized_run
                     or any(
                         previous.chunk.paper_id == candidate.chunk.paper_id
@@ -455,24 +570,71 @@ def _reserve_contiguous_windows(
                     )
                 )
 
-    best_by_paper: dict[
+    windows_by_paper: dict[
         str,
+        list[
+            tuple[
+                tuple[int, int, int, float],
+                str,
+                list[SearchHit],
+                SearchHit,
+                SearchHit,
+            ]
+        ],
+    ] = {}
+    for window in windows:
+        windows_by_paper.setdefault(window[1], []).append(window)
+
+    chosen_windows: list[
         tuple[
             tuple[int, int, int, float],
             str,
             list[SearchHit],
             SearchHit,
             SearchHit,
-        ],
-    ] = {}
-    for window in windows:
-        paper_id = window[1]
-        if paper_id not in best_by_paper or window[0] < best_by_paper[paper_id][0]:
-            best_by_paper[paper_id] = window
+        ]
+    ] = []
+    for paper_id in sorted(windows_by_paper):
+        used_candidates: set[str] = set()
+        promoted_count = 0
+        for window in sorted(windows_by_paper[paper_id], key=lambda item: item[0]):
+            run_ids = {hit.chunk.id for hit in window[2]}
+            if run_ids & used_candidates or promoted_count + len(run_ids) > 4:
+                continue
+            chosen_windows.append(window)
+            used_candidates.update(run_ids)
+            promoted_count += len(run_ids)
+            if not multi_paper or promoted_count == 4:
+                break
 
     promoted: list[str] = []
     replaced: list[str] = []
-    for _, paper_id, run, left, right in best_by_paper.values():
+    window_anchors = {
+        anchor.chunk.id for _, _, _, left, right in chosen_windows for anchor in (left, right)
+    }
+    result_anchors: set[str] = set()
+    if query_terms:
+        for paper_id in {hit.chunk.paper_id for hit in selected}:
+            candidates = [
+                hit
+                for hit in selected
+                if hit.chunk.paper_id == paper_id
+                and _RESULT_SECTION.search(heading(hit))
+                and _terms(hit.chunk.text) & query_terms
+            ]
+            if candidates:
+                result_anchors.add(
+                    max(
+                        candidates,
+                        key=lambda hit: (
+                            len(_terms(hit.chunk.text) & query_terms),
+                            fused.get(hit.chunk.id, 0),
+                            hit.chunk.id,
+                        ),
+                    ).chunk.id
+                )
+    reserved_ids = set(protected) | window_anchors | result_anchors
+    for _, paper_id, run, left, right in chosen_windows:
         center = sum(_paragraph_position(hit) or 0 for hit in run) / len(run)
         pending: list[tuple[SearchHit, SearchHit]] = []
         used_victims: set[str] = set()
@@ -489,8 +651,8 @@ def _reserve_contiguous_windows(
                 hit
                 for hit in selected
                 if hit.chunk.paper_id == paper_id
-                and heading(hit) == heading(candidate)
-                and hit.chunk.id not in protected
+                and (multi_paper or heading(hit) == heading(candidate))
+                and hit.chunk.id not in reserved_ids
                 and hit.chunk.id not in {left.chunk.id, right.chunk.id}
                 and hit.chunk.id not in used_victims
                 and len(hit.chunk.text.encode("utf-8")) >= candidate_bytes
@@ -499,9 +661,7 @@ def _reserve_contiguous_windows(
                 pending = []
                 break
 
-            def victim_priority(
-                hit: SearchHit, center: float = center
-            ) -> tuple[float, float, str]:
+            def victim_priority(hit: SearchHit, center: float = center) -> tuple[float, float, str]:
                 position = _paragraph_position(hit)
                 return (
                     abs((position if position is not None else 1_000_000) - center),
@@ -517,6 +677,73 @@ def _reserve_contiguous_windows(
                 selected[selected.index(victim)] = candidate.model_copy(deep=True)
                 promoted.append(candidate.chunk.id)
                 replaced.append(victim.chunk.id)
+                reserved_ids.add(candidate.chunk.id)
+    return promoted, replaced, sorted(window_anchors)
+
+
+_RESULT_SECTION = re.compile(r"\b(?:baseline|evaluation|experiment|result)s?\b", re.I)
+
+
+def _promote_multi_paper_result_sections(
+    selected: list[SearchHit],
+    ordered: list[SearchHit],
+    fused: dict[str, float],
+    *,
+    query: str,
+    protected: set[str],
+) -> tuple[list[str], list[str]]:
+    """Reserve one otherwise-unrepresented result section per comparison paper."""
+    papers = {hit.chunk.paper_id for hit in selected}
+    if len(papers) < 2:
+        return [], []
+
+    def heading(hit: SearchHit) -> str:
+        return hit.chunk.section.split(" / paragraph")[0].casefold()
+
+    selected_ids = {hit.chunk.id for hit in selected}
+    represented = {(hit.chunk.paper_id, heading(hit)) for hit in selected}
+    query_terms = _terms(query)
+
+    def relevance(hit: SearchHit) -> int:
+        return len(_terms(hit.chunk.text) & query_terms)
+
+    promoted: list[str] = []
+    replaced: list[str] = []
+    for paper_id in sorted(papers):
+        candidates = [
+            hit
+            for hit in ordered
+            if hit.chunk.paper_id == paper_id
+            and hit.chunk.id not in selected_ids
+            and _RESULT_SECTION.search(heading(hit))
+            and (paper_id, heading(hit)) not in represented
+            and relevance(hit) > 0
+        ]
+        if not candidates:
+            continue
+        candidate = max(
+            candidates,
+            key=lambda hit: (relevance(hit), fused.get(hit.chunk.id, 0), hit.chunk.id),
+        )
+        candidate_bytes = len(candidate.chunk.text.encode("utf-8"))
+        victims = [
+            hit
+            for hit in selected
+            if hit.chunk.paper_id == paper_id
+            and hit.chunk.id not in protected
+            and len(hit.chunk.text.encode("utf-8")) >= candidate_bytes
+        ]
+        if not victims:
+            continue
+        victim = min(victims, key=lambda hit: (fused.get(hit.chunk.id, 0), hit.chunk.id))
+        if relevance(candidate) <= relevance(victim):
+            continue
+        selected[selected.index(victim)] = candidate.model_copy(deep=True)
+        selected_ids.remove(victim.chunk.id)
+        selected_ids.add(candidate.chunk.id)
+        represented.add((paper_id, heading(candidate)))
+        promoted.append(candidate.chunk.id)
+        replaced.append(victim.chunk.id)
     return promoted, replaced
 
 
@@ -598,6 +825,7 @@ async def gather_evidence(
     if pipeline == "flat" or not initial.hits:
         return RetrievalResult(hits=initial.hits[:limit], trace=trace)
     rankings = [initial.hits]
+    reservation_rankings: list[list[SearchHit]] = []
     intents: list[SearchIntent] = []
     comparison = False
     reason = planning_reason(question, initial.hits, paper_ids)
@@ -642,9 +870,24 @@ async def gather_evidence(
             raise InferenceError(
                 "invalid_plan", "Retrieval plan did not match its contract"
             ) from error
-        comparison = plan.comparison
+        planner_comparison = plan.comparison
+        comparison = planner_comparison or reason in {
+            "explicit_comparison",
+            "multiple_selected_papers",
+        }
+        plan.comparison = comparison
+        if comparison != planner_comparison:
+            trace["comparison_forced_by_route"] = reason
         if comparison:
-            rankings = [[]]
+            discovery_counts: Counter[str] = Counter()
+            discovery: list[SearchHit] = []
+            for hit in initial.hits:
+                if discovery_counts[hit.chunk.paper_id] >= 3:
+                    continue
+                discovery.append(hit)
+                discovery_counts[hit.chunk.paper_id] += 1
+            rankings = [discovery]
+            trace["discovery_candidates"] = [hit.chunk.id for hit in discovery]
         for intent in plan.intents:
             intent.query = intent.query.strip()
             if not intent.query or (
@@ -661,9 +904,11 @@ async def gather_evidence(
                 intents.append(intent)
         trace["plan"] = plan.model_dump(mode="json")
         trace["intent_retrieval"] = []
+        trace["intent_query_expansions"] = []
         trace["corrective_retrieval"] = []
         corrected_scopes: set[str] = set()
         for intent in intents:
+            retrieval_query = _expand_intent_query(intent.query)
             retrieval = await asyncio.to_thread(
                 index.retrieve,
                 intent.query,
@@ -671,9 +916,56 @@ async def gather_evidence(
                 limit=50,
                 paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
             )
-            rankings.extend(_branch_rankings(retrieval))
+            retrieval_rankings = _branch_rankings(retrieval)
             trace["intent_retrieval"].append(retrieval.trace)
-            if comparison and not retrieval.hits and intent.paper_id is not None:
+            if retrieval_query != intent.query:
+                expanded = await asyncio.to_thread(
+                    index.retrieve,
+                    retrieval_query,
+                    mode=mode,
+                    limit=50,
+                    paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
+                )
+                expanded_rankings = _branch_rankings(expanded)
+                if re.search(r"\bstate[- ]of[- ]the[- ]art\b", intent.query, re.I):
+                    declarations = [
+                        hit
+                        for hit in expanded.hits
+                        if re.search(
+                            r"\bcurrent\s+state[- ]of[- ]the[- ]art\s+"
+                            r"(?:model|method|system)s?\b",
+                            hit.chunk.text,
+                            re.I,
+                        )
+                    ]
+                    if declarations:
+                        expanded_rankings = [declarations]
+                effective_rankings = (
+                    [retrieval.hits[:1], *expanded_rankings]
+                    if expanded.hits and retrieval.hits
+                    else expanded_rankings
+                    if expanded.hits
+                    else retrieval_rankings
+                )
+                rankings.extend(effective_rankings)
+                reservation_rankings.extend(effective_rankings)
+                trace["intent_query_expansions"].append(
+                    {
+                        "paper_id": intent.paper_id,
+                        "original": intent.query,
+                        "expanded": retrieval_query,
+                        "trace": expanded.trace,
+                    }
+                )
+            else:
+                effective_rankings = retrieval_rankings
+                rankings.extend(retrieval_rankings)
+                reservation_rankings.extend(retrieval_rankings)
+            if (
+                comparison
+                and not any(ranking for ranking in effective_rankings)
+                and intent.paper_id is not None
+            ):
                 correction_mode = "hybrid" if mode == "rerank" else mode
                 correction = await asyncio.to_thread(
                     index.retrieve,
@@ -682,7 +974,9 @@ async def gather_evidence(
                     limit=50,
                     paper_ids=[intent.paper_id],
                 )
-                rankings.extend(_branch_rankings(correction))
+                correction_rankings = _branch_rankings(correction)
+                rankings.extend(correction_rankings)
+                reservation_rankings.extend(correction_rankings)
                 corrected_scopes.add(intent.paper_id)
                 trace["corrective_retrieval"].append(
                     {
@@ -710,7 +1004,9 @@ async def gather_evidence(
                     limit=50,
                     paper_ids=[paper_id],
                 )
-                rankings.extend(_branch_rankings(correction))
+                correction_rankings = _branch_rankings(correction)
+                rankings.extend(correction_rankings)
+                reservation_rankings.extend(correction_rankings)
                 represented.update(hit.chunk.paper_id for hit in correction.hits)
                 trace["corrective_retrieval"].append(
                     {
@@ -723,15 +1019,20 @@ async def gather_evidence(
                 )
     if not intents and mode == "hybrid":
         rankings.extend(_branch_rankings(initial))
+    selection_query = " ".join(intent.query for intent in intents) if intents else question
     hits, selection = select_evidence(
         rankings,
-        query=question,
+        query=selection_query,
         limit=limit,
         max_per_paper=max(4, limit // len(intents)) if len(intents) > 1 else limit,
         required_papers=set(paper_ids or []) if comparison else None,
+        comparison=comparison,
+        reservation_rankings=(
+            reservation_rankings if trace.get("intent_query_expansions") else None
+        ),
     )
     selection["strategy"] = "per_intent_branch_reservation" if mode == "hybrid" else "per_intent"
-    selection["discovery_ranking_in_fusion"] = not comparison
+    selection["discovery_ranking_in_fusion"] = bool(rankings[0])
     trace["selection"] = selection
     required_papers = set(paper_ids or []) if comparison else set()
     selected_papers = {hit.chunk.paper_id for hit in hits}
