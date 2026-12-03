@@ -15,9 +15,11 @@ from paper_lens.retrieval import RetrievalIndex
 
 
 async def replay(index, case, mode, plan):
-    async def call(phase, _request):
+    async def call(phase, _request, validate=None):
         if phase != "plan" or plan is None:
             raise ValueError("This development case has no compatible observed plan")
+        if validate is not None:
+            validate(plan)
         return SimpleNamespace(parsed=plan)
 
     return await gather_evidence(
@@ -28,6 +30,7 @@ async def replay(index, case, mode, plan):
         pipeline="adaptive",
         call=call,
         model="recorded-development-plan",
+        retrieval_only_replay=True,
     )
 
 

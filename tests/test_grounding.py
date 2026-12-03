@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from paper_lens.answering import AnswerService
+from paper_lens.context import PLAN_SYSTEM
 from paper_lens.grounding import (
     REVIEW_SYSTEM,
     GroundedDraft,
@@ -102,6 +103,18 @@ def review_payload(value, *, decision="supported", issues=None):
             },
         },
     }
+
+
+def planned(request):
+    payload = json.loads(request.user)
+    return SimpleNamespace(
+        parsed={
+            "comparison": False,
+            "intents": [{"query": payload["resolved_query"], "paper_id": None}],
+            "requested_facts": [fact.model_dump() for fact in requested_facts()],
+        },
+        receipt={},
+    )
 
 
 def test_witness_normalizes_whitespace_but_does_not_invent_words(source):
@@ -642,6 +655,8 @@ async def test_separate_review_corrects_claim_and_preserves_auditable_issue(sour
 
     class Provider:
         async def generate(self, request):
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
             value = draft(source.chunk.text, text="The method achieved 99% test accuracy.")
             if request.system == REVIEW_SYSTEM:
                 payload = json.loads(request.user)
@@ -665,7 +680,11 @@ async def test_separate_review_corrects_claim_and_preserves_auditable_issue(sour
     result = await AnswerService(Index(), Provider()).answer("What was the test accuracy?")
     assert "87%" in result.answer.claims[0].text
     assert result.receipt["review"]["decision"] == "revised"
-    assert [item["phase"] for item in result.receipt["calls"]] == ["answer", "review"]
+    assert [item["phase"] for item in result.receipt["calls"]] == [
+        "plan",
+        "answer",
+        "review",
+    ]
 
 
 async def test_generation_and_review_receive_selected_source_extraction_warnings(source):
@@ -681,6 +700,8 @@ async def test_generation_and_review_receive_selected_source_extraction_warnings
 
     class Provider:
         async def generate(self, request):
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
             evidence = json.loads(request.user)["evidence"]
             assert evidence[0]["extraction"]["warnings"] == source.extraction.warnings
             value = draft(source.chunk.text).model_dump()
@@ -706,6 +727,8 @@ async def test_review_transport_failure_retains_prior_observed_usage(source, fai
 
     class Provider:
         async def generate(self, request):
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
             if request.system == REVIEW_SYSTEM:
                 raise failure("untrusted transport details")
             return SimpleNamespace(
@@ -717,7 +740,7 @@ async def test_review_transport_failure_retains_prior_observed_usage(source, fai
     with pytest.raises(InferenceError) as error:
         await AnswerService(Index(), Provider()).answer("What was the test accuracy?", audit=audit)
     assert error.value.code == code
-    assert error.value.receipt["calls"][0]["usage"]["input_tokens"] == 100
+    assert error.value.receipt["calls"][1]["usage"]["input_tokens"] == 100
     assert audit["calls"][-1] == {"phase": "review", "error_class": code}
     assert "untrusted" not in str(error.value)
 
@@ -731,6 +754,8 @@ async def test_cancelled_review_keeps_request_local_usage_without_swallowing_can
 
     class Provider:
         async def generate(self, request):
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
             if request.system == REVIEW_SYSTEM:
                 entered.set()
                 await asyncio.Event().wait()
@@ -747,7 +772,7 @@ async def test_cancelled_review_keeps_request_local_usage_without_swallowing_can
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    assert audit["calls"][0]["usage"]["output_tokens"] == 20
+    assert audit["calls"][1]["usage"]["output_tokens"] == 20
     assert audit["calls"][-1] == {"phase": "review", "error_class": "cancelled"}
 
 
@@ -758,6 +783,8 @@ async def test_reviewer_cannot_change_answer_while_claiming_supported(source):
 
     class Provider:
         async def generate(self, request):
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
             value = draft(source.chunk.text)
             if request.system == REVIEW_SYSTEM:
                 feedback = json.loads(request.user).get("validation_feedback")
@@ -774,6 +801,7 @@ async def test_reviewer_cannot_change_answer_while_claiming_supported(source):
         await AnswerService(Index(), Provider()).answer("What was the test accuracy?")
     assert failed.value.code == "invalid_review"
     assert [item["phase"] for item in failed.value.receipt["calls"]] == [
+        "plan",
         "answer",
         "review",
         "review_repair",
@@ -790,7 +818,9 @@ async def test_malformed_generation_has_one_recorded_repair_not_an_unbounded_ret
 
         async def generate(self, request):
             self.calls += 1
-            if self.calls == 1:
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
+            if self.calls == 2:
                 raise InferenceError(
                     "malformed_json",
                     "Invalid response",
@@ -809,13 +839,14 @@ async def test_malformed_generation_has_one_recorded_repair_not_an_unbounded_ret
 
     provider = Provider()
     result = await AnswerService(Index(), provider).answer("What was the test accuracy?")
-    assert provider.calls == 3
+    assert provider.calls == 4
     assert [item["phase"] for item in result.receipt["calls"]] == [
+        "plan",
         "answer",
         "answer_repair",
         "review",
     ]
-    assert result.receipt["calls"][0]["error_class"] == "malformed_json"
+    assert result.receipt["calls"][1]["error_class"] == "malformed_json"
 
 
 async def test_repeated_malformed_output_stops_after_one_repair(source):
@@ -826,11 +857,13 @@ async def test_repeated_malformed_output_stops_after_one_repair(source):
     class Provider:
         calls = 0
 
-        async def generate(self, _request):
+        async def generate(self, request):
             self.calls += 1
+            if request.system == PLAN_SYSTEM:
+                return planned(request)
             raise InferenceError("malformed_json", "Invalid response")
 
     provider = Provider()
     with pytest.raises(InferenceError):
         await AnswerService(Index(), provider).answer("What was the test accuracy?")
-    assert provider.calls == 2
+    assert provider.calls == 3
