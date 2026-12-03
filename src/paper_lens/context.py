@@ -156,6 +156,13 @@ def select_evidence(
         query=query,
         protected=protected,
     )
+    window_promoted, window_replaced = _reserve_contiguous_windows(
+        selected,
+        ordered,
+        fused,
+        protected=protected | set(promoted),
+        intent_rankings=intent_rankings,
+    )
     return selected, {
         "candidate_count": len(candidates),
         "selected_ids": [hit.chunk.id for hit in selected],
@@ -163,6 +170,8 @@ def select_evidence(
         "overlap_dropped_ids": sorted(skipped),
         "neighbor_promoted_ids": promoted,
         "neighbor_replaced_ids": replaced,
+        "window_promoted_ids": window_promoted,
+        "window_replaced_ids": window_replaced,
         "protected_ids": sorted(protected),
         "ranking_selected_counts": [
             sum(any(item.chunk.id == hit.chunk.id for item in selected) for hit in ranking)
@@ -350,6 +359,164 @@ def _promote_answer_neighbors(
         selected_ids.add(candidate.chunk.id)
         promoted.append(candidate.chunk.id)
         replaced.append(victim.chunk.id)
+    return promoted, replaced
+
+
+def _reserve_contiguous_windows(
+    selected: list[SearchHit],
+    ordered: list[SearchHit],
+    fused: dict[str, float],
+    *,
+    protected: set[str],
+    intent_rankings: list[list[SearchHit]],
+) -> tuple[list[str], list[str]]:
+    """Fill small same-section holes atomically without growing the context."""
+
+    def heading(hit: SearchHit) -> str:
+        return hit.chunk.section.split(" / paragraph")[0].casefold()
+
+    def best_rank(hit: SearchHit) -> int:
+        return min(
+            (
+                rank
+                for ranking in intent_rankings
+                for rank, item in enumerate(ranking, 1)
+                if item.chunk.id == hit.chunk.id
+            ),
+            default=999,
+        )
+
+    selected_ids = {hit.chunk.id for hit in selected}
+    windows: list[
+        tuple[
+            tuple[int, int, int, float],
+            str,
+            list[SearchHit],
+            SearchHit,
+            SearchHit,
+        ]
+    ] = []
+    for paper_id in sorted({hit.chunk.paper_id for hit in selected}):
+        candidates_by_position = {
+            position: hit
+            for hit in ordered
+            if hit.chunk.paper_id == paper_id
+            and (position := _paragraph_position(hit)) is not None
+        }
+        selected_by_position = {
+            position: hit
+            for hit in selected
+            if hit.chunk.paper_id == paper_id
+            and (position := _paragraph_position(hit)) is not None
+        }
+        positions = sorted(selected_by_position)
+        for lower, upper in zip(positions, positions[1:], strict=False):
+            if not 2 <= upper - lower <= 4:
+                continue
+            left, right = selected_by_position[lower], selected_by_position[upper]
+            if heading(left) != heading(right):
+                continue
+            run: list[SearchHit] = []
+            normalized_run: set[str] = set()
+            for position in range(lower + 1, upper):
+                candidate = candidates_by_position.get(position)
+                if candidate is None:
+                    run = []
+                    break
+                normalized = " ".join(candidate.chunk.text.split())
+                if (
+                    heading(candidate) != heading(left)
+                    or candidate.chunk.id in selected_ids
+                    or best_rank(candidate) > 24
+                    or normalized in normalized_run
+                    or any(
+                        previous.chunk.paper_id == candidate.chunk.paper_id
+                        and normalized == " ".join(previous.chunk.text.split())
+                        for previous in selected
+                    )
+                ):
+                    run = []
+                    break
+                normalized_run.add(normalized)
+                run.append(candidate)
+            if run:
+                windows.append(
+                    (
+                        (
+                            -len(run),
+                            sum(best_rank(hit) for hit in run),
+                            upper - lower,
+                            -sum(fused.get(hit.chunk.id, 0) for hit in run),
+                        ),
+                        paper_id,
+                        run,
+                        left,
+                        right,
+                    )
+                )
+
+    best_by_paper: dict[
+        str,
+        tuple[
+            tuple[int, int, int, float],
+            str,
+            list[SearchHit],
+            SearchHit,
+            SearchHit,
+        ],
+    ] = {}
+    for window in windows:
+        paper_id = window[1]
+        if paper_id not in best_by_paper or window[0] < best_by_paper[paper_id][0]:
+            best_by_paper[paper_id] = window
+
+    promoted: list[str] = []
+    replaced: list[str] = []
+    for _, paper_id, run, left, right in best_by_paper.values():
+        center = sum(_paragraph_position(hit) or 0 for hit in run) / len(run)
+        pending: list[tuple[SearchHit, SearchHit]] = []
+        used_victims: set[str] = set()
+        for candidate in sorted(
+            run,
+            key=lambda hit: (
+                -len(hit.chunk.text.encode("utf-8")),
+                best_rank(hit),
+                hit.chunk.id,
+            ),
+        ):
+            candidate_bytes = len(candidate.chunk.text.encode("utf-8"))
+            victims = [
+                hit
+                for hit in selected
+                if hit.chunk.paper_id == paper_id
+                and heading(hit) == heading(candidate)
+                and hit.chunk.id not in protected
+                and hit.chunk.id not in {left.chunk.id, right.chunk.id}
+                and hit.chunk.id not in used_victims
+                and len(hit.chunk.text.encode("utf-8")) >= candidate_bytes
+            ]
+            if not victims:
+                pending = []
+                break
+
+            def victim_priority(
+                hit: SearchHit, center: float = center
+            ) -> tuple[float, float, str]:
+                position = _paragraph_position(hit)
+                return (
+                    abs((position if position is not None else 1_000_000) - center),
+                    -fused.get(hit.chunk.id, 0),
+                    hit.chunk.id,
+                )
+
+            victim = max(victims, key=victim_priority)
+            pending.append((victim, candidate))
+            used_victims.add(victim.chunk.id)
+        if len(pending) == len(run):
+            for victim, candidate in pending:
+                selected[selected.index(victim)] = candidate.model_copy(deep=True)
+                promoted.append(candidate.chunk.id)
+                replaced.append(victim.chunk.id)
     return promoted, replaced
 
 

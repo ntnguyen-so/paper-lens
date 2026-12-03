@@ -171,6 +171,99 @@ def test_neighbor_promotion_is_disabled_for_multi_paper_contexts():
     assert trace["neighbor_promoted_ids"] == []
 
 
+def test_contiguous_window_atomically_fills_same_section_hole():
+    selected = [
+        hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10),
+        hit("paper:p0013:0", "paper", "Right boundary.", reading_order=13),
+        hit("paper:p0020:0", "paper", "Long replaceable discussion. " * 8, reading_order=20),
+        hit("paper:p0021:0", "paper", "Long replaceable appendix. " * 8, reading_order=21),
+    ]
+    missing = [
+        hit("paper:p0011:0", "paper", "First contiguous result.", reading_order=11),
+        hit("paper:p0012:0", "paper", "Second contiguous result.", reading_order=12),
+    ]
+    result, trace = select_evidence([[*selected, *missing]], limit=4)
+    assert {item.chunk.id for item in result} == {
+        "paper:p0010:0",
+        "paper:p0011:0",
+        "paper:p0012:0",
+        "paper:p0013:0",
+    }
+    assert trace["window_promoted_ids"] == ["paper:p0012:0", "paper:p0011:0"]
+    assert trace["window_replaced_ids"] == ["paper:p0021:0", "paper:p0020:0"]
+
+
+def test_contiguous_window_is_not_partially_applied_when_bytes_do_not_fit():
+    selected = [
+        hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10),
+        hit("paper:p0013:0", "paper", "Right boundary.", reading_order=13),
+        hit("paper:p0020:0", "paper", "Only one long replaceable passage. " * 8, reading_order=20),
+        hit("paper:p0021:0", "paper", "tiny", reading_order=21),
+    ]
+    missing = [
+        hit(
+            "paper:p0011:0",
+            "paper",
+            "First missing passage is moderately long.",
+            reading_order=11,
+        ),
+        hit(
+            "paper:p0012:0",
+            "paper",
+            "Second missing passage is also moderately long.",
+            reading_order=12,
+        ),
+    ]
+    result, trace = select_evidence([[*selected, *missing]], limit=4)
+    assert result == selected
+    assert trace["window_promoted_ids"] == []
+    assert trace["window_replaced_ids"] == []
+
+
+def test_contiguous_window_does_not_remove_neighbor_promotion():
+    selected = [
+        hit("paper:p0010:0", "paper", "Left boundary.", reading_order=10),
+        hit("paper:p0012:0", "paper", "Right boundary.", reading_order=12),
+        hit("paper:p0030:0", "paper", "Long replaceable discussion. " * 8, reading_order=30),
+    ]
+    window = hit("paper:p0011:0", "paper", "A generic connecting result.", reading_order=11)
+    neighbor = hit(
+        "paper:p0014:0",
+        "paper",
+        "We define the requested method with direct evidence.",
+        reading_order=14,
+    )
+    result, trace = select_evidence(
+        [[*selected, window, neighbor]],
+        query="What requested method is defined?",
+        limit=3,
+    )
+    assert neighbor in result
+    assert window not in result
+    assert trace["neighbor_promoted_ids"] == [neighbor.chunk.id]
+    assert trace["window_promoted_ids"] == []
+
+
+def test_contiguous_window_does_not_fall_through_to_weaker_window():
+    selected = [
+        hit("paper:p0010:0", "paper", "First left boundary.", reading_order=10),
+        hit("paper:p0013:0", "paper", "First right boundary.", reading_order=13),
+        hit("paper:p0020:0", "paper", "Second left boundary.", reading_order=20),
+        hit("paper:p0022:0", "paper", "Second right boundary.", reading_order=22),
+        hit("paper:p0030:0", "paper", "Replaceable discussion. " * 4, reading_order=30),
+        hit("paper:p0031:0", "paper", "Replaceable appendix. " * 4, reading_order=31),
+    ]
+    infeasible = [
+        hit("paper:p0011:0", "paper", "Very large result. " * 30, reading_order=11),
+        hit("paper:p0012:0", "paper", "Another very large result. " * 30, reading_order=12),
+    ]
+    feasible = hit("paper:p0021:0", "paper", "Compact result.", reading_order=21)
+    result, trace = select_evidence([[*selected, *infeasible, feasible]], limit=6)
+    assert feasible not in result
+    assert all(candidate not in result for candidate in infeasible)
+    assert trace["window_promoted_ids"] == []
+
+
 def test_required_comparison_papers_receive_a_slot_when_candidates_exist():
     dominant = [hit(f"a-{number}", "a") for number in range(30)]
     minority = hit("b-answer", "b")
