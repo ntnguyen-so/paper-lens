@@ -547,6 +547,21 @@ def test_answered_factual_change_still_requires_explicit_issues(source, decision
     assert "issues" in str(failed.value)
 
 
+def test_supported_review_may_normalize_typographic_punctuation(source):
+    value = draft(source.chunk.text, text="Dernoncourt et al.’s score was 87%.")
+    parsed = review_payload(value.model_dump())
+    parsed["answer"]["claims"][0]["text"] = "Dernoncourt et al.'s score was 87%."
+    answer, _, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.status == "answered"
+    assert witnesses["sufficiency"]["accepted"]
+
+
 def test_review_contract_failure_exposes_safe_actionable_reason(source):
     value = draft(source.chunk.text)
     parsed = review_payload(value.model_dump())
@@ -751,7 +766,7 @@ async def test_cancelled_review_keeps_request_local_usage_without_swallowing_can
     assert audit["calls"][-1] == {"phase": "review", "error_class": "cancelled"}
 
 
-async def test_reviewer_cannot_change_answer_while_claiming_supported(source):
+async def test_repeated_invalid_review_fails_closed_after_one_repair(source):
     class Index:
         def retrieve(self, *_args, **_kwargs):
             return RetrievalResult(hits=[source])
@@ -770,10 +785,15 @@ async def test_reviewer_cannot_change_answer_while_claiming_supported(source):
                 parsed = generation(value.model_dump())
             return SimpleNamespace(parsed=parsed, receipt={})
 
-    with pytest.raises(InferenceError) as failed:
-        await AnswerService(Index(), Provider()).answer("What was the test accuracy?")
-    assert failed.value.code == "invalid_review"
-    assert [item["phase"] for item in failed.value.receipt["calls"]] == [
+    result = await AnswerService(Index(), Provider()).answer("What was the test accuracy?")
+    assert result.answer.status == "insufficient_evidence"
+    assert result.answer.short_answer == "unanswerable"
+    assert result.receipt["review"]["decision"] == "review_failed"
+    assert result.receipt["review"]["error_code"] == "invalid_review"
+    assert result.receipt["review"]["repair_attempted"] is True
+    assert result.receipt["grounding"]["quotes_checked"] == 0
+    assert result.receipt["citation_validation"] == "review_failed_no_answer_claims_emitted"
+    assert [item["phase"] for item in result.receipt["calls"]] == [
         "answer",
         "review",
         "review_repair",

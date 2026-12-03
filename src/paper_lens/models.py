@@ -59,6 +59,7 @@ class SearchHit(BaseModel):
     score: float
     scores: dict[str, float] = Field(default_factory=dict)
     extraction: ExtractionQuality | None = None
+    reading_order: int | None = Field(default=None, ge=0)
 
 
 class RetrievalResult(BaseModel):

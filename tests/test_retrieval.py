@@ -161,6 +161,43 @@ def test_extraction_notes_follow_selected_pages_without_changing_corpus_chunks(c
     ]
 
 
+def test_search_hits_derive_reading_order_from_pdf_provenance(corpus):
+    template = RetrievalIndex(corpus).get_chunk("c1")
+    assert template is not None
+    table = template.model_copy(
+        update={"id": "hash-z", "text": "retrieval evidence from a lower table"}
+    )
+    later = template.model_copy(
+        update={"id": "hash-a", "text": "retrieval evidence from a later block"}
+    )
+    with connect(corpus) as db:
+        for chunk in (table, later):
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+        db.executemany(
+            "INSERT INTO provenance VALUES (?,?)",
+            [
+                (
+                    "hash-z",
+                    json.dumps([{"page": 1, "block": -1, "bbox": [0, 200, 100, 250]}]),
+                ),
+                ("c1", json.dumps([{"page": 1, "block": 5, "bbox": [0, 100, 100, 150]}])),
+                ("hash-a", json.dumps([{"page": 2, "block": 1, "bbox": [0, 50, 100, 80]}])),
+            ],
+        )
+    hits = RetrievalIndex(corpus).search(
+        "retrieval evidence", mode="bm25", limit=10, paper_ids=["p1"]
+    )
+    orders = {hit.chunk.id: hit.reading_order for hit in hits}
+    assert orders["c1"] < orders["hash-z"] < orders["hash-a"]
+
+
 def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
     index = RetrievalIndex(corpus)
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -395,6 +432,77 @@ def test_reranker_loads_pinned_local_artifacts_and_records_identity(corpus, tmp_
     )
 
 
+def test_reranker_windows_long_query_passage_pairs_without_truncating(corpus):
+    from tokenizers import Tokenizer
+    from tokenizers.models import WordLevel
+    from tokenizers.pre_tokenizers import Whitespace
+    from tokenizers.processors import TemplateProcessing
+
+    build_embeddings(corpus, encoder=Encoder())
+    tokenizer = Tokenizer(
+        WordLevel(
+            {
+                "[UNK]": 0,
+                "[CLS]": 1,
+                "[SEP]": 2,
+                "query": 3,
+                "word": 4,
+                "needle": 5,
+            },
+            unk_token="[UNK]",
+        )
+    )
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.post_processor = TemplateProcessing(
+        single="[CLS] $A [SEP]",
+        pair="[CLS] $A [SEP] $B [SEP]",
+        special_tokens=[("[CLS]", 1), ("[SEP]", 2)],
+    )
+
+    class Reranker:
+        model = SimpleNamespace(tokenizer=tokenizer)
+
+        def rerank(self, _query, documents):
+            return [float("needle" in document) for document in documents]
+
+    template = RetrievalIndex(corpus).get_chunk("c1")
+    assert template is not None
+    with connect(corpus) as db:
+        for identifier, text in (
+            ("long-noise", "word " * 600),
+            ("long-answer", "word " * 600 + "needle"),
+        ):
+            chunk = template.model_copy(update={"id": identifier, "text": text})
+            db.execute(
+                "INSERT INTO chunks(id,paper_id,payload) VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts(id,title,section,text) VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+    build_embeddings(corpus, encoder=Encoder(), force=True)
+    result = RetrievalIndex(
+        corpus, encoder=Encoder(), reranker=Reranker()
+    ).retrieve("query", mode="rerank", limit=1)
+    assert result.hits[0].chunk.id == "long-answer"
+    assert result.trace["rerank_windows"] > result.trace["reranked_count"]
+
+
+def test_empty_rerank_scope_reports_zero_windows(corpus):
+    class Reranker:
+        def rerank(self, _query, _documents):
+            raise AssertionError("Empty scopes must not invoke the reranker")
+
+    build_embeddings(corpus, encoder=Encoder())
+    result = RetrievalIndex(
+        corpus, encoder=Encoder(), reranker=Reranker()
+    ).retrieve("query", mode="rerank", paper_ids=["missing"])
+    assert result.hits == []
+    assert result.trace["reranked_count"] == 0
+    assert result.trace["rerank_windows"] == 0
+
+
 def test_truncated_snapshot_and_encoder_failure_are_unavailable(corpus):
     build_embeddings(corpus, encoder=Encoder())
     snapshot_path(corpus).write_bytes(b"PK\x03\x04broken archive")
@@ -492,7 +600,7 @@ def test_query_budget_includes_prefix_and_rejects_without_encoding_or_reconfigur
     assert tokenizer.truncation == before_config
 
 
-def test_rerank_pair_budget_rejects_native_overflow_without_reconfiguring(corpus):
+def test_rerank_pair_budget_windows_native_overflow_without_reconfiguring(corpus):
     from tokenizers import Tokenizer, models, pre_tokenizers, processors
 
     tokenizer = Tokenizer(
@@ -527,12 +635,13 @@ def test_rerank_pair_budget_rejects_native_overflow_without_reconfiguring(corpus
     assert len(tokenizer.encode(QUERY_PREFIX + query).ids) < 512
     assert tokenizer.encode(query, embedding_text(chunk)).overflowing
     before_config = tokenizer.truncation
-    with pytest.raises(ValueError, match="Query/passage pair exceeds.*512-token"):
-        index.search(query, mode="rerank")
-    assert reranker.calls == 0
+    result = index.retrieve(query, mode="rerank")
+    assert result.hits
+    assert result.trace["rerank_windows"] > result.trace["reranked_count"]
+    assert reranker.calls == 1
     assert tokenizer.truncation == before_config
     assert index.search("retrieval", mode="rerank")
-    assert reranker.calls == 1
+    assert reranker.calls == 2
     assert tokenizer.truncation == before_config
 
 

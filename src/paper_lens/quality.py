@@ -191,14 +191,20 @@ def selective_answering(rows: list[dict]) -> dict:
     positives = [row for row in rows if row["metrics"].get("answerable") is True]
     negatives = [row for row in rows if row["metrics"].get("answerable") is False]
 
+    def failed(row: dict) -> bool:
+        return row["error"] is not None or (
+            row.get("result", {}).get("receipt", {}).get("review", {}).get("decision")
+            == "review_failed"
+        )
+
     def status(row: dict) -> str | None:
-        return row["result"]["answer"]["status"] if row["error"] is None else None
+        return row["result"]["answer"]["status"] if not failed(row) else None
 
     answered_positive = [row for row in positives if status(row) == "answered"]
     missed_positive_upper = binomial_upper_bound(
         len(positives) - len(answered_positive), len(positives)
     )
-    false_answers = sum(status(row) == "answered" for row in negatives)
+    false_answers = sum(status(row) == "answered" or failed(row) for row in negatives)
     correct_abstentions = sum(status(row) == "insufficient_evidence" for row in negatives)
 
     def fraction(numerator: int | float, denominator: int) -> dict:
@@ -224,23 +230,38 @@ def selective_answering(rows: list[dict]) -> dict:
             else None,
         },
         "positive_reference_f1_all_attempts": fraction(
-            sum(row["metrics"].get("answer_token_f1", 0) for row in positives), len(positives)
+            sum(
+                row["metrics"].get("answer_token_f1", 0)
+                for row in positives
+                if not failed(row)
+            ),
+            len(positives),
         ),
         "answered_positive_reference_f1": fraction(
             sum(row["metrics"].get("answer_token_f1", 0) for row in answered_positive),
             len(answered_positive),
         ),
-        "failed_positive_cases": sum(row["error"] is not None for row in positives),
-        "failed_negative_cases": sum(row["error"] is not None for row in negatives),
+        "failed_positive_cases": sum(failed(row) for row in positives),
+        "failed_negative_cases": sum(failed(row) for row in negatives),
         "interpretation": "Human-label agreement and lexical reference overlap, not expert "
-        "semantic correctness. Failed requests count neither as useful answers nor correct "
-        "abstentions. The binomial bound assumes independent representative cases; public "
-        "source-family sampling does not establish a deployment-wide error rate.",
+        "semantic correctness. Failed requests count as adverse negative outcomes, missed "
+        "positive answers, and zero reference F1; never as correct abstentions. The binomial "
+        "bound assumes independent representative cases; public source-family sampling does "
+        "not establish a deployment-wide error rate.",
     }
 
 
 def summarize(rows: list[dict]) -> dict:
-    valid = [row for row in rows if row["error"] is None]
+    def review_failed(row: dict) -> bool:
+        return (
+            (row.get("result") or {})
+            .get("receipt", {})
+            .get("review", {})
+            .get("decision")
+            == "review_failed"
+        )
+
+    valid = [row for row in rows if row["error"] is None and not review_failed(row)]
     metrics: dict[str, Any] = {}
     for name in sorted({key for row in valid for key in row["metrics"]}):
         values = [row["metrics"].get(name) for row in valid]
@@ -272,7 +293,9 @@ def summarize(rows: list[dict]) -> dict:
         "metrics_completed_only": metrics,
         "metrics_all_attempts": aggregate(rows),
         "answer_f1_all_attempts_errors_zero": sum(
-            row["metrics"].get("answer_token_f1", 0) for row in rows
+            row["metrics"].get("answer_token_f1", 0)
+            for row in rows
+            if row["error"] is None and not review_failed(row)
         )
         / len(rows)
         if rows
@@ -291,11 +314,16 @@ def summarize(rows: list[dict]) -> dict:
         ),
         "error_codes": dict(
             Counter(
-                row["error"].get("code") or row["error"].get("type", "unknown")
+                (
+                    row["error"].get("code") or row["error"].get("type", "unknown")
+                    if row["error"] is not None
+                    else row["result"]["receipt"]["review"].get("error_code", "invalid_review")
+                )
                 for row in rows
-                if row["error"] is not None
+                if row["error"] is not None or review_failed(row)
             )
         ),
+        "review_failed": sum(review_failed(row) for row in rows),
         "generation_skipped": dict(
             Counter(
                 reason

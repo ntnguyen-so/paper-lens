@@ -427,11 +427,25 @@ def create_app(
                 result = AnswerResult.model_validate(result)
                 if result.receipt.get("calls"):
                     app.state.generator_ready = True
-                    app.state.provider_observed = {
-                        "at": time.time(),
-                        "success": True,
-                        "kind": "generation_attempt",
-                    }
+                    review_failed = (
+                        result.receipt.get("review", {}).get("decision") == "review_failed"
+                    )
+                    app.state.provider_observed = (
+                        {
+                            "at": time.time(),
+                            "success": False,
+                            "kind": "output_validation",
+                            "error_code": result.receipt["review"].get(
+                                "error_code", "invalid_review"
+                            ),
+                        }
+                        if review_failed
+                        else {
+                            "at": time.time(),
+                            "success": True,
+                            "kind": "generation_attempt",
+                        }
+                    )
                 collect_usage(request, result.receipt, audit)
                 return result
             except asyncio.CancelledError:

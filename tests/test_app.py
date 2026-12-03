@@ -56,12 +56,13 @@ class FakeService:
     def __init__(self):
         self.calls = []
         self.error = None
+        self.result = RESULT
 
     async def answer(self, question, history=None, paper_ids=None):
         self.calls.append((question, history, paper_ids))
         if self.error:
             raise self.error
-        return RESULT
+        return self.result
 
 
 @pytest.fixture(autouse=True)
@@ -464,6 +465,38 @@ def test_content_failure_does_not_remove_a_reachable_provider_from_readiness(cli
     service.error = ConnectionError("Provider disconnected")
     assert client.post("/api/ask", json={"question": "Another question?"}).status_code == 503
     assert client.get("/api/ready").status_code == 503
+
+
+def test_fail_closed_review_is_served_but_reported_as_output_validation_failure(
+    client, service
+):
+    service.result = RESULT.model_copy(
+        update={
+            "answer": AnswerDraft(
+                status="insufficient_evidence",
+                short_answer="unanswerable",
+                missing_evidence="The independent review failed.",
+            ),
+            "receipt": {
+                **RESULT.receipt,
+                "review": {
+                    "decision": "review_failed",
+                    "error_code": "invalid_review",
+                },
+            },
+        }
+    )
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 200
+    assert response.json()["answer"]["status"] == "insufficient_evidence"
+    assert client.get("/api/ready").status_code == 200
+    observed = client.get("/api/health").json()["generator"]["last_observed"]
+    assert observed == {
+        "at": observed["at"],
+        "success": False,
+        "kind": "output_validation",
+        "error_code": "invalid_review",
+    }
 
 
 def test_local_evidence_failure_preserves_the_last_provider_observation(client, service):

@@ -189,6 +189,7 @@ def retrieval_metrics(
 def generation_metrics(case: EvalCase, result: AnswerResult, index: Any) -> dict:
     supplied = {hit.chunk.id: hit.chunk for hit in result.sources}
     references = [ref for claim in result.answer.claims for ref in claim.citations]
+    review_failed = result.receipt.get("review", {}).get("decision") == "review_failed"
     valid = 0
     for reference in references:
         # IDs are opaque: never interpret a model-provided citation as a path or URL.
@@ -197,7 +198,10 @@ def generation_metrics(case: EvalCase, result: AnswerResult, index: Any) -> dict
             valid += int(stored is not None and stored == supplied[reference])
     return {
         "answerable": case.answerable,
-        "predicted_answerable": result.answer.status == "answered",
+        "predicted_answerable": None
+        if review_failed
+        else result.answer.status == "answered",
+        "review_failed": review_failed,
         "citation_references": len(references),
         "resolved_citation_references": valid,
         "claims": len(result.answer.claims),
@@ -223,10 +227,13 @@ def percentile(values: list[float], quantile: float) -> float | None:
 
 
 def aggregate(rows: list[dict]) -> dict:
+    def failed(row: dict) -> bool:
+        return row["error"] is not None or row["metrics"].get("review_failed", False)
+
     summary: dict = {
         "attempted": len(rows),
-        "completed": sum(r["error"] is None for r in rows),
-        "errors": sum(r["error"] is not None for r in rows),
+        "completed": sum(not failed(row) for row in rows),
+        "errors": sum(failed(row) for row in rows),
         "ndcg_variant": "source_passage_expanded_v2_not_standard_TREC",
     }
     names = sorted(
@@ -261,7 +268,11 @@ def aggregate(rows: list[dict]) -> dict:
         "includes_errors": True,
     }
     if rows and rows[0]["task"] == "generation":
-        judged = [row["metrics"] for row in rows if row["error"] is None]
+        judged = [
+            row["metrics"]
+            for row in rows
+            if not failed(row)
+        ]
         all_metrics = [row["metrics"] for row in rows]
         tp = sum(m["answerable"] and m["predicted_answerable"] for m in judged)
         tn = sum(not m["answerable"] and not m["predicted_answerable"] for m in judged)
@@ -271,10 +282,11 @@ def aggregate(rows: list[dict]) -> dict:
             "fp": sum(not m["answerable"] and m["predicted_answerable"] for m in judged),
             "fn": sum(m["answerable"] and not m["predicted_answerable"] for m in judged),
             "failed_answerable": sum(
-                r["error"] is not None and r["metrics"]["answerable"] for r in rows
+                failed(row) and row["metrics"]["answerable"]
+                for row in rows
             ),
             "failed_unanswerable": sum(
-                r["error"] is not None and not r["metrics"]["answerable"] for r in rows
+                failed(row) and not row["metrics"]["answerable"] for row in rows
             ),
             "answer_precision": ratio(tp, sum(m["predicted_answerable"] for m in judged)),
             "answer_recall": ratio(tp, sum(m["answerable"] for m in all_metrics)),

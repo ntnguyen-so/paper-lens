@@ -245,6 +245,37 @@ def test_mechanical_citations_reject_unsafe_and_unsupplied_refs():
     )
 
 
+def test_failed_review_is_not_scored_as_an_answerability_prediction():
+    result = answer(
+        status="insufficient_evidence",
+        references=[],
+        receipt={"review": {"decision": "review_failed"}},
+    )
+    metrics = generation_metrics(case(answerable=False, evidence=[]), result, Index([]))
+    assert metrics["predicted_answerable"] is None
+    assert metrics["review_failed"] is True
+
+
+def test_aggregate_counts_failed_review_as_error():
+    row = {
+        "task": "generation",
+        "error": None,
+        "elapsed_seconds": 0.1,
+        "retrieval_limit": 8,
+        "metrics": {
+            "answerable": False,
+            "predicted_answerable": None,
+            "review_failed": True,
+            "citation_references": 0,
+            "resolved_citation_references": 0,
+        },
+    }
+    summary = aggregate([row])
+    assert summary["completed"] == 0
+    assert summary["errors"] == 1
+    assert summary["answerability"]["failed_unanswerable"] == 1
+
+
 @pytest.mark.asyncio
 async def test_failure_accounting_retention_and_no_gold_filter(paths):
     cases = write_cases(paths, [case(), case(id="negative", answerable=False, evidence=[])])

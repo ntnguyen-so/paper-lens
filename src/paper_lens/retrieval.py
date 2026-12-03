@@ -110,6 +110,7 @@ class _CorpusCache:
     signature: str
     generation: tuple[int, int, int]
     extraction: dict[str, ExtractionQuality]
+    reading_order: dict[str, int]
 
 
 class _PinnedEncoder:
@@ -230,6 +231,63 @@ def _tokenizer(encoder: Any) -> Tokenizer:
 
 def token_count(encoder: Any, text: str) -> int:
     return len(_tokenizer(encoder).encode(text).ids)
+
+
+def _rerank_scores(reranker: Any, query: str, documents: list[str]) -> tuple[list[float], int]:
+    if not hasattr(reranker, "model"):
+        scores = list(reranker.rerank(query, documents))
+        return [float(score) for score in scores], len(documents)
+
+    from tokenizers import Tokenizer
+
+    tokenizer = Tokenizer.from_str(_tokenizer(reranker).to_str())
+    tokenizer.no_truncation()
+    query_ids = tokenizer.encode(query, add_special_tokens=False).ids
+    pair_overhead = len(tokenizer.encode(query, "", add_special_tokens=True).ids) - len(
+        query_ids
+    )
+    window_size = 512 - len(query_ids) - pair_overhead
+    if window_size <= 0:
+        raise ValueError("Query exceeds the reranker's 512-token pair limit")
+
+    windows: list[str] = []
+    owners: list[int] = []
+    for owner, document in enumerate(documents):
+        document_ids = tokenizer.encode(document, add_special_tokens=False).ids
+        if not document_ids:
+            windows.append("")
+            owners.append(owner)
+            continue
+        start = 0
+        while start < len(document_ids):
+            low, high = start + 1, min(len(document_ids), start + window_size)
+            fitted: tuple[int, str] | None = None
+            while low <= high:
+                end = (low + high) // 2
+                window = tokenizer.decode(document_ids[start:end])
+                encoded = tokenizer.encode(query, window)
+                if not encoded.overflowing and len(encoded.ids) <= 512:
+                    fitted = end, window
+                    low = end + 1
+                else:
+                    high = end - 1
+            if fitted is None:
+                raise IndexUnavailable("Reranker tokenizer could not preserve its token bound")
+            end, window = fitted
+            windows.append(window)
+            owners.append(owner)
+            if end >= len(document_ids):
+                break
+            overlap = min(64, max(1, (end - start) // 4))
+            start = max(start + 1, end - overlap)
+
+    window_scores = [float(score) for score in reranker.rerank(query, windows)]
+    if len(window_scores) != len(windows) or not np.isfinite(window_scores).all():
+        raise IndexUnavailable("Reranker returned invalid window scores")
+    scores = [float("-inf")] * len(documents)
+    for owner, score in zip(owners, window_scores, strict=True):
+        scores[owner] = max(scores[owner], score)
+    return scores, len(windows)
 
 
 def _normalize(matrix: Any) -> np.ndarray:
@@ -436,12 +494,55 @@ class RetrievalIndex:
                             )
                     except (ValueError, KeyError, TypeError) as error:
                         raise IndexUnavailable("Invalid source extraction qualification") from error
+                locator_keys: dict[str, tuple[int, float, int]] = {}
+                for chunk_id, payload in self._cache_db.execute(
+                    "SELECT chunk_id,blocks FROM provenance"
+                ):
+                    try:
+                        blocks = json.loads(payload)
+                        first = blocks[0] if isinstance(blocks, list) and blocks else None
+                        if isinstance(first, dict):
+                            page, block = first.get("page"), first.get("block")
+                            if isinstance(page, int) and isinstance(block, int):
+                                bbox = first.get("bbox")
+                                top = (
+                                    float(bbox[1])
+                                    if isinstance(bbox, list)
+                                    and len(bbox) == 4
+                                    and isinstance(bbox[1], int | float)
+                                    else float(block)
+                                )
+                                locator_keys[chunk_id] = (page, top, block)
+                    except (TypeError, ValueError):
+                        continue
+                reading_order: dict[str, int] = {}
+                chunks_by_paper: dict[str, list[Chunk]] = {}
+                for chunk in chunks:
+                    chunks_by_paper.setdefault(chunk.paper_id, []).append(chunk)
+                for paper_chunks in chunks_by_paper.values():
+                    paper_chunks.sort(
+                        key=lambda chunk: (
+                            locator_keys.get(
+                                chunk.id,
+                                (
+                                    chunk.page_start or 1_000_000_000,
+                                    1_000_000_000.0,
+                                    1_000_000_000,
+                                ),
+                            ),
+                            chunk.id,
+                        )
+                    )
+                    reading_order.update(
+                        {chunk.id: position for position, chunk in enumerate(paper_chunks)}
+                    )
                 cache = _CorpusCache(
                     chunks=chunks,
                     by_id={chunk.id: chunk for chunk in chunks},
                     signature=corpus_signature(chunks),
                     generation=generation,
                     extraction=extraction,
+                    reading_order=reading_order,
                 )
                 if self._generation() != generation:
                     self._cache = None
@@ -700,13 +801,20 @@ class RetrievalIndex:
                 if chunk_id not in selected:
                     raise IndexUnavailable("Corpus changed during search; retry the request")
                 hit = merged.setdefault(
-                    chunk_id, SearchHit(chunk=selected[chunk_id], score=0, scores={})
+                    chunk_id,
+                    SearchHit(
+                        chunk=selected[chunk_id],
+                        score=0,
+                        scores={},
+                        reading_order=corpus.reading_order.get(chunk_id),
+                    ),
                 )
                 hit.scores[name] = score
                 hit.score += 1 / (60 + rank) if len(lists) > 1 else score
         result = sorted(merged.values(), key=lambda hit: (-hit.score, hit.chunk.id))[:candidates]
         candidate_ids = [hit.chunk.id for hit in result]
         timings["fusion_seconds"] = time.perf_counter() - before
+        rerank_windows = 0
         if mode == "rerank" and result:
             before = time.perf_counter()
             with self._lock:
@@ -730,17 +838,10 @@ class RetrievalIndex:
                     except Exception as error:
                         raise IndexUnavailable(f"Reranker unavailable: {error}") from error
                 documents = [embedding_text(hit.chunk) for hit in result]
-                if hasattr(self._reranker, "model"):
-                    tokenizer = _tokenizer(self._reranker)
-                    for text in documents:
-                        encoded = tokenizer.encode(query, text)
-                        if encoded.overflowing or len(encoded.ids) > 512:
-                            raise ValueError(
-                                "Query/passage pair exceeds reranker's 512-token limit "
-                                "or would be truncated"
-                            )
                 try:
-                    scores = list(self._reranker.rerank(query, documents))
+                    scores, rerank_windows = _rerank_scores(
+                        self._reranker, query, documents
+                    )
                 except Exception as error:
                     raise IndexUnavailable(f"Reranking failed: {error}") from error
             if len(scores) != len(result) or not np.isfinite(scores).all():
@@ -782,6 +883,7 @@ class RetrievalIndex:
                 },
                 "candidate_ids": candidate_ids,
                 "reranked_count": len(candidate_ids) if mode == "rerank" else 0,
+                "rerank_windows": rerank_windows if mode == "rerank" else 0,
                 "reranker_identity": deepcopy(self._reranker_identity)
                 if mode == "rerank"
                 else None,

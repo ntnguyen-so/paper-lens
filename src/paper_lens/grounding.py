@@ -150,6 +150,31 @@ def normalize_quote(text: str) -> str:
     return " ".join(text.split())
 
 
+_TYPOGRAPHIC_EQUIVALENTS = str.maketrans(
+    {
+        "\u00a0": " ",
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2212": "-",
+    }
+)
+
+
+def _preserved_content(value: object) -> object:
+    """Ignore presentation-only typography while detecting factual review changes."""
+    if isinstance(value, str):
+        return normalize_quote(value.translate(_TYPOGRAPHIC_EQUIVALENTS))
+    if isinstance(value, list):
+        return [_preserved_content(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _preserved_content(item) for key, item in value.items()}
+    return value
+
+
 def _numbers(text: str) -> set[Decimal]:
     return {
         Decimal(match.replace(",", "").replace("\N{MINUS SIGN}", "-"))
@@ -320,7 +345,7 @@ def review_answer(
         if review.answer.status == draft.status == "insufficient_evidence":
             reviewed_content.pop("missing_evidence")
             draft_content.pop("missing_evidence")
-        factual_change = reviewed_content != draft_content
+        factual_change = _preserved_content(reviewed_content) != _preserved_content(draft_content)
         if review.decision == "supported" and (review.issues or factual_change):
             raise ValueError("Supported review must preserve factual content without issues")
         if (

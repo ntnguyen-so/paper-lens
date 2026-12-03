@@ -566,53 +566,96 @@ class AnswerService:
         except InferenceError as error:
             error.receipt = audit
             raise
+        review_completed = False
         if self.review:
-            reviewed = await call(
-                "review",
-                InferenceRequest(
-                    model=self.review_model,
-                    system=REVIEW_SYSTEM,
-                    user=json.dumps(
-                        {
-                            "question": question,
-                            "resolved_query": resolved,
-                            "draft": grounded_draft,
-                            "requested_facts": audit["requested_facts"],
-                            "evidence": evidence,
-                            "numeric_anchor_warnings": witnesses["numeric_anchor_warnings"],
-                        }
-                    ),
-                    response_schema=GroundingReview.model_json_schema(),
-                    timeout_seconds=90,
-                ),
-                validate=lambda parsed: review_answer(
-                    parsed, draft, selected, requested_facts=requested_facts, question=question
-                ),
-            )
-            audit["calls"] = list(calls)
             try:
-                draft, review, witnesses = review_answer(
-                    reviewed.parsed,
-                    draft,
-                    selected,
-                    requested_facts=requested_facts,
-                    question=question,
+                reviewed = await call(
+                    "review",
+                    InferenceRequest(
+                        model=self.review_model,
+                        system=REVIEW_SYSTEM,
+                        user=json.dumps(
+                            {
+                                "question": question,
+                                "resolved_query": resolved,
+                                "draft": grounded_draft,
+                                "requested_facts": audit["requested_facts"],
+                                "evidence": evidence,
+                                "numeric_anchor_warnings": witnesses[
+                                    "numeric_anchor_warnings"
+                                ],
+                            }
+                        ),
+                        response_schema=GroundingReview.model_json_schema(),
+                        timeout_seconds=90,
+                    ),
+                    validate=lambda parsed: review_answer(
+                        parsed,
+                        draft,
+                        selected,
+                        requested_facts=requested_facts,
+                        question=question,
+                    ),
                 )
             except InferenceError as error:
-                error.receipt = audit
-                raise
-            except ValueError as error:
-                raise InferenceError(
-                    "invalid_review", "Answer review did not satisfy its contract", receipt=audit
-                ) from error
-            audit["review"] = {
-                "decision": review.decision,
-                "issues": [item.model_dump() for item in review.issues],
-                "sufficiency": review.sufficiency.model_dump(mode="json"),
-                "requested_model": self.review_model,
-                "independence": "Model review is fallible; original human benchmark labels "
-                "are independent of this reviewer.",
-            }
+                if error.code != "invalid_review":
+                    error.receipt = audit
+                    raise
+                audit["calls"] = list(calls)
+                draft = AnswerDraft(
+                    status="insufficient_evidence",
+                    short_answer="unanswerable",
+                    missing_evidence=(
+                        "The independent answer review could not validate every requested fact."
+                    ),
+                )
+                witnesses = validate_grounding(draft, selected)
+                repair_attempted = any(
+                    item.get("phase") == "review_repair" for item in calls
+                )
+                audit["review"] = {
+                    "decision": "review_failed",
+                    "issues": [],
+                    "sufficiency": {
+                        "accepted": False,
+                        "failures": [str(error)],
+                        "assessment": "fail_closed_after_invalid_review",
+                        "final_status": "insufficient_evidence",
+                    },
+                    "error_code": error.code,
+                    "repair_attempted": repair_attempted,
+                    "requested_model": self.review_model,
+                    "independence": "Model review is fallible; original human benchmark labels "
+                    "are independent of this reviewer.",
+                }
+            else:
+                audit["calls"] = list(calls)
+                try:
+                    draft, review, witnesses = review_answer(
+                        reviewed.parsed,
+                        draft,
+                        selected,
+                        requested_facts=requested_facts,
+                        question=question,
+                    )
+                except InferenceError as error:
+                    error.receipt = audit
+                    raise
+                except ValueError as error:
+                    raise InferenceError(
+                        "invalid_review",
+                        "Answer review did not satisfy its contract",
+                        receipt=audit,
+                    ) from error
+                audit["review"] = {
+                    "decision": review.decision,
+                    "issues": [item.model_dump() for item in review.issues],
+                    "sufficiency": review.sufficiency.model_dump(mode="json"),
+                    "requested_model": self.review_model,
+                    "independence": "Model review is fallible; original human benchmark labels "
+                    "are independent of this reviewer.",
+                }
+                review_completed = True
         return AnswerResult(
             answer=draft,
             sources=selected,
@@ -625,9 +668,13 @@ class AnswerService:
             },
             receipt={
                 **audit,
-                "citation_validation": "exact_source_witnesses_plus_model_review"
-                if self.review
-                else "exact_source_witnesses_only",
+                "citation_validation": (
+                    "exact_source_witnesses_plus_model_review"
+                    if review_completed
+                    else "review_failed_no_answer_claims_emitted"
+                    if self.review
+                    else "exact_source_witnesses_only"
+                ),
                 "grounding": witnesses,
                 "grounding_limit": "Exact quotations are checked locally. Model entailment "
                 "review is a fallible guard, not verified semantic truth.",

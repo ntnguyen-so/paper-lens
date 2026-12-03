@@ -91,6 +91,7 @@ def needs_plan(question: str, hits: list[SearchHit]) -> bool:
 def select_evidence(
     rankings: list[list[SearchHit]],
     *,
+    query: str | None = None,
     limit: int = 8,
     max_per_paper: int = 4,
     required_papers: set[str] | None = None,
@@ -108,6 +109,7 @@ def select_evidence(
     selected: list[SearchHit] = []
     counts: Counter[str] = Counter()
     skipped: set[str] = set()
+    protected: set[str] = set()
 
     def take(hit: SearchHit, *, enforce_diversity: bool) -> bool:
         if any(previous.chunk.id == hit.chunk.id for previous in selected):
@@ -128,8 +130,8 @@ def select_evidence(
     ordered = sorted(candidates.values(), key=lambda hit: (-fused[hit.chunk.id], hit.chunk.id))
     for paper_id in sorted(required_papers or set()):
         candidate = next((hit for hit in ordered if hit.chunk.paper_id == paper_id), None)
-        if candidate is not None:
-            take(candidate, enforce_diversity=False)
+        if candidate is not None and take(candidate, enforce_diversity=False):
+            protected.add(candidate.chunk.id)
 
     # The original whole question contributes to ranking, not a separate source quota.
     intent_rankings = rankings[1:] if len(rankings) > 1 else rankings
@@ -140,22 +142,215 @@ def select_evidence(
             eligible = ranking[depth:]
             for hit in eligible:
                 if take(hit, enforce_diversity=False):
+                    protected.add(hit.chunk.id)
                     break
     for diverse in (True, False):
         for hit in ordered:
             if len(selected) >= limit:
                 break
             take(hit, enforce_diversity=diverse)
+    promoted, replaced = _promote_answer_neighbors(
+        selected,
+        ordered,
+        fused,
+        query=query,
+        protected=protected,
+    )
     return selected, {
         "candidate_count": len(candidates),
         "selected_ids": [hit.chunk.id for hit in selected],
         "selected_per_paper": dict(counts),
         "overlap_dropped_ids": sorted(skipped),
+        "neighbor_promoted_ids": promoted,
+        "neighbor_replaced_ids": replaced,
+        "protected_ids": sorted(protected),
         "ranking_selected_counts": [
             sum(any(item.chunk.id == hit.chunk.id for item in selected) for hit in ranking)
             for ranking in intent_rankings
         ],
     }
+
+
+_QUERY_STOPWORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "by",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "how",
+    "in",
+    "is",
+    "it",
+    "of",
+    "on",
+    "or",
+    "paper",
+    "the",
+    "this",
+    "to",
+    "was",
+    "were",
+    "what",
+    "which",
+    "with",
+}
+
+
+def _terms(text: str) -> set[str]:
+    terms = set()
+    for raw in re.findall(r"[^\W_]+", text, flags=re.UNICODE):
+        token = raw.casefold()
+        if token.endswith("ies") and len(token) > 4:
+            token = token[:-3] + "y"
+        elif token.endswith(("ses", "xes", "zes", "ches", "shes")) and len(token) > 4:
+            token = token[:-2]
+        elif token.endswith("s") and not token.endswith("ss") and len(token) > 3:
+            token = token[:-1]
+        if len(token) > 2 and token not in _QUERY_STOPWORDS:
+            terms.add(token)
+    return terms
+
+
+def _paragraph_position(hit: SearchHit) -> int | None:
+    if hit.reading_order is not None:
+        return hit.reading_order
+    identifier = re.search(r":p(\d+):\d+$", hit.chunk.id)
+    if identifier:
+        return int(identifier.group(1))
+    section = re.search(r"\bparagraph\s+(\d+)\b", hit.chunk.section, re.I)
+    return int(section.group(1)) - 1 if section else None
+
+
+def _own_contribution(text: str) -> bool:
+    return bool(
+        re.search(
+            r"\bwe\s+(?:apply|define|develop|evaluate|introduce|present|propose|provide|train|use)\b"
+            r"|\bour\s+(?:approach|architecture|method|model|system)\b",
+            text,
+            re.I,
+        )
+    )
+
+
+def _promote_answer_neighbors(
+    selected: list[SearchHit],
+    ordered: list[SearchHit],
+    fused: dict[str, float],
+    *,
+    query: str | None,
+    protected: set[str],
+) -> tuple[list[str], list[str]]:
+    """Reserve one answer-bearing paragraph neighbor per paper without growing context."""
+    if not query or len(selected) < 2 or len({hit.chunk.paper_id for hit in selected}) != 1:
+        return [], []
+    selected_ids = {hit.chunk.id for hit in selected}
+    query_terms = _terms(query)
+    covered_terms = {
+        paper_id: set().union(
+            *(_terms(hit.chunk.text) for hit in selected if hit.chunk.paper_id == paper_id)
+        )
+        for paper_id in {hit.chunk.paper_id for hit in selected}
+    }
+    positions = {
+        hit.chunk.id: _paragraph_position(hit) for hit in [*selected, *ordered]
+    }
+    candidates: dict[
+        str, list[tuple[tuple[int, int, int, float], SearchHit, set[str]]]
+    ] = {}
+    for candidate in ordered:
+        if candidate.chunk.id in selected_ids:
+            continue
+        normalized = " ".join(candidate.chunk.text.split())
+        if any(normalized == " ".join(hit.chunk.text.split()) for hit in selected):
+            continue
+        position = positions[candidate.chunk.id]
+        distances = []
+        anchors: set[str] = set()
+        if position is not None:
+            for chosen in selected:
+                chosen_position = positions[chosen.chunk.id]
+                if (
+                    chosen.chunk.paper_id == candidate.chunk.paper_id
+                    and chosen_position is not None
+                    and abs(position - chosen_position) <= 2
+                ):
+                    distances.append(abs(position - chosen_position))
+                    anchors.add(chosen.chunk.id)
+        if not distances:
+            continue
+        candidate_terms = _terms(candidate.chunk.text)
+        uncovered = candidate_terms & (
+            query_terms - covered_terms.get(candidate.chunk.paper_id, set())
+        )
+        contribution = _own_contribution(candidate.chunk.text)
+        if not (
+            contribution
+            or uncovered
+        ):
+            continue
+        candidates.setdefault(candidate.chunk.paper_id, []).append(
+            (
+                (
+                    len(distances),
+                    len(uncovered),
+                    int(contribution),
+                    fused.get(candidate.chunk.id, 0),
+                ),
+                candidate,
+                anchors,
+            )
+        )
+    promoted, replaced = [], []
+    for paper_id in sorted(candidates):
+        _, candidate, anchors = sorted(
+            candidates[paper_id],
+            key=lambda item: (
+                -item[0][0],
+                -item[0][1],
+                -item[0][2],
+                -item[0][3],
+                item[1].chunk.id,
+            ),
+        )[0]
+        candidate_bytes = len(candidate.chunk.text.encode("utf-8"))
+        replaceable = [
+            hit
+            for hit in selected
+            if hit.chunk.paper_id == candidate.chunk.paper_id
+            and hit.chunk.id != candidate.chunk.id
+            and hit.chunk.id not in protected
+            and hit.chunk.id not in anchors
+            and len(hit.chunk.text.encode("utf-8")) >= candidate_bytes
+        ]
+        if not replaceable:
+            continue
+
+        def relevance(hit: SearchHit) -> tuple[int, int]:
+            return (
+                len(_terms(hit.chunk.text) & query_terms),
+                int(_own_contribution(hit.chunk.text)),
+            )
+
+        victim = min(
+            replaceable,
+            key=lambda hit: (*relevance(hit), fused.get(hit.chunk.id, 0), hit.chunk.id),
+        )
+        if relevance(candidate) <= relevance(victim):
+            continue
+        selected[selected.index(victim)] = candidate.model_copy(deep=True)
+        selected_ids.remove(victim.chunk.id)
+        selected_ids.add(candidate.chunk.id)
+        promoted.append(candidate.chunk.id)
+        replaced.append(victim.chunk.id)
+    return promoted, replaced
 
 
 def _branch_rankings(result: RetrievalResult) -> list[list[SearchHit]]:
@@ -363,6 +558,7 @@ async def gather_evidence(
         rankings.extend(_branch_rankings(initial))
     hits, selection = select_evidence(
         rankings,
+        query=question,
         limit=limit,
         max_per_paper=max(4, limit // len(intents)) if len(intents) > 1 else limit,
         required_papers=set(paper_ids or []) if comparison else None,

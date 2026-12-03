@@ -11,6 +11,20 @@ def observation(answerable, status=None, *, failed=False, f1=0):
     }
 
 
+def review_failure(answerable):
+    row = observation(answerable, "insufficient_evidence", f1=1)
+    row["metrics"].update(
+        predicted_answerable=None,
+        review_failed=True,
+        citation_references=0,
+        resolved_citation_references=0,
+    )
+    row["result"]["receipt"] = {
+        "review": {"decision": "review_failed", "error_code": "invalid_review"}
+    }
+    return row
+
+
 def test_abstaining_everywhere_cannot_pass_as_useful_answering():
     rows = [
         observation(True, "insufficient_evidence"),
@@ -36,10 +50,21 @@ def test_failures_stay_in_risk_and_coverage_denominators():
     assert result["positive_answer_coverage"]["value"] == 0.5
     assert result["positive_reference_f1_all_attempts"]["value"] == 0.4
     assert result["answered_positive_reference_f1"]["value"] == 0.8
-    assert result["false_answer_rate"]["value"] == 0.5
+    assert result["false_answer_rate"]["value"] == 1
     assert result["correct_abstention_rate"]["value"] == 0
     assert result["failed_negative_cases"] == 1
     assert result["unclassified_cases"] == 1
+
+
+def test_review_failures_are_not_rewarded_as_correct_abstentions():
+    rows = [review_failure(True), review_failure(False)]
+    result = selective_answering(rows)
+    assert result["positive_answer_coverage"]["value"] == 0
+    assert result["positive_reference_f1_all_attempts"]["value"] == 0
+    assert result["false_answer_rate"]["value"] == 1
+    assert result["correct_abstention_rate"]["value"] == 0
+    assert result["failed_positive_cases"] == 1
+    assert result["failed_negative_cases"] == 1
 
 
 def test_small_clean_samples_do_not_establish_a_low_false_answer_rate():
@@ -84,6 +109,19 @@ def test_agentic_stop_reasons_remain_visible_in_quality_summary():
         },
     )
     assert summarize([row])["generation_skipped"] == {"missing_scoped_evidence": 1}
+
+
+def test_review_failures_remain_visible_as_errors_in_quality_summary():
+    row = review_failure(False)
+    row.update(task="generation", elapsed_seconds=0.1, calls=[])
+    report = summarize([row])
+    assert report["completed"] == 0
+    assert report["errors"] == 1
+    assert report["abstained"] == 0
+    assert report["review_failed"] == 1
+    assert report["error_codes"] == {"invalid_review": 1}
+    assert report["answer_f1_all_attempts_errors_zero"] == 0
+    assert report["metrics_all_attempts"]["answerability"]["failed_unanswerable"] == 1
 
 
 @pytest.mark.parametrize("counts", [(-1, 3), (4, 3), (True, 3), (0, -1), (0.5, 3)])

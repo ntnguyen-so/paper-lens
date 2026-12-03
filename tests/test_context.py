@@ -10,7 +10,7 @@ from paper_lens.inference import InferenceError
 from paper_lens.models import Chunk, RetrievalResult, SearchHit
 
 
-def hit(identifier, paper, text=None):
+def hit(identifier, paper, text=None, reading_order=None):
     return SearchHit(
         chunk=Chunk(
             id=identifier,
@@ -21,6 +21,7 @@ def hit(identifier, paper, text=None):
             source_url="https://example.org/paper",
         ),
         score=1,
+        reading_order=reading_order,
     )
 
 
@@ -68,6 +69,106 @@ def test_similar_experiments_keep_distinct_measurements_and_conditions():
     selected, trace = select_evidence([[original, different_value, different_split]], limit=3)
     assert selected == [original, different_value, different_split]
     assert trace["overlap_dropped_ids"] == []
+
+
+def test_answer_bearing_neighbor_replaces_lowest_ranked_selected_passage():
+    selected = [
+        hit("paper:p0010:0", "paper", "General introduction."),
+        hit("paper:p0018:0", "paper", "The experiment setup is described."),
+        hit("paper:p0030:0", "paper", "Long unrelated analysis. " * 10),
+    ]
+    neighbor = hit(
+        "paper:p0019:0",
+        "paper",
+        "In this chapter, we apply an ensemble for aspect extraction.",
+    )
+    result, trace = select_evidence(
+        [[*selected, neighbor]],
+        query="What aspect extraction method does the paper use?",
+        limit=3,
+    )
+    assert neighbor in result
+    assert trace["neighbor_promoted_ids"] == ["paper:p0019:0"]
+    assert trace["neighbor_replaced_ids"] == ["paper:p0030:0"]
+
+
+def test_topical_neighbor_without_new_query_terms_or_contribution_is_not_promoted():
+    selected = [
+        hit("paper:p0010:0", "paper", "Aspect extraction method overview."),
+        hit("paper:p0018:0", "paper", "The experiment setup is described."),
+    ]
+    neighbor = hit("paper:p0019:0", "paper", "A nearby paragraph with generic discussion.")
+    result, trace = select_evidence(
+        [[*selected, neighbor]],
+        query="What aspect extraction method is used?",
+        limit=2,
+    )
+    assert neighbor not in result
+    assert trace["neighbor_promoted_ids"] == []
+
+
+def test_neighbor_does_not_displace_stronger_selected_answer_signal():
+    selected = [
+        hit(
+            "paper:p0005:0",
+            "paper",
+            "We propose a model that uses sentence-level supervision.",
+        ),
+        hit("paper:p0018:0", "paper", "The experiment setup is described."),
+        hit("paper:p0030:0", "paper", "Long unrelated discussion. " * 20),
+    ]
+    neighbor = hit(
+        "paper:p0019:0",
+        "paper",
+        "We assume one event while discussing a different extraction task.",
+    )
+    result, trace = select_evidence(
+        [[*selected, neighbor]],
+        query="Do they assume sentence-level supervision?",
+        limit=3,
+    )
+    assert selected[0] in result
+    assert trace["neighbor_replaced_ids"] == ["paper:p0030:0"]
+
+
+def test_hashed_pdf_chunks_use_explicit_reading_order_for_neighbor_promotion():
+    selected = [
+        hit("a1b2c3", "paper", "General introduction.", reading_order=0),
+        hit("d4e5f6", "paper", "Experiment setup.", reading_order=8),
+        hit("deadbeef", "paper", "Long unrelated discussion. " * 20, reading_order=20),
+    ]
+    neighbor = hit(
+        "012345",
+        "paper",
+        "We define interpretive bias as a probability distribution over types.",
+        reading_order=9,
+    )
+    result, trace = select_evidence(
+        [[*selected, neighbor]],
+        query="Which interpretive biases are analyzed?",
+        limit=3,
+    )
+    assert neighbor in result
+    assert trace["neighbor_promoted_ids"] == ["012345"]
+
+
+def test_neighbor_promotion_is_disabled_for_multi_paper_contexts():
+    selected = [
+        hit("a:p0010:0", "a", "Long unrelated discussion. " * 20),
+        hit("b:p0010:0", "b", "The second paper reports its result."),
+    ]
+    neighbor = hit(
+        "a:p0011:0",
+        "a",
+        "We define the requested method with direct evidence.",
+    )
+    result, trace = select_evidence(
+        [[*selected, neighbor]],
+        query="Compare the requested methods in both papers.",
+        limit=2,
+    )
+    assert result == selected
+    assert trace["neighbor_promoted_ids"] == []
 
 
 def test_required_comparison_papers_receive_a_slot_when_candidates_exist():
