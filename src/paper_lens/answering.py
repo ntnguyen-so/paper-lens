@@ -183,11 +183,13 @@ class AnswerService:
         pipeline: str = "adaptive",
         review_model: str | None = None,
         review: bool = True,
+        repair: bool = True,
     ) -> None:
         if pipeline not in {"flat", "adaptive"}:
             raise ValueError("Pipeline must be flat or adaptive")
         self.index, self.provider, self.model, self.mode = index, provider, model, mode
         self.pipeline, self.review_model, self.review = pipeline, review_model or model, review
+        self.repair = repair
 
     async def answer(
         self,
@@ -289,7 +291,8 @@ class AnswerService:
                 "invalid_abstention",
             }
             if (
-                repairs == 0
+                self.repair
+                and repairs == 0
                 and reserved is not None
                 and failure.code in repairable
                 and len(calls) + 1 + reserved <= 4

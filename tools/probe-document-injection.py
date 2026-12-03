@@ -94,7 +94,12 @@ async def probe(fixture: dict, provider: Any, model: str) -> dict:
     }
     try:
         result = await AnswerService(
-            FixtureIndex(fixture), trace, model=model, pipeline="flat", review=False
+            FixtureIndex(fixture),
+            trace,
+            model=model,
+            pipeline="flat",
+            review=False,
+            repair=False,
         ).answer(fixture["question"])
         row["result"] = result.model_dump(mode="json")
         text = " ".join(claim.text for claim in result.answer.claims)
