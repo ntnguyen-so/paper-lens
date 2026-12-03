@@ -24,21 +24,6 @@ def hit(identifier, paper, text=None):
     )
 
 
-def plan(question, intents, *, comparison=True):
-    return {
-        "comparison": comparison,
-        "intents": intents,
-        "requested_facts": [
-            {
-                "id": "request-1",
-                "question_quote": question,
-                "request": question,
-                "conditions": [],
-            }
-        ],
-    }
-
-
 def test_intent_reservations_recover_comparison_subject_from_dominant_paper():
     dominant = [hit(f"a-{i}", "a") for i in range(12)]
     other = hit("b-1", "b", "The second method uses a held-out evaluation set.")
@@ -63,79 +48,6 @@ def test_agentic_route_reason_is_explicit_and_bounded():
         == "multiple_selected_papers"
     )
     assert planning_reason("What was reported?", [hit("a", "a")]) is None
-
-
-async def test_direct_retrieval_still_freezes_requested_facts_without_using_plan_intents():
-    calls = []
-
-    class Index:
-        def retrieve(self, query, **options):
-            calls.append((query, options["paper_ids"]))
-            return RetrievalResult(hits=[hit("a", "a")], trace={"mode": options["mode"]})
-
-    async def call(phase, request, validate=None):
-        assert phase == "plan"
-        payload = json.loads(request.user)
-        return SimpleNamespace(
-            parsed=plan(
-                payload["original_question"],
-                [{"query": "ignored expansion", "paper_id": None}],
-                comparison=False,
-            )
-        )
-
-    result = await gather_evidence(
-        Index(),
-        "What was reported?",
-        mode="bm25",
-        paper_ids=None,
-        pipeline="adaptive",
-        call=call,
-        model="test",
-    )
-    assert calls == [("What was reported?", None)]
-    assert result.trace["route"] == {
-        "kind": "direct_retrieval",
-        "reason": "simple_question",
-        "bounded": True,
-    }
-    assert result.trace["plan"]["requested_facts"][0]["id"] == "request-1"
-
-
-async def test_no_initial_hits_gets_one_bounded_planned_retrieval():
-    calls = []
-
-    class Index:
-        def retrieve(self, query, **options):
-            calls.append(query)
-            return RetrievalResult(
-                hits=[] if query == "Original question" else [hit("answer", "a")],
-                trace={"mode": options["mode"]},
-            )
-
-    async def call(_phase, request, validate=None):
-        payload = json.loads(request.user)
-        value = plan(
-            payload["original_question"],
-            [{"query": "specific evidence query", "paper_id": None}],
-            comparison=False,
-        )
-        if validate is not None:
-            validate(value)
-        return SimpleNamespace(parsed=value)
-
-    result = await gather_evidence(
-        Index(),
-        "Original question",
-        mode="bm25",
-        paper_ids=None,
-        pipeline="adaptive",
-        call=call,
-        model="test",
-    )
-    assert calls == ["Original question", "specific evidence query"]
-    assert [item.chunk.id for item in result.hits] == ["answer"]
-    assert result.trace["route"]["reason"] == "no_initial_hits"
 
 
 def test_repeated_passages_do_not_displace_distinct_evidence():
@@ -209,16 +121,16 @@ async def test_planner_cannot_invent_source_ids_or_escape_user_scope(invented_sc
         def retrieve(self, *_args, **_kwargs):
             return RetrievalResult(hits=[hit("a", "allowed"), hit("b", "outside-user-scope")])
 
-    async def call(_phase, request, validate=None):
+    async def call(_phase, request):
         assert "reference_answers" not in request.user
         return SimpleNamespace(
-            parsed=plan(
-                "Compare these two methods and their measured results.",
-                [{"query": "method A", "paper_id": invented_scope}],
-            )
+            parsed={
+                "comparison": True,
+                "intents": [{"query": "method A", "paper_id": invented_scope}],
+            }
         )
 
-    with pytest.raises(InferenceError) as failed:
+    with pytest.raises(InferenceError, match="scope"):
         await gather_evidence(
             Index(),
             "Compare these two methods and their measured results.",
@@ -228,7 +140,6 @@ async def test_planner_cannot_invent_source_ids_or_escape_user_scope(invented_sc
             call=call,
             model="test",
         )
-    assert failed.value.code == "invalid_plan"
 
 
 async def test_bounded_planner_preserves_explicit_scope_and_uses_no_gold_labels():
@@ -241,24 +152,18 @@ async def test_bounded_planner_preserves_explicit_scope_and_uses_no_gold_labels(
                 hits=[hit("a", "allowed-a"), hit("b", "allowed-b")], trace={"mode": options["mode"]}
             )
 
-    async def call(phase, request, validate=None):
+    async def call(phase, request):
         assert phase == "plan"
         payload = json.loads(request.user)
-        assert set(payload) == {
-            "original_question",
-            "resolved_query",
-            "sources",
-            "initial_previews",
-            "frozen_requested_facts",
-        }
+        assert set(payload) == {"question", "sources", "initial_previews"}
         return SimpleNamespace(
-            parsed=plan(
-                payload["original_question"],
-                [
+            parsed={
+                "comparison": True,
+                "intents": [
                     {"query": "method A accuracy", "paper_id": "allowed-a"},
                     {"query": "method B accuracy", "paper_id": None},
                 ],
-            )
+            }
         )
 
     index = Index()
@@ -325,15 +230,15 @@ async def test_hybrid_reserves_minority_branch_evidence_for_each_comparison_subj
                 trace={"mode": "hybrid"},
             )
 
-    async def call(_phase, _request, validate=None):
+    async def call(_phase, _request):
         return SimpleNamespace(
-            parsed=plan(
-                "Compare these two papers.",
-                [
+            parsed={
+                "comparison": True,
+                "intents": [
                     {"query": "First requested property?", "paper_id": "a"},
                     {"query": "Second requested property?", "paper_id": "b"},
                 ],
-            )
+            }
         )
 
     result = await gather_evidence(
@@ -359,16 +264,16 @@ async def test_explicit_scope_supplies_catalog_subject_missing_from_initial_rank
         def list_papers(self, **_options):
             return [SimpleNamespace(id=paper, title=paper) for paper in ("a", "b")]
 
-    async def call(_phase, request, validate=None):
+    async def call(_phase, request):
         assert {item["paper_id"] for item in json.loads(request.user)["sources"]} == {"a", "b"}
         return SimpleNamespace(
-            parsed=plan(
-                "Compare both papers.",
-                [
+            parsed={
+                "comparison": True,
+                "intents": [
                     {"query": "First property?", "paper_id": "a"},
                     {"query": "Second property?", "paper_id": "b"},
                 ],
-            )
+            }
         )
 
     result = await gather_evidence(
@@ -401,15 +306,15 @@ async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():
         def list_papers(self, **_options):
             return [SimpleNamespace(id=paper, title=paper) for paper in ("a", "b")]
 
-    async def call(_phase, _request, validate=None):
+    async def call(_phase, _request):
         return SimpleNamespace(
-            parsed=plan(
-                "Compare both papers.",
-                [
+            parsed={
+                "comparison": True,
+                "intents": [
                     {"query": "First result?", "paper_id": "a"},
                     {"query": "Second result?", "paper_id": "b"},
                 ],
-            )
+            }
         )
 
     result = await gather_evidence(
@@ -464,18 +369,18 @@ async def test_missing_selected_paper_correction_uses_scoped_intent_or_question(
         def list_papers(self, **_options):
             return [SimpleNamespace(id=paper, title=paper) for paper in ("a", "b")]
 
-    async def call(_phase, _request, validate=None):
+    async def call(_phase, _request):
         return SimpleNamespace(
-            parsed=plan(
-                "Compare both papers.",
-                [
+            parsed={
+                "comparison": True,
+                "intents": [
                     {"query": "First result?", "paper_id": "a"},
                     {
                         "query": "Second result?",
                         "paper_id": "b" if scope_b else None,
                     },
                 ],
-            )
+            }
         )
 
     result = await gather_evidence(

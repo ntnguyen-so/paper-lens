@@ -228,21 +228,11 @@ async def test_real_fts_development_quality_gate_replays_observed_gold_free_plan
         for case in cases:
             plan = rows[case.id]["result"]["receipt"]["retrieval"]["plan"]
 
-            async def replay(
-                phase, request, validate=None, question=case.question, recorded_plan=plan
-            ):
+            async def replay(phase, request, question=case.question, recorded_plan=plan):
                 assert phase == "plan"
                 payload = json.loads(request.user)
-                assert set(payload) == {
-                    "original_question",
-                    "resolved_query",
-                    "sources",
-                    "initial_previews",
-                    "frozen_requested_facts",
-                }
-                assert payload["original_question"] == question
-                if validate is not None:
-                    validate(recorded_plan)
+                assert set(payload) == {"question", "sources", "initial_previews"}
+                assert payload["question"] == question
                 return SimpleNamespace(parsed=recorded_plan)
 
             result = await gather_evidence(
@@ -253,7 +243,6 @@ async def test_real_fts_development_quality_gate_replays_observed_gold_free_plan
                 pipeline="adaptive",
                 call=replay,
                 model="recorded-development-plan",
-                retrieval_only_replay=True,
             )
             adaptive.append(human_retrieval_metrics(case, result.hits))
             control.append(

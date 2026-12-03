@@ -117,11 +117,7 @@ async def test_tool_free_request_schema_validation_and_usage_contract():
     [
         (
             QueryPlan,
-            {
-                "intents": [{"query": "Adam optimizer", "paper_id": None}],
-                "requested_facts": REQUESTED_FACTS,
-                "comparison": False,
-            },
+            {"intents": [{"query": "Adam optimizer", "paper_id": None}], "comparison": False},
         ),
         (GroundedDraft, {**DRAFT, "requested_facts": REQUESTED_FACTS}),
         (

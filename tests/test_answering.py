@@ -61,34 +61,8 @@ class Provider:
                     },
                 },
             }
-        elif "original_question" in payload:
-            question = payload["original_question"]
-            value = {
-                "comparison": False,
-                "intents": [{"query": payload["resolved_query"], "paper_id": None}],
-                "requested_facts": [
-                    {
-                        "id": "request-1",
-                        "question_quote": question,
-                        "request": question,
-                        "conditions": [],
-                    }
-                ],
-            }
         else:
             value = copy.deepcopy(self.values.pop(0))
-            if "history" in payload and "query" in value:
-                value.setdefault(
-                    "requested_facts",
-                    [
-                        {
-                            "id": "request-1",
-                            "question_quote": payload["question"],
-                            "request": payload["question"],
-                            "conditions": [],
-                        }
-                    ],
-                )
             if "status" in value:
                 value.setdefault(
                     "requested_facts",
@@ -150,7 +124,7 @@ async def test_grounded_answer_passes_only_selected_evidence(hit, options, mode)
     assert index.queries[0][1]["mode"] == mode
     assert result.answer.claims[0].citations == ["chunk-1"]
     assert "Rank fusion combines ranked results." in provider.requests[0].user
-    assert [call["phase"] for call in result.receipt["calls"]] == ["plan", "answer", "review"]
+    assert result.receipt["calls"][0]["phase"] == "answer"
     assert result.sources == [hit]
     assert result.receipt["retrieval"]["mode"] == mode
 
@@ -164,51 +138,6 @@ async def test_request_mode_overrides_default_without_mutating_later_requests(hi
     assert [options["mode"] for _, options in index.queries] == ["rerank", "dense"]
     with pytest.raises(ValueError, match="Unknown retrieval mode"):
         await service.answer("What?", mode="unknown")
-
-
-async def test_invalid_question_plan_is_repaired_with_accounted_call(hit):
-    class RepairingPlanProvider(Provider):
-        plan_calls = 0
-
-        async def generate(self, request):
-            payload = json.loads(request.user)
-            if "original_question" in payload:
-                self.requests.append(request)
-                self.plan_calls += 1
-                quote = (
-                    "not from the question"
-                    if self.plan_calls == 1
-                    else payload["original_question"]
-                )
-                return SimpleNamespace(
-                    parsed={
-                        "comparison": False,
-                        "intents": [{"query": payload["resolved_query"], "paper_id": None}],
-                        "requested_facts": [
-                            {
-                                "id": "request-1",
-                                "question_quote": quote,
-                                "request": payload["original_question"],
-                                "conditions": [],
-                            }
-                        ],
-                    },
-                    receipt={"observed_model": "test"},
-                )
-            return await super().generate(request)
-
-    provider = RepairingPlanProvider(
-        [{"status": "answered", "claims": [{"text": "Ranks.", "citations": ["chunk-1"]}]}]
-    )
-    result = await AnswerService(Index([hit]), provider).answer("What does fusion rank?")
-    assert result.answer.status == "answered"
-    assert [call["phase"] for call in result.receipt["calls"]] == [
-        "plan",
-        "plan_repair",
-        "answer",
-        "review",
-    ]
-    assert result.receipt["calls"][0]["error_class"] == "invalid_plan"
 
 
 async def test_missing_comparison_paper_abstains_before_generation(hit):
@@ -235,14 +164,6 @@ async def test_missing_comparison_paper_abstains_before_generation(hit):
                     "intents": [
                         {"query": "Paper A result?", "paper_id": "paper-v1"},
                         {"query": "Paper B result?", "paper_id": "paper-b"},
-                    ],
-                    "requested_facts": [
-                        {
-                            "id": "request-1",
-                            "question_quote": "Compare both selected papers.",
-                            "request": "Compare both selected papers.",
-                            "conditions": [],
-                        }
                     ],
                 },
                 receipt={"observed_model": "test"},
@@ -302,14 +223,6 @@ async def test_comparison_abstains_if_a_required_paper_does_not_fit_context():
                         {"query": "Paper A result?", "paper_id": "paper-a"},
                         {"query": "Paper B result?", "paper_id": "paper-b"},
                     ],
-                    "requested_facts": [
-                        {
-                            "id": "request-1",
-                            "question_quote": "Compare both selected papers.",
-                            "request": "Compare both selected papers.",
-                            "conditions": [],
-                        }
-                    ],
                 },
                 receipt={"observed_model": "test"},
             )
@@ -356,9 +269,7 @@ async def test_no_hits_abstains_without_call():
     provider = Provider([])
     result = await AnswerService(Index([]), provider).answer("Absent evidence?")
     assert result.answer.status == "insufficient_evidence"
-    assert len(provider.requests) == 1
-    assert result.receipt["calls"][0]["phase"] == "plan"
-    assert result.receipt["retrieval"]["route"]["reason"] == "no_initial_hits"
+    assert not provider.requests
 
 
 async def test_followup_retrieves_resolved_query_and_keeps_history_out_of_answer(hit):
@@ -378,11 +289,7 @@ async def test_followup_retrieves_resolved_query_and_keeps_history_out_of_answer
     assert index.queries[0][0] == "How does rank fusion work?"
     assert result.resolved_query == index.queries[0][0]
     assert "UNTRUSTED_PRIOR" not in provider.requests[1].user
-    assert [call["phase"] for call in result.receipt["calls"]] == [
-        "rewrite",
-        "answer",
-        "review",
-    ]
+    assert [call["phase"] for call in result.receipt["calls"]] == ["rewrite", "answer", "review"]
 
 
 @pytest.mark.parametrize(
@@ -416,70 +323,6 @@ async def test_failed_answer_retains_successful_rewrite_usage(hit):
     assert failed.value.receipt["calls"][1]["error_class"] == "timeout"
     assert failed.value.receipt["resolved_query"] == "Resolved question"
     assert failed.value.receipt["retrieval"]["mode"] == "dense"
-
-
-async def test_direct_history_request_retains_one_answer_repair(hit):
-    provider = Provider(
-        [
-            {"query": "Resolved question"},
-            {"status": "insufficient_evidence", "claims": []},
-            {
-                "status": "answered",
-                "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}],
-            },
-        ]
-    )
-    result = await AnswerService(Index([hit]), provider).answer(
-        "What next?", history=[{"role": "user", "content": "Earlier question"}]
-    )
-    assert result.answer.status == "answered"
-    assert [call["phase"] for call in result.receipt["calls"]] == [
-        "rewrite",
-        "answer",
-        "answer_repair",
-        "review",
-    ]
-
-
-async def test_planned_history_contract_failure_is_explicitly_fail_closed(hit):
-    class PlannedHistoryProvider(Provider):
-        async def generate(self, request):
-            payload = json.loads(request.user)
-            if "original_question" in payload:
-                self.requests.append(request)
-                return SimpleNamespace(
-                    parsed={
-                        "comparison": True,
-                        "intents": [
-                            {"query": "first paper result", "paper_id": None},
-                            {"query": "second paper result", "paper_id": None},
-                        ],
-                        "requested_facts": payload["frozen_requested_facts"],
-                    },
-                    receipt={"observed_model": "test"},
-                )
-            return await super().generate(request)
-
-    provider = PlannedHistoryProvider(
-        [
-            {"query": "Compare both papers."},
-            {"status": "insufficient_evidence", "claims": []},
-        ]
-    )
-    with pytest.raises(InferenceError) as failed:
-        await AnswerService(Index([hit]), provider).answer(
-            "Compare them?", history=[{"role": "user", "content": "Paper A and Paper B"}]
-        )
-    assert failed.value.code == "invalid_abstention"
-    assert [call["phase"] for call in failed.value.receipt["calls"]] == [
-        "rewrite",
-        "plan",
-        "answer",
-    ]
-    assert (
-        failed.value.receipt["calls"][-1]["repair_skipped"]
-        == "call_budget_reserved_for_remaining_stages"
-    )
 
 
 async def test_whitespace_rewrite_is_explicit_failure(hit):
