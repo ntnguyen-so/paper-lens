@@ -283,6 +283,7 @@ class AnswerService:
             repairable = {
                 "malformed_json",
                 "schema_violation",
+                "invalid_citations",
                 "invalid_support",
                 "invalid_review",
                 "invalid_abstention",

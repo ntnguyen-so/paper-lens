@@ -265,6 +265,26 @@ async def test_invalid_claims_are_errors_not_success(hit, draft, code):
     assert error.value.code == code
 
 
+async def test_invalid_citations_get_one_bounded_repair(hit):
+    provider = Provider(
+        [
+            {"status": "answered", "claims": []},
+            {
+                "status": "answered",
+                "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}],
+            },
+        ]
+    )
+    result = await AnswerService(Index([hit]), provider).answer("What does fusion combine?")
+    assert result.answer.status == "answered"
+    assert [call["phase"] for call in result.receipt["calls"]] == [
+        "answer",
+        "answer_repair",
+        "review",
+    ]
+    assert result.receipt["calls"][0]["error_class"] == "invalid_citations"
+
+
 async def test_no_hits_abstains_without_call():
     provider = Provider([])
     result = await AnswerService(Index([]), provider).answer("Absent evidence?")
