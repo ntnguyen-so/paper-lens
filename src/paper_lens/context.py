@@ -45,8 +45,10 @@ question's entities, conditions, units and requested comparison. Do not invent
 results. Return at most three short independently searchable intents.
 For a comparison, use one natural-language question per named method/paper/entity.
 Copy the minimal original subquestion when it is self-contained; otherwise
-decompose it faithfully. Keep its requested property. Do not broaden a baseline
-question into architecture, features or dataset requirements that were not asked.
+decompose it faithfully. Preserve the question's exact discriminative requested-
+fact terms, entities and conditions; avoid broad paraphrases that discard them.
+Do not broaden a baseline question into architecture, features or dataset
+requirements that were not asked.
 For a bridge question, the initial source previews may
 identify the entity needed for the next lookup. Search that entity and the asked
 property. Do not merely repeat the entire multi-part question in every intent.
@@ -313,7 +315,7 @@ async def gather_evidence(
                 correction_mode = "hybrid" if mode == "rerank" else mode
                 correction = await asyncio.to_thread(
                     index.retrieve,
-                    question,
+                    intent.query,
                     mode=correction_mode,
                     limit=50,
                     paper_ids=[intent.paper_id],
@@ -324,7 +326,7 @@ async def gather_evidence(
                     {
                         "reason": "empty_scoped_intent",
                         "paper_id": intent.paper_id,
-                        "query": question,
+                        "query": intent.query,
                         "mode": correction_mode,
                         "trace": correction.trace,
                     }
@@ -335,9 +337,13 @@ async def gather_evidence(
                 if paper_id in represented or paper_id in corrected_scopes:
                     continue
                 correction_mode = "hybrid" if mode == "rerank" else mode
+                scoped_intent = next(
+                    (intent for intent in intents if intent.paper_id == paper_id), None
+                )
+                correction_query = scoped_intent.query if scoped_intent else question
                 correction = await asyncio.to_thread(
                     index.retrieve,
-                    question,
+                    correction_query,
                     mode=correction_mode,
                     limit=50,
                     paper_ids=[paper_id],
@@ -348,7 +354,7 @@ async def gather_evidence(
                     {
                         "reason": "missing_selected_paper",
                         "paper_id": paper_id,
-                        "query": question,
+                        "query": correction_query,
                         "mode": correction_mode,
                         "trace": correction.trace,
                     }

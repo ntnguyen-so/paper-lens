@@ -290,13 +290,16 @@ async def test_explicit_scope_supplies_catalog_subject_missing_from_initial_rank
 
 async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():
     calls = []
+    scoped_b_calls = 0
 
     class Index:
         def retrieve(self, query, **options):
+            nonlocal scoped_b_calls
             calls.append((query, options["paper_ids"]))
-            if options["paper_ids"] == ["b"] and query == "Compare both papers.":
-                return RetrievalResult(hits=[hit("b-corrected", "b")], trace={"mode": "bm25"})
             if options["paper_ids"] == ["b"]:
+                scoped_b_calls += 1
+                if scoped_b_calls == 2:
+                    return RetrievalResult(hits=[hit("b-corrected", "b")], trace={"mode": "bm25"})
                 return RetrievalResult(hits=[], trace={"mode": "bm25"})
             return RetrievalResult(hits=[hit("a", "a")], trace={"mode": "bm25"})
 
@@ -323,14 +326,79 @@ async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():
         call=call,
         model="test",
     )
-    assert calls.count(("Compare both papers.", ["b"])) == 1
+    assert calls.count(("Second result?", ["b"])) == 2
+    assert ("Compare both papers.", ["b"]) not in calls
     assert {item.chunk.paper_id for item in result.hits} == {"a", "b"}
     assert result.trace["route"]["kind"] == "planned_retrieval"
     assert result.trace["corrective_retrieval"] == [
         {
             "reason": "empty_scoped_intent",
             "paper_id": "b",
-            "query": "Compare both papers.",
+            "query": "Second result?",
+            "mode": "bm25",
+            "trace": {"mode": "bm25"},
+        }
+    ]
+    assert result.trace["evidence_gate"]["passed"]
+
+
+@pytest.mark.parametrize(
+    "scope_b,expected_query",
+    [
+        (True, "Second result?"),
+        (False, "Compare both papers."),
+    ],
+)
+async def test_missing_selected_paper_correction_uses_scoped_intent_or_question(
+    scope_b, expected_query
+):
+    calls = []
+    correction_calls = 0
+
+    class Index:
+        def retrieve(self, query, **options):
+            nonlocal correction_calls
+            calls.append((query, options["paper_ids"]))
+            if options["paper_ids"] == ["b"]:
+                correction_calls += 1
+                if scope_b and correction_calls == 1:
+                    return RetrievalResult(hits=[hit("wrong-paper", "a")], trace={"mode": "bm25"})
+                return RetrievalResult(hits=[hit("b-corrected", "b")], trace={"mode": "bm25"})
+            return RetrievalResult(hits=[hit("a", "a")], trace={"mode": "bm25"})
+
+        def list_papers(self, **_options):
+            return [SimpleNamespace(id=paper, title=paper) for paper in ("a", "b")]
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {"query": "First result?", "paper_id": "a"},
+                    {
+                        "query": "Second result?",
+                        "paper_id": "b" if scope_b else None,
+                    },
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "Compare both papers.",
+        mode="bm25",
+        paper_ids=["a", "b"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert calls.count((expected_query, ["b"])) == (2 if scope_b else 1)
+    assert result.trace["corrective_retrieval"] == [
+        {
+            "reason": "missing_selected_paper",
+            "paper_id": "b",
+            "query": expected_query,
             "mode": "bm25",
             "trace": {"mode": "bm25"},
         }
