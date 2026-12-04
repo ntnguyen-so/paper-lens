@@ -36,7 +36,7 @@ class QueryPlan(BaseModel):
 
 
 def evidence_limit(paper_ids: list[str] | None) -> int:
-    return min(24, 12 * len(set(paper_ids))) if paper_ids else 8
+    return min(32, 16 * len(set(paper_ids))) if paper_ids else 8
 
 
 PLAN_SYSTEM = """Plan evidence retrieval for a research question, not its answer.

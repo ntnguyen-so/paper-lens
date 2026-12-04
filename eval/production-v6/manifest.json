@@ -1,0 +1,107 @@
+{
+  "version": 6,
+  "derived": true,
+  "selection_seed": "paper-lens-production-v6",
+  "counts": {
+    "original_dev_negative": 30,
+    "original_test_negative": 60,
+    "original_dev_positive": 30,
+    "original_test_positive": 60,
+    "pairs_dev": 20,
+    "pairs_test": 40
+  },
+  "papers": 240,
+  "chunks": 12785,
+  "available_partition_families_before_selection": {
+    "original_dev_negative": 48,
+    "original_test_negative": 83,
+    "original_dev_positive": 204,
+    "original_test_positive": 389,
+    "pairs_dev": 224,
+    "pairs_test": 204
+  },
+  "annotation_judgment_counts": {
+    "original_dev_negative": {
+      "1": 30
+    },
+    "original_test_negative": {
+      "1": 60
+    },
+    "original_dev_positive": {
+      "1": 16,
+      "2": 10,
+      "3": 2,
+      "4": 2
+    },
+    "original_test_positive": {
+      "1": 26,
+      "2": 23,
+      "3": 9,
+      "4": 1,
+      "6": 1
+    },
+    "pairs_dev": {
+      "1": 6,
+      "2": 12,
+      "3": 2
+    },
+    "pairs_test": {
+      "1": 20,
+      "2": 11,
+      "3": 8,
+      "4": 1
+    }
+  },
+  "files": {
+    "cases.jsonl": "61c784a1f04129e95d60314c0e3aef29da84d3b463d517ab2f188913c713d960",
+    "pairs.jsonl": "ffca3cb870cf8436f643625aa4a7d1025269a236ba5e792492cfdaf966fd2e73",
+    "dev-cases.jsonl": "10727fd58faeb91b6e6a8f3f0128ffcf356f827b57e39f5bc9751190382de738",
+    "dev-pairs.jsonl": "1e7120613e387d32bddf442ab686378dbaef46451fc5ddfecce40c37aaa68737",
+    "corpus.jsonl": "0a471373855c686026c0416e02b410ca01c5d31942f2141b6a5a4ba294f0eb9e",
+    "annotation-audit.json": "409139415bb601537364170e4e54ebb8bba704340ae3b9d28157d05ea17461a1",
+    "family-disjointness.json": "656e10f540db47d2b1597fcd066ceb149f0e318ccbfe44b022de94c3b78791bb"
+  },
+  "source_sha256": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+  "excluded_cases_sha256": {
+    "eval\\human-v1\\cases.jsonl": "e28cbf311510df0453c135bf95589e46164d9cfe194619b7a7c3005032854502",
+    "eval\\human-derived-cross-v1\\cases.jsonl": "4d0e8eda07bc02d08731c5b9ee4b4419524dcebb21903e528ee0d06077ffa4d6",
+    "eval\\production-v4\\cases.jsonl": "39f6503f41c7b920d61ece4ce7330b6dd47600d2a2b815647647a6be0130ecf0",
+    "eval\\production-v4\\pairs.jsonl": "5102b892ecec49360494b138c9b02dfe0456ed6de80eb60b6dcd3ffd0ac5f3a9",
+    "eval\\production-v5\\cases.jsonl": "ff675ef8dbf05d4e4d7ade28b0ead9ef5641f2c2ed6fa7331b36431b89183e6d",
+    "eval\\production-v5\\pairs.jsonl": "5102b892ecec49360494b138c9b02dfe0456ed6de80eb60b6dcd3ffd0ac5f3a9"
+  },
+  "source_url": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Dasigi et al. (2021), QASPER v0.3, Allen Institute for AI.",
+  "selection": "Partition source families before selecting questions. Families with any unanimous-available negative go only to negative partitions; all others to positive original or pair partitions. SHA256(seed:split:family) modulo3 assigns negative dev/test (1:2); SHA256(seed:positive:family) modulo5 assigns original dev/test/pair dev/test (1:2:1:1). Seeded hash orders families/questions; select one eligible question per family. Official QASPER archives are pooled as configured, with original_split retained. No model outcomes.",
+  "annotation_policy": "Every available human answerability judgment agrees. Single judgment cases are explicitly identified; unanimity is not necessarily multi-rater consensus. Original answer objects including unanswerable/evidence are preserved. Positive scoring references require complete text-resolvable evidence. Pair questions are programmatic compounds, NOT original human-authored or human-reviewed comparisons.",
+  "protocol": {
+    "selection": "Only dev-cases.jsonl and dev-pairs.jsonl may be inspected or used for policy selection. Freeze implementation, gates and configuration before one held-out test observation per condition; do not replace failed results.",
+    "corpus": "Single shared licensed paper corpus; every task has explicit paper scope.",
+    "test_contents_inspected_during_preparation": false
+  },
+  "exclusions": {
+    "mixed_or_empty_annotations": 189,
+    "original_dev_positive_no_complete_text_evidence": 9,
+    "original_test_positive_no_complete_text_evidence": 13,
+    "pairs_dev_no_complete_text_evidence": 3,
+    "pairs_test_no_complete_text_evidence": 11
+  },
+  "limitations": [
+    "Public historical papers/answers may occur in model pretraining.",
+    "Single available judgment is not independent multi-annotator confirmation.",
+    "Human unanswerability judgments can be fallible; no synthetic negatives added.",
+    "Pairing and compound questions are programmatic, not human reviewed.",
+    "Paragraph locators are not PDF page numbers; no image/table-only positive QA.",
+    "This balanced subset does not estimate natural deployment class prevalence.",
+    "Zero errors among60 negatives has a one-sided95% binomial upper bound of 1-0.05**(1/60), approximately4.87%, assuming independent representative trials; this selected public subset does not establish that deployment assumption."
+  ],
+  "source_archives_sha256": {
+    "qasper-train-dev-v0.3.tgz": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+    "qasper-test-and-evaluator-v0.3.tgz": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+  },
+  "source_urls": [
+    "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+    "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz"
+  ]
+}

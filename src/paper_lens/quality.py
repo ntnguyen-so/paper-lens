@@ -230,11 +230,7 @@ def selective_answering(rows: list[dict]) -> dict:
             else None,
         },
         "positive_reference_f1_all_attempts": fraction(
-            sum(
-                row["metrics"].get("answer_token_f1", 0)
-                for row in positives
-                if not failed(row)
-            ),
+            sum(row["metrics"].get("answer_token_f1", 0) for row in positives if not failed(row)),
             len(positives),
         ),
         "answered_positive_reference_f1": fraction(
@@ -253,13 +249,9 @@ def selective_answering(rows: list[dict]) -> dict:
 
 def summarize(rows: list[dict]) -> dict:
     def review_failed(row: dict) -> bool:
-        return (
-            (row.get("result") or {})
-            .get("receipt", {})
-            .get("review", {})
-            .get("decision")
-            == "review_failed"
-        )
+        return (row.get("result") or {}).get("receipt", {}).get("review", {}).get(
+            "decision"
+        ) == "review_failed"
 
     valid = [row for row in rows if row["error"] is None and not review_failed(row)]
     metrics: dict[str, Any] = {}
@@ -399,7 +391,7 @@ async def run(
             "review_model": review_model or model,
             "case_ids": [case.id for case in cases],
             "count_limit": count,
-            "context_policy": "12 per selected paper, at most 24; otherwise 8; 32000 bytes",
+            "context_policy": "16 per selected paper, at most 32; otherwise 8; 32000 bytes",
         },
     )
     metadata["sources"] = source_hashes()
