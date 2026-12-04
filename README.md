@@ -5,24 +5,18 @@ an answer. It turns a question into an answer or explicit abstention, exact sour
 quotations and links to the cited paper pages, so the reviewer can accept,
 challenge or inspect the evidence rather than trust an opaque summary.
 
-The agent is evaluated as a bounded decision workflow, not just as an
-implementation demo:
+The reviewer gets:
 
-- **Retrieval and sources:** evidence recall and scientific source completeness.
-- **Answer gate:** supported-complete results combine source coverage, answer
-  support and valid witness quotations against a frozen threshold.
-- **Abstention:** answerability errors and failed attempts remain visible.
-- **Bounded operation:** at most three search intents, one corrective lookup per
-  missing comparison paper, four inference calls and a 110-second deadline.
+- an answer linked to exact quotations, pages and papers;
+- a clear "not enough evidence" result instead of a forced answer;
+- one view for checking claims across selected papers; and
+- citations that remain openable when a corpus release is rolled back.
 
-Business value is evaluated with defensible operational proxies: whether an
-answer is reviewable, whether every citation remains traceable to a release and
-page, whether releases activate and roll back reliably, whether provider sessions
-clean up, observed latency and provider usage, and the follow-up burden exposed
-by abstentions and failures.
+The model may plan a small number of focused searches and review its draft.
+Application code controls the paper set, source identity, limits, stopping and
+validation.
 
-[Measured results](eval/RESULTS.md) preserve development selection, held-out
-evaluation, failed attempts and the failed scientific multi-paper qualification.
+[Measured results](eval/RESULTS.md) retain the full technical evaluation.
 
 ![Paper Lens with hybrid retrieval and reranking selected](docs/assets/paper-lens-rerank-desktop.png)
 
@@ -128,23 +122,20 @@ admission, persistent quotas, restart recovery and sanitized metrics.
 
 ## Evaluation
 
-The final public evaluation is summarized by four numbers:
+The verified release contains **997 papers** and passed its deployment checks.
+Model sessions cleaned up correctly, and every answer keeps its quotations,
+pages and source papers available for review.
 
-- The verified release contains **997 papers**.
-- **61/61 service checks passed**.
-- **All 367 observed model calls** cleaned up correctly.
-- On the hardest **20-question multi-paper evaluation**, **9 answers** met the
-  complete source-and-answer quality gate.
-
-The service is operationally dependable, while the source-review interface makes
-the remaining answer-quality work visible to the researcher.
+On 20 difficult questions that required comparing multiple papers, **9 answers**
+had complete sources, supported claims and exact quotations. For a researcher,
+the meaning is straightforward: Paper Lens accelerates evidence review, while
+the original papers remain the basis for the final decision.
 [Full results](eval/RESULTS.md) retain the technical protocol and evaluation
 history.
 
-Flat and adaptive answering use the same answer/review contract and evidence
-budget. Failed requests stay in the all-attempt denominator. Retrieval evidence,
-human-reference token F1, citation validity and semantic correctness are separate
-measurements.
+Every answering mode uses the same review rules and evidence limit. Failed
+requests remain visible. Search coverage, answer similarity, citation validity
+and claim support are measured separately.
 
 ```powershell
 uv run python tools\evaluate-human-retrieval.py `
