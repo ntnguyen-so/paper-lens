@@ -20,6 +20,11 @@ Thresholds were not weakened, consumed test rows were not used for tuning, and
 the fresh main held-out remains untouched because pair failure already blocks a
 release. Do not describe this system as production-ready.
 
+Publication note (2026-12-04): repository publication makes committed benchmark
+artifacts available for audit. “Untouched” describes their pre-publication
+execution history, not continued secrecy. A future qualification must use a new
+family-disjoint cohort that was unavailable during development.
+
 ## Current hardening qualification
 
 The current workflow has bounded query planning, source-scoped evidence

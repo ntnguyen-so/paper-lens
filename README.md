@@ -12,7 +12,7 @@ carries an exact source quotation.
 The collection contains approximately 1,000 full-text AI/ML papers. BM25, dense,
 hybrid and hybrid-plus-rerank are explicit alternatives. Each branch retrieves
 up to 50 candidates independently of the answer context. Unscoped questions use
-eight passages; selected papers receive twelve each, capped at 24 passages within
+eight passages; selected papers receive 16 each, capped at 32 passages within
 the same 32,000-byte ceiling.
 Dense is the current development-selected default.
 [Measured results](eval/RESULTS.md) record development selection, held-out
@@ -108,6 +108,17 @@ sanitized request metrics. Its provider uses service-owned credentials.
 rollback and the reproducible Docker qualification.
 
 ## Evaluation
+
+The system is **not production-qualified**. Two fresh, family-disjoint
+scientific-pair held-outs each reached 9/20 supported-complete answers, below
+the frozen 15/20 release gate. Thresholds were not weakened, consumed test rows
+were not used for tuning, and the main held-out remains untouched because pair
+failure already blocks release.
+
+The repository publishes its benchmark artifacts for auditability. The untouched
+status above records what was observed before publication; those rows are no
+longer a confidential future hold-out. Any new qualification must use a freshly
+prepared, family-disjoint cohort that was not available during development.
 
 The current benchmark uses **120 original human-annotated QASPER and HotpotQA
 cases**, split into 50 development and 70 test cases by source family. A separate
