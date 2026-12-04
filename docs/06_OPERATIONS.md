@@ -4,9 +4,36 @@ I keep corpus preparation separate from serving requests. A release contains a
 verified database and its matching vector snapshot. Each investigation borrows
 one release through retrieval, generation and review.
 
+## Supported operations profile
+
+Paper Lens supports two maintained profiles: a loopback workstation application
+using the owner's authenticated Copilot client, and a single-instance HTTPS
+service using service-owned provider credentials. The retained qualification
+covers release verification and rollback, authentication, browser sessions,
+CSRF, read-only corpus access, non-root execution, bounded admission, persistent
+quotas and metrics across restart.
+
+The service runs one worker and one instance by design. Health, readiness and
+authenticated metrics expose configuration, provider outcomes, request latency,
+reported usage and accounting gaps without issuing fresh inference calls.
+
+Agent evaluation remains separate and uses evidence recall, scientific source
+completeness, the frozen supported-complete gate and abstention. Operations
+provide the consistent business-evaluation proxies:
+
+| Proxy | Retained evidence |
+| --- | --- |
+| Reviewability and traceability | Exact quotations and release, paper, page and chunk identities remain resolvable across rollback. |
+| Release reliability | **61/61** HTTPS service checks passed, including restart persistence. |
+| Cleanup | **367/367** held-out calls acknowledged disconnect and deletion; zero cleanup errors. |
+| Latency and provider usage | Scientific-pair p95 was **73.31s** and **75.59s**; provider dollar cost is unknown. |
+| Follow-up burden | Each historical workflow abstained on only **5/10** human-labeled unanswerable questions; errors and accounting gaps remain explicit. |
+
+These are operational signals, not estimates of ROI, adoption or time saved.
+
 ## Local inference
 
-The workstation demo uses the authenticated, project-local Copilot CLI.
+The workstation application uses the authenticated, project-local Copilot CLI.
 It binds to loopback. The inference sessions have no tools, MCP servers or
 repository instructions. An answer can use one query plan, a draft and a
 separate review, with one shared contract-repair allowance. History rewriting
@@ -179,5 +206,6 @@ checks actual HTTPS, access control, browser sessions, read-only corpus access,
 non-root execution, persisted quota and metrics across a container restart.
 It cleans up its own containers, volumes and keys.
 
-These are transport and operations checks. Live Copilot answer quality has
-separate frozen development/test observations in `eval\results`.
+Service qualification and agent-quality evaluation remain separate records.
+Passing transport and operations checks does not override a failed semantic
+quality gate. Live answer observations are retained under `eval\results`.

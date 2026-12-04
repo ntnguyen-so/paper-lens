@@ -1,5 +1,35 @@
 # Transparent evaluation
 
+Evaluation answers two separate decision questions.
+
+## Agent evaluation
+
+Can the agent produce a supportable answer within its bounds? Retrieval recall,
+scientific source completeness, the frozen supported-complete gate, abstention
+and bounded calls/iterations are measured separately. Failed attempts remain in
+the denominator. The two scientific-pair qualifications each reached **9/20
+supported-complete**, below the frozen **15/20** minimum; the historical
+flat/adaptive workflows abstained on only **5/10** human-labeled unanswerable
+questions.
+
+## Business evaluation
+
+Can a reviewer and operator use the result responsibly? Reviewability, citation
+traceability, release reliability, cleanup, latency/provider usage and follow-up
+burden are measured through retained evidence and operations records:
+
+- **61/61** HTTPS service checks passed.
+- **367/367** held-out calls acknowledged disconnect and deletion, with zero
+  cleanup errors.
+- Scientific-pair p95 was **73.31s** and **75.59s**; provider dollar cost is
+  unknown.
+- Each historical workflow abstained on only **5/10** human-labeled
+  unanswerable questions, exposing reviewer follow-up burden.
+
+These are operational proxies, not claims of ROI, adoption, time savings or
+scientific qualification. AI judges are fallible proxies; expert correctness
+remains a separate requirement.
+
 ## Fresh production-v4 cohort
 
 `production-v4` freezes original QASPER questions separately from programmatic

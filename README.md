@@ -1,22 +1,28 @@
 # Paper Lens
 
-I built Paper Lens to make research answers inspectable: ask a question, read
-the supporting passages and open the original paper at the cited page.
+Paper Lens helps a research reviewer decide whether the available papers support
+an answer. It turns a question into an answer or explicit abstention, exact source
+quotations and links to the cited paper pages, so the reviewer can accept,
+challenge or inspect the evidence rather than trust an opaque summary.
 
-The application uses a bounded agentic RAG workflow: it routes simple questions
-directly, decomposes harder questions into at most three scoped searches, performs
-at most one deterministic corrective lookup per missing comparison paper, then
-stops, answers or abstains. A separate review checks the final answer. Each claim
-carries an exact source quotation.
+The agent is evaluated as a bounded decision workflow, not just as an
+implementation demo:
 
-The collection contains approximately 1,000 full-text AI/ML papers. BM25, dense,
-hybrid and hybrid-plus-rerank are explicit alternatives. Each branch retrieves
-up to 50 candidates independently of the answer context. Unscoped questions use
-eight passages; selected papers receive 16 each, capped at 32 passages within
-the same 32,000-byte ceiling.
-Dense is the current development-selected default.
-[Measured results](eval/RESULTS.md) record development selection, held-out
-evaluation, failed attempts and the limits of scientific multi-paper answering.
+- **Retrieval and sources:** evidence recall and scientific source completeness.
+- **Answer gate:** supported-complete results combine source coverage, answer
+  support and valid witness quotations against a frozen threshold.
+- **Abstention:** answerability errors and failed attempts remain visible.
+- **Bounded operation:** at most three search intents, one corrective lookup per
+  missing comparison paper, four inference calls and a 110-second deadline.
+
+Business value is evaluated with defensible operational proxies: whether an
+answer is reviewable, whether every citation remains traceable to a release and
+page, whether releases activate and roll back reliably, whether provider sessions
+clean up, observed latency and provider usage, and the follow-up burden exposed
+by abstentions and failures.
+
+[Measured results](eval/RESULTS.md) preserve development selection, held-out
+evaluation, failed attempts and the failed scientific multi-paper qualification.
 
 ![Paper Lens with hybrid retrieval and reranking selected](docs/assets/paper-lens-rerank-desktop.png)
 
@@ -81,6 +87,12 @@ lexical retrieval; pinned FastEmbed models and exact NumPy cosine search handle
 semantic retrieval. This corpus fits an in-process index. Parsing and index
 construction run separately from requests.
 
+The collection contains approximately 1,000 full-text AI/ML papers. BM25, dense,
+hybrid and hybrid-plus-rerank are explicit alternatives. Each branch retrieves
+up to 50 candidates independently of the answer context. Unscoped questions use
+eight passages; selected papers receive 16 each, capped at 32 passages within
+the same 32,000-byte ceiling. Dense is the development-selected default.
+
 This is agentic retrieval, not an open-ended autonomous or role-playing
 multi-agent system. The model may plan scoped searches; deterministic code owns
 retrieval, limits, source identity, correction, stopping and validation.
@@ -107,20 +119,39 @@ sanitized request metrics. Its provider uses service-owned credentials.
 [Operations](docs/06_OPERATIONS.md) covers configuration, release verification,
 rollback and the reproducible Docker qualification.
 
+## Operational status
+
+Paper Lens is public, runnable and release-engineered. The verified 997-paper
+release passed 358 offline tests, 12 browser fixtures, 61 HTTPS container checks
+and independent Windows/Linux CI. Local and single-instance service profiles
+cover immutable corpus releases, atomic activation and rollback, authentication,
+CSRF protection, bounded admission, persistent quotas, restart persistence and
+sanitized metrics.
+
 ## Evaluation
 
-Paper Lens is public and runnable, with a verified 997-paper release, local
-deployment checks and separately qualified service controls. Its scientific
-multi-paper answer quality has a stricter unresolved gate: two fresh,
-family-disjoint pair held-outs each reached 9/20 supported-complete answers,
-below the frozen 15/20 threshold. Thresholds were not weakened, consumed test
-rows were not used for tuning, and the main held-out was left untouched because
-pair failure already blocked that qualification.
+Agent quality is versioned separately from service qualification. Two fresh,
+family-disjoint scientific-pair cohorts each recorded **9/20
+supported-complete answers**, below the frozen **15/20** minimum. Both also
+missed the frozen support/precision gates; the second cohort additionally missed
+source-completeness and cited-recall thresholds. Thresholds were not changed,
+consumed rows were not used for tuning, and the fresh main held-out was left
+untouched because pair failure already blocked release.
 
 The repository publishes its benchmark artifacts for auditability. The untouched
 status above records what was observed before publication; those rows are no
 longer a confidential future hold-out. Any new qualification must use a freshly
 prepared, family-disjoint cohort that was not available during development.
+
+Business evaluation uses measured proxies:
+
+| Proxy | Current evidence |
+| --- | --- |
+| Reviewability and traceability | Exact quotations and release-, paper- and page-bound citations remain openable across rollback. |
+| Release reliability | **61/61** HTTPS service checks passed, including restart persistence. |
+| Cleanup | **367/367** held-out inference calls acknowledged disconnect and deletion; zero cleanup errors. |
+| Latency and provider usage | Scientific-pair p95 was **73.31s** and **75.59s**; provider dollar cost is unknown. |
+| Follow-up burden | Both workflows abstained on only **5/10** human-labeled unanswerable questions, leaving five answers for reviewer scrutiny. |
 
 The current benchmark uses **120 original human-annotated QASPER and HotpotQA
 cases**, split into 50 development and 70 test cases by source family. A separate
@@ -131,10 +162,10 @@ AI-authored cases remain a disclosed regression set.
 On the frozen original-human test, adaptive answering reached **80.17% evidence
 recall and 0.3715 token F1**, against 77.67% and 0.3497 for flat answering.
 Scientific pairs improved complete-source coverage from **3/10 to 7/10**.
-Both answer-F1 intervals include zero, and both workflows correctly abstained on
-only 5/10 human-labeled unanswerable questions. Scientific comparisons remain
-experimental. [Full results](eval/RESULTS.md) retain failures, denominators,
-latency, usage and the separate benchmark/deployment corpora.
+Both answer-F1 intervals include zero, and both workflows abstained on only 5/10
+human-labeled unanswerable questions. [Full results](eval/RESULTS.md) retain
+failures, denominators, latency, usage and the separate benchmark/deployment
+corpora.
 
 Flat and adaptive answering use the same answer/review contract and evidence
 budget. Failed requests stay in the all-attempt denominator. Retrieval evidence,
@@ -161,7 +192,7 @@ outputs, call receipts and summary. Choose a fresh output directory.
 Public historical data may occur in model pretraining. Original human references
 provide independent annotations; fresh expert assessment of this application's
 answers remains a separate requirement. Scientific multi-paper coverage is an
-explicit release limitation.
+independent release criterion tracked in the evaluation record.
 
 [The frozen v3 protocol](eval/protocol-v3.json) records the selected configuration
 before held-out evaluation. The original AI-draft BM25 selection stays preserved.

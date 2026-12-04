@@ -1,23 +1,39 @@
 # Evaluation record
 
-I keep corpus provenance, retrieval coverage and answer quality separate. Raw
-observations include failed calls and rejected judgments, alongside successful
-results.
+This record separates agent quality from operational business-value proxies.
+Agent evaluation covers evidence recall, scientific source completeness, the
+supported-complete gate, abstention and bounded execution. Business evaluation
+uses reviewability and traceability, release reliability, cleanup,
+latency/provider usage and follow-up burden. Raw observations include failed
+calls and rejected judgments alongside successes.
 
-## Production qualification status
+| Business proxy | Measured evidence |
+| --- | --- |
+| Reviewability and traceability | Exact quotations and release-bound citations remain resolvable across activation and rollback. |
+| Release reliability | **61/61** actual HTTPS service checks passed. |
+| Cleanup | **367/367** held-out inference calls acknowledged disconnect and deletion; zero cleanup errors. |
+| Latency and provider usage | Scientific-pair qualification p95 was **73.31s** and **75.59s**; provider dollar cost is unknown. |
+| Follow-up burden | Both historical workflows abstained on only **5/10** human-labeled unanswerable questions. |
 
-The current candidate is **not production-qualified**. Two fresh, family-disjoint
-pair held-outs were each run once under frozen protocols and both failed the
-unchanged semantic gates at **9/20 supported-complete**. Production-v6 passed
-source completeness (0.95), cited recall (0.534), error rate (0) and latency
-(p95 73.31s), but failed supported coverage and precision. Production-v8 also
-failed source completeness (0.70) and cited recall (0.465), with zero runtime or
-judge errors and p95 75.59s.
+These proxies do not assert ROI, adoption, time savings or scientific
+correctness.
+
+## Qualification record
+
+The current candidate is **not production-qualified**. Corpus,
+activation/rollback, browser and single-instance service checks passed, but the
+separate scientific multi-paper semantic gate failed. Two fresh,
+family-disjoint pair held-outs were each run once under frozen protocols and
+each recorded **9/20 supported-complete**, below the frozen **15/20** minimum.
+Production-v6 passed source completeness (0.95), cited recall (0.534), error rate
+(0) and latency (p95 73.31s), but failed supported coverage and precision.
+Production-v8 also failed source completeness (0.70) and cited recall (0.465);
+it recorded zero runtime or judge errors and p95 75.59s.
 
 The [aggregate qualification record](production-qualification-v6-v8.json) pins
 protocol, case and implementation identities without exposing held-out content.
 Thresholds were not weakened, consumed test rows were not used for tuning, and
-the fresh main held-out remains untouched because pair failure already blocks a
+the fresh main held-out remains untouched because pair failure already blocked a
 release. Do not describe this system as production-ready.
 
 Publication note (2026-12-04): repository publication makes committed benchmark
@@ -162,7 +178,7 @@ Original-human test, eight-passage context:
 | [Adaptive](results/human-test-adaptive-v6) | 70/70 | 0.3715 | 80.17% | 30/30 | 75.44% |
 
 Evidence and cited-evidence recall have 60 answerable cases. Both conditions
-correctly abstained on only **5/10 human-labeled unanswerable questions** and
+abstained on only **5/10 human-labeled unanswerable questions** and
 answered the other five. Separate review and literal quotation checks therefore
 leave a substantial answerability gap. Flat additionally abstained on four
 answerable cases and failed one request; adaptive abstained on three answerable
