@@ -265,6 +265,28 @@ def _terms(text: str) -> set[str]:
     return terms
 
 
+_SOTA_KINDS = ("model", "method", "system")
+_SOTA_SEPARATORS = str.maketrans(
+    {character: " " for character in "-_/.,:;!?()[]{}\"'"}
+)
+
+
+def _state_of_art_kind(text: str) -> str | None:
+    normalized = " ".join(text.casefold().translate(_SOTA_SEPARATORS).split())
+    if "state of the art" not in normalized:
+        return None
+    words = set(normalized.split())
+    return next(
+        (kind for kind in _SOTA_KINDS if kind in words or f"{kind}s" in words),
+        None,
+    )
+
+
+def _is_current_state_of_art_declaration(text: str) -> bool:
+    normalized = " ".join(text.casefold().translate(_SOTA_SEPARATORS).split())
+    return "current state of the art" in normalized and _state_of_art_kind(text) is not None
+
+
 def _expand_intent_query(query: str) -> str:
     """Add bounded terms for intent details commonly split across result sections."""
     if re.search(r"\b(?:corpus|dataset)\b", query, re.I) and re.search(
@@ -273,10 +295,10 @@ def _expand_intent_query(query: str) -> str:
         return (
             f"{query} source collection method sampling filtering query endpoint"
         )
-    sota_kind = re.search(r"\b(model|method|system)s?\b", query, re.I)
-    if re.search(r"\bstate[- ]of[- ]the[- ]art\b", query, re.I) and sota_kind:
+    sota_kind = _state_of_art_kind(query)
+    if sota_kind:
         return (
-            f"current state-of-the-art {sota_kind.group(1).casefold()} "
+            f"current state-of-the-art {sota_kind} "
             "benchmark dataset baseline leaderboard results"
         )
     return query
@@ -927,16 +949,11 @@ async def gather_evidence(
                     paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
                 )
                 expanded_rankings = _branch_rankings(expanded)
-                if re.search(r"\bstate[- ]of[- ]the[- ]art\b", intent.query, re.I):
+                if _state_of_art_kind(intent.query):
                     declarations = [
                         hit
                         for hit in expanded.hits
-                        if re.search(
-                            r"\bcurrent\s+state[- ]of[- ]the[- ]art\s+"
-                            r"(?:model|method|system)s?\b",
-                            hit.chunk.text,
-                            re.I,
-                        )
+                        if _is_current_state_of_art_declaration(hit.chunk.text)
                     ]
                     if declarations:
                         expanded_rankings = [declarations]

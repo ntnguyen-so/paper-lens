@@ -177,7 +177,10 @@ source explicitly states that absence. Bounded evidence cannot prove it; preserv
 the supported positive comparison without a negative qualification.
 Independently assess the final short_answer against its linked final claims,
 including any yes/no conclusion, numbers and qualifications. If the claims do not
-entail it mark unsupported. For an abstention use not_applicable and no claim links.
+entail it mark unsupported. Judge semantic entailment, not lexical overlap: allow
+faithful paraphrases, but reject added conditions or interpretations. This review is
+the authoritative short-answer check. For an abstention use not_applicable and no
+claim links.
 Do not mark incomplete or unsupported information supported to avoid abstention.
 Use missing/unsupported assessments and specific reasons even when other claims
 are valid. All assessments refer to the final answer, including after revision."""
@@ -185,60 +188,6 @@ are valid. All assessments refer to the final answer, including after revision."
 
 def normalize_quote(text: str) -> str:
     return " ".join(text.split())
-
-
-_SHORT_ANSWER_STOPWORDS = {
-    "also",
-    "and",
-    "are",
-    "both",
-    "but",
-    "by",
-    "can",
-    "cannot",
-    "could",
-    "did",
-    "does",
-    "for",
-    "from",
-    "has",
-    "have",
-    "into",
-    "just",
-    "may",
-    "might",
-    "must",
-    "non",
-    "not",
-    "only",
-    "should",
-    "solely",
-    "the",
-    "their",
-    "they",
-    "this",
-    "was",
-    "were",
-    "will",
-    "with",
-    "would",
-    "yes",
-}
-
-
-def _short_answer_terms(text: str) -> set[str]:
-    terms = set()
-    for raw in re.findall(r"[a-z0-9]+", text.casefold()):
-        term = raw
-        if term.endswith("ies") and len(term) > 4:
-            term = term[:-3] + "y"
-        elif term.endswith(("ses", "xes", "zes", "ches", "shes")) and len(term) > 4:
-            term = term[:-2]
-        elif term.endswith("s") and not term.endswith("ss") and len(term) > 3:
-            term = term[:-1]
-        if len(term) > 2 and term not in _SHORT_ANSWER_STOPWORDS:
-            terms.add(term)
-    return terms
 
 
 _TYPOGRAPHIC_EQUIVALENTS = str.maketrans(
@@ -288,13 +237,6 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
         return {"quoted_claims": 0, "quotes_checked": 0, "numeric_anchor_warnings": []}
     if not draft.claims or any(not claim.citations for claim in draft.claims):
         raise InferenceError("invalid_citations", "An answer requires source-linked claims")
-    if re.match(r"^\s*(?:yes|no)\b", draft.short_answer, re.I):
-        claim_terms = _short_answer_terms(" ".join(claim.text for claim in draft.claims))
-        if _short_answer_terms(draft.short_answer) - claim_terms:
-            raise InferenceError(
-                "invalid_short_answer",
-                "A yes/no short answer cannot add terms absent from its claims",
-            )
     checked, warnings = 0, []
     for position, claim in enumerate(draft.claims):
         if any(citation not in sources for citation in claim.citations):

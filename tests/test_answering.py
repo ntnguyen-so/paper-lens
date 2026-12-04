@@ -411,32 +411,6 @@ async def test_invalid_support_repair_explains_the_exact_set_invariant(hit):
     assert result.answer.status == "answered"
 
 
-async def test_invalid_short_answer_repair_targets_novel_qualifications(hit):
-    claim = {"text": "Rank fusion combines ranked results.", "citations": ["chunk-1"]}
-    provider = Provider(
-        [
-            {
-                "status": "answered",
-                "claims": [claim],
-                "short_answer": "Yes, providing the draft remains consistent.",
-            },
-            {
-                "status": "answered",
-                "claims": [claim],
-                "short_answer": "Yes, rank fusion combines ranked results.",
-            },
-        ]
-    )
-    result = await AnswerService(Index([hit]), provider).answer(
-        "Does rank fusion combine ranked results?"
-    )
-    feedback = json.loads(provider.requests[1].user)["validation_feedback"]
-    assert feedback["error_code"] == "invalid_short_answer"
-    assert "remove any factual condition" in feedback["instruction"]
-    assert "citations and support chunk_id" not in feedback["instruction"]
-    assert result.answer.status == "answered"
-
-
 async def test_no_hits_abstains_without_call():
     provider = Provider([])
     result = await AnswerService(Index([]), provider).answer("Absent evidence?")

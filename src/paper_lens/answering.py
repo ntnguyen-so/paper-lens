@@ -363,7 +363,6 @@ class AnswerService:
                 "schema_violation",
                 "invalid_citations",
                 "invalid_support",
-                "invalid_short_answer",
                 "invalid_review",
                 "invalid_abstention",
             }
@@ -381,9 +380,6 @@ class AnswerService:
                     "sets. Include one exact source quotation for every cited chunk, or remove "
                     "the citation and any fact that depends on it."
                     if failure.code == "invalid_support"
-                    else " Keep short_answer extractive and concise; remove any factual "
-                    "condition, qualification or terminology not stated in the claims."
-                    if failure.code == "invalid_short_answer"
                     else ""
                 )
                 payload["validation_feedback"] = {

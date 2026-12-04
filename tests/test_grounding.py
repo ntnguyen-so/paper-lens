@@ -152,36 +152,6 @@ def test_unanchored_numbers_are_explicit_review_inputs_not_silent_proof(source):
     assert result["numeric_anchor_warnings"] == [{"claim_index": 0, "values": ["12.5"]}]
 
 
-def test_yes_no_short_answer_cannot_add_terms_absent_from_claims(source):
-    value = draft(
-        source.chunk.text,
-        text="They evaluated the model against baselines.",
-    )
-    value.short_answer = "Yes, providing the draft remains consistent."
-    with pytest.raises(InferenceError) as failed:
-        validate_grounding(value, [source])
-    assert failed.value.code == "invalid_short_answer"
-    assert "absent from its claims" in str(failed.value)
-
-
-def test_yes_no_short_answer_allows_grammatical_auxiliaries(source):
-    value = draft(
-        source.chunk.text,
-        text="The model handles long documents.",
-    )
-    value.short_answer = "Yes, it can."
-    assert validate_grounding(value, [source])["quotes_checked"] == 1
-
-
-def test_yes_no_short_answer_allows_plural_and_function_word_variants(source):
-    value = draft(
-        source.chunk.text,
-        text="The system ensembles model variants and uses a solver.",
-    )
-    value.short_answer = "No. It uses model variants and also uses solvers."
-    assert validate_grounding(value, [source])["quotes_checked"] == 1
-
-
 def test_internal_generation_contract_is_separate_from_public_answer(source):
     value = generation(draft(source.chunk.text).model_dump())
     grounded = GroundedDraft.model_validate(value)
@@ -628,6 +598,7 @@ def test_review_contract_requires_claim_local_support_for_proper_names():
     assert "authors' own proposed method" in REVIEW_SYSTEM
     assert "reported measure" in REVIEW_SYSTEM
     assert "condition or qualification in short_answer" in REVIEW_SYSTEM
+    assert "authoritative short-answer check" in REVIEW_SYSTEM
 
 
 def test_revised_factual_change_still_requires_explicit_issues(source):
