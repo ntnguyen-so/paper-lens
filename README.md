@@ -109,11 +109,13 @@ rollback and the reproducible Docker qualification.
 
 ## Evaluation
 
-The system is **not production-qualified**. Two fresh, family-disjoint
-scientific-pair held-outs each reached 9/20 supported-complete answers, below
-the frozen 15/20 release gate. Thresholds were not weakened, consumed test rows
-were not used for tuning, and the main held-out remains untouched because pair
-failure already blocks release.
+Paper Lens is public and runnable, with a verified 997-paper release, local
+deployment checks and separately qualified service controls. Its scientific
+multi-paper answer quality has a stricter unresolved gate: two fresh,
+family-disjoint pair held-outs each reached 9/20 supported-complete answers,
+below the frozen 15/20 threshold. Thresholds were not weakened, consumed test
+rows were not used for tuning, and the main held-out was left untouched because
+pair failure already blocked that qualification.
 
 The repository publishes its benchmark artifacts for auditability. The untouched
 status above records what was observed before publication; those rows are no
