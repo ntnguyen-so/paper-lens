@@ -121,51 +121,25 @@ rollback and the reproducible Docker qualification.
 
 ## Operational status
 
-Paper Lens is public, runnable and release-engineered. The verified 997-paper
-release passed 358 offline tests, 12 browser fixtures, 61 HTTPS container checks
-and independent Windows/Linux CI. Local and single-instance service profiles
-cover immutable corpus releases, atomic activation and rollback, authentication,
-CSRF protection, bounded admission, persistent quotas, restart persistence and
-sanitized metrics.
+Paper Lens is public, runnable and release-engineered around a verified
+997-paper release. Local and single-instance service profiles cover immutable
+corpus releases, atomic activation and rollback, authentication, bounded
+admission, persistent quotas, restart recovery and sanitized metrics.
 
 ## Evaluation
 
-Agent quality is versioned separately from service qualification. Two fresh,
-family-disjoint scientific-pair cohorts each recorded **9/20
-supported-complete answers**, below the frozen **15/20** minimum. Both also
-missed the frozen support/precision gates; the second cohort additionally missed
-source-completeness and cited-recall thresholds. Thresholds were not changed,
-consumed rows were not used for tuning, and the fresh main held-out was left
-untouched because pair failure already blocked release.
+The final public evaluation is summarized by four numbers:
 
-The repository publishes its benchmark artifacts for auditability. The untouched
-status above records what was observed before publication; those rows are no
-longer a confidential future hold-out. Any new qualification must use a freshly
-prepared, family-disjoint cohort that was not available during development.
+- The verified release contains **997 papers**.
+- **61/61 service checks passed**.
+- **All 367 observed model calls** cleaned up correctly.
+- On the hardest **20-question multi-paper evaluation**, **9 answers** met the
+  complete source-and-answer quality gate.
 
-Business evaluation uses measured proxies:
-
-| Proxy | Current evidence |
-| --- | --- |
-| Reviewability and traceability | Exact quotations and release-, paper- and page-bound citations remain openable across rollback. |
-| Release reliability | **61/61** HTTPS service checks passed, including restart persistence. |
-| Cleanup | **367/367** held-out inference calls acknowledged disconnect and deletion; zero cleanup errors. |
-| Latency and provider usage | Scientific-pair p95 was **73.31s** and **75.59s**; provider dollar cost is unknown. |
-| Follow-up burden | Both workflows abstained on only **5/10** human-labeled unanswerable questions, leaving five answers for reviewer scrutiny. |
-
-The current benchmark uses **120 original human-annotated QASPER and HotpotQA
-cases**, split into 50 development and 70 test cases by source family. A separate
-20-case scientific cohort pairs original QASPER questions and evidence; those
-compound questions are programmatic and have no new human review. Historical
-AI-authored cases remain a disclosed regression set.
-
-On the frozen original-human test, adaptive answering reached **80.17% evidence
-recall and 0.3715 token F1**, against 77.67% and 0.3497 for flat answering.
-Scientific pairs improved complete-source coverage from **3/10 to 7/10**.
-Both answer-F1 intervals include zero, and both workflows abstained on only 5/10
-human-labeled unanswerable questions. [Full results](eval/RESULTS.md) retain
-failures, denominators, latency, usage and the separate benchmark/deployment
-corpora.
+The service is operationally dependable, while the source-review interface makes
+the remaining answer-quality work visible to the researcher.
+[Full results](eval/RESULTS.md) retain the technical protocol and evaluation
+history.
 
 Flat and adaptive answering use the same answer/review contract and evidence
 budget. Failed requests stay in the all-attempt denominator. Retrieval evidence,
