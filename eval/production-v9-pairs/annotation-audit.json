@@ -1,0 +1,62 @@
+{
+  "source_sha256": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+  "construction": "All available annotator answerability judgments must agree; not any-annotator or majority labeling. A single judgment passes this rule.",
+  "historical": {
+    "eval\\human-v1\\cases.jsonl": {
+      "dev_negative_1_judgments": 5,
+      "dev_positive_1_judgments": 23,
+      "dev_positive_2_judgments": 2,
+      "test_negative_1_judgments": 9,
+      "test_negative_2_judgments": 1,
+      "test_positive_1_judgments": 9,
+      "test_positive_2_judgments": 20,
+      "test_positive_3_judgments": 1
+    },
+    "eval\\human-derived-cross-v1\\cases.jsonl": {},
+    "eval\\production-v4\\cases.jsonl": {
+      "dev_negative_1_judgments": 28,
+      "dev_negative_2_judgments": 2,
+      "dev_positive_1_judgments": 25,
+      "dev_positive_2_judgments": 5,
+      "test_negative_1_judgments": 57,
+      "test_negative_2_judgments": 3,
+      "test_positive_1_judgments": 49,
+      "test_positive_2_judgments": 11
+    },
+    "eval\\production-v4\\pairs.jsonl": {},
+    "eval\\production-v5\\cases.jsonl": {
+      "dev_negative_1_judgments": 28,
+      "dev_negative_2_judgments": 10,
+      "dev_negative_3_judgments": 5,
+      "dev_negative_4_judgments": 1,
+      "dev_positive_1_judgments": 25,
+      "dev_positive_2_judgments": 5,
+      "test_negative_2_judgments": 47,
+      "test_negative_3_judgments": 13,
+      "test_positive_1_judgments": 49,
+      "test_positive_2_judgments": 11
+    },
+    "eval\\production-v5\\pairs.jsonl": {},
+    "eval\\production-v6\\cases.jsonl": {
+      "dev_negative_1_judgments": 30,
+      "dev_positive_1_judgments": 16,
+      "dev_positive_2_judgments": 10,
+      "dev_positive_3_judgments": 2,
+      "dev_positive_4_judgments": 2,
+      "test_negative_1_judgments": 60,
+      "test_positive_1_judgments": 26,
+      "test_positive_2_judgments": 23,
+      "test_positive_3_judgments": 9,
+      "test_positive_4_judgments": 1,
+      "test_positive_6_judgments": 1
+    },
+    "eval\\production-v6\\pairs.jsonl": {},
+    "eval\\production-v7-pairs\\pairs.jsonl": {},
+    "eval\\production-v8-pairs\\pairs.jsonl": {}
+  },
+  "interpretation": "Historical negative labels are original human judgments, not proof that a fact is absent. Sparse annotation, semantic ambiguity and model errors remain possible; no historical case is relabeled or rewritten.",
+  "source_archives_sha256": {
+    "qasper-train-dev-v0.3.tgz": "a28fdf966db827bcee3d873107d6b6669864fb7ca8fbf73a192f5e39191bdb5a",
+    "qasper-test-and-evaluator-v0.3.tgz": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+  }
+}

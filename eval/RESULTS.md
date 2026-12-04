@@ -4,6 +4,22 @@ I keep corpus provenance, retrieval coverage and answer quality separate. Raw
 observations include failed calls and rejected judgments, alongside successful
 results.
 
+## Production qualification status
+
+The current candidate is **not production-qualified**. Two fresh, family-disjoint
+pair held-outs were each run once under frozen protocols and both failed the
+unchanged semantic gates at **9/20 supported-complete**. Production-v6 passed
+source completeness (0.95), cited recall (0.534), error rate (0) and latency
+(p95 73.31s), but failed supported coverage and precision. Production-v8 also
+failed source completeness (0.70) and cited recall (0.465), with zero runtime or
+judge errors and p95 75.59s.
+
+The [aggregate qualification record](production-qualification-v6-v8.json) pins
+protocol, case and implementation identities without exposing held-out content.
+Thresholds were not weakened, consumed test rows were not used for tuning, and
+the fresh main held-out remains untouched because pair failure already blocks a
+release. Do not describe this system as production-ready.
+
 ## Current hardening qualification
 
 The current workflow has bounded query planning, source-scoped evidence

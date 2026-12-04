@@ -1,0 +1,35 @@
+{
+  "production_ready": false,
+  "main_heldout_observed": false,
+  "pair_qualifications": [
+    {
+      "cohort": "production-v6-pairs",
+      "implementation_commit": "46a5369",
+      "protocol_sha256": "976b9fb08cf03605274a452df79c4cc1363d00c6387aaed825e03af8233c3a41",
+      "cases_sha256": "ffca3cb870cf8436f643625aa4a7d1025269a236ba5e792492cfdaf966fd2e73",
+      "qualified": false,
+      "supported_complete": 9,
+      "cases": 20,
+      "judge_supported_complete_precision": 0.5625,
+      "source_completeness": 0.95,
+      "cited_evidence_recall": 0.5338888888888889,
+      "error_rate": 0.0,
+      "p95_seconds": 73.30959803496954
+    },
+    {
+      "cohort": "production-v8-pairs",
+      "implementation_commit": "7122ae0",
+      "protocol_sha256": "2854837dd01517be83edb6f4e08c47fb93547cc3bb25af8367e5d7c33ed25ba6",
+      "cases_sha256": "6afc29833148ad5d3294d03045146489d575456d91c589e77bbc68fc9d026fef",
+      "qualified": false,
+      "supported_complete": 9,
+      "cases": 20,
+      "judge_supported_complete_precision": 0.5625,
+      "source_completeness": 0.7,
+      "cited_evidence_recall": 0.465,
+      "error_rate": 0.0,
+      "p95_seconds": 75.59269233002561
+    }
+  ],
+  "decision": "Do not release or describe the system as production-ready. Frozen thresholds were not changed, failed held-out rows were not used for tuning, and the untouched main test cohort was preserved."
+}
