@@ -19,17 +19,13 @@ def main() -> None:
         "--exclude",
         type=Path,
         nargs="+",
-        default=[
-            Path("eval") / "human-v1" / "cases.jsonl",
-            Path("eval") / "human-derived-cross-v1" / "cases.jsonl",
-        ],
+        default=[],
     )
-    parser.add_argument("--output", type=Path, default=Path("eval") / "production-v4")
-    parser.add_argument(
-        "--database", type=Path, default=Path("runtime") / "production-v4" / "corpus.sqlite"
-    )
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--database", type=Path)
     parser.add_argument("--embeddings", action="store_true")
     parser.add_argument("--consensus-negatives", action="store_true")
+    parser.add_argument("--fresh-v6", action="store_true")
     parser.add_argument("--previous", type=Path, default=Path("eval") / "production-v4")
     parser.add_argument(
         "--test-source",
@@ -42,6 +38,11 @@ def main() -> None:
         default=Path("runtime") / "production-v4" / "corpus.sqlite",
     )
     options = parser.parse_args()
+    if options.consensus_negatives and options.fresh_v6:
+        parser.error("--consensus-negatives and --fresh-v6 are mutually exclusive")
+    default_version = "production-v6" if options.fresh_v6 else "production-v4"
+    options.output = options.output or Path("eval") / default_version
+    options.database = options.database or Path("runtime") / default_version / "corpus.sqlite"
     encoder = load_encoder(threads=2)
     if options.consensus_negatives:
         manifest = prepare_consensus_negatives(
@@ -53,8 +54,30 @@ def main() -> None:
             encoder=encoder,
         )
     else:
+        mandatory_exclusions = [
+            Path("eval") / "human-v1" / "cases.jsonl",
+            Path("eval") / "human-derived-cross-v1" / "cases.jsonl",
+        ]
+        if options.fresh_v6:
+            mandatory_exclusions += [
+                Path("eval") / "production-v4" / "cases.jsonl",
+                Path("eval") / "production-v4" / "pairs.jsonl",
+                Path("eval") / "production-v5" / "cases.jsonl",
+                Path("eval") / "production-v5" / "pairs.jsonl",
+            ]
+        exclusions = list(dict.fromkeys([*mandatory_exclusions, *options.exclude]))
         manifest = prepare_production(
-            options.source, options.exclude, options.output, options.database, encoder=encoder
+            options.source,
+            exclusions,
+            options.output,
+            options.database,
+            encoder=encoder,
+            test_source=options.test_source if options.fresh_v6 else None,
+            selection_seed="paper-lens-production-v6"
+            if options.fresh_v6
+            else "paper-lens-production-v4",
+            version=6 if options.fresh_v6 else 4,
+            id_namespace="production-v6" if options.fresh_v6 else "production",
         )
     if options.embeddings:
         previous = options.previous_database if options.consensus_negatives else None

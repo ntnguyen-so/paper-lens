@@ -426,9 +426,13 @@ def _production_source(
     return rows
 
 
-def audit_qasper_annotations(source: Path, exclusions: list[Path]) -> dict:
+def audit_qasper_annotations(
+    source: Path, exclusions: list[Path], *, test_source: Path | None = None
+) -> dict:
     """Audit historical labels without exposing any question or answer text."""
     rows = _production_source(source)
+    if test_source is not None:
+        rows += _production_source(test_source, members=("qasper-test-v0.3.json",))
     lookup = {row[3]["question_id"]: row[3] for row in rows}
     historical = {}
     for path in exclusions:
@@ -447,7 +451,7 @@ def audit_qasper_annotations(source: Path, exclusions: list[Path]) -> dict:
             elif bool(agreement["answerable"]) != case.answerable:
                 counts["frozen_label_mismatch"] += 1
         historical[str(path)] = dict(sorted(counts.items()))
-    return {
+    result: dict[str, Any] = {
         "source_sha256": sha256(source),
         "construction": "All available annotator answerability judgments must agree; "
         "not any-annotator or majority labeling. A single judgment passes this rule.",
@@ -456,6 +460,12 @@ def audit_qasper_annotations(source: Path, exclusions: list[Path]) -> dict:
         "that a fact is absent. Sparse annotation, semantic ambiguity and model errors remain "
         "possible; no historical case is relabeled or rewritten.",
     }
+    if test_source is not None:
+        result["source_archives_sha256"] = {
+            source.name: sha256(source),
+            test_source.name: sha256(test_source),
+        }
+    return result
 
 
 def _production_case(
@@ -544,13 +554,17 @@ def prepare_production(
     dev_pairs: int = 10,
     test_pairs: int = 20,
     encoder: Any = None,
+    test_source: Path | None = None,
+    selection_seed: str = PRODUCTION_SEED,
+    version: int = 4,
+    id_namespace: str = "production",
 ) -> dict:
     """Freeze original QASPER and honestly derived pairs without observing model outcomes."""
     if output.exists() or database.exists():
         raise FileExistsError("Production preparation requires fresh output and database paths")
     if min(dev_per_label, test_per_label, dev_pairs, test_pairs) < 1:
         raise ValueError("Every production cohort quota must be positive")
-    audit = audit_qasper_annotations(source, exclusions)
+    audit = audit_qasper_annotations(source, exclusions, test_source=test_source)
     excluded = {
         _family(paper_id)
         for path in exclusions
@@ -562,7 +576,17 @@ def prepare_production(
     }
     families: dict[str, list[tuple[str, str, dict, dict]]] = defaultdict(list)
     excluded_questions: Counter[str] = Counter()
-    for row in _production_source(source):
+    rows = _production_source(source)
+    if test_source is not None:
+        rows += _production_source(test_source, members=("qasper-test-v0.3.json",))
+    question_ids = [row[3]["question_id"] for row in rows]
+    if len(question_ids) != len(set(question_ids)):
+        raise ValueError("Duplicate upstream QASPER question ID across source archives")
+
+    def order(value: str) -> str:
+        return hashlib.sha256(f"{selection_seed}:{value}".encode()).hexdigest()
+
+    for row in rows:
         family = _family(row[1])
         if family in excluded:
             continue
@@ -576,10 +600,10 @@ def prepare_production(
         negative = any(row[3]["answers"][0]["answer"]["unanswerable"] for row in rows)
         # Assign entire families before selecting a question; never recycle rejected families.
         if negative:
-            split = "dev" if int(_production_order("split:" + family), 16) % 3 == 0 else "test"
+            split = "dev" if int(order("split:" + family), 16) % 3 == 0 else "test"
             partition = f"original_{split}_negative"
         else:
-            bucket = int(_production_order("positive:" + family), 16) % 5
+            bucket = int(order("positive:" + family), 16) % 5
             partition = (
                 "original_dev_positive",
                 "original_test_positive",
@@ -604,10 +628,8 @@ def prepare_production(
     corpus = {}
     for partition, quota in quotas.items():
         selected_split: Literal["dev", "test"] = "dev" if "_dev" in partition else "test"
-        for family in sorted(partitions[partition], key=_production_order):
-            candidates = sorted(
-                families[family], key=lambda row: _production_order(row[3]["question_id"])
-            )
+        for family in sorted(partitions[partition], key=order):
+            candidates = sorted(families[family], key=lambda row: order(row[3]["question_id"]))
             for row in candidates:
                 negative = row[3]["answers"][0]["answer"]["unanswerable"]
                 if negative != partition.endswith("_negative"):
@@ -617,6 +639,7 @@ def prepare_production(
                     excluded_questions[f"{partition}_no_complete_text_evidence"] += 1
                     continue
                 case, document = built
+                case.id = f"{selected_split}-{id_namespace}-qasper-{case.original_id}"
                 case.provenance["selection_partition"] = partition
                 selections[partition].append(case)
                 corpus[document[0].id] = document
@@ -650,7 +673,7 @@ def prepare_production(
             ]
             pairs.append(
                 HumanCase(
-                    id=f"{pair_split}-production-qasper-pair-{number // 2 + 1:02d}",
+                    id=f"{pair_split}-{id_namespace}-qasper-pair-{number // 2 + 1:02d}",
                     split="dev" if pair_split == "dev" else "test",
                     dataset="qasper_pairs",
                     kind="scientific_cross",
@@ -695,7 +718,7 @@ def prepare_production(
     }
     for filename, cases in exports.items():
         with (output / filename).open("x", encoding="utf-8", newline="\n") as stream:
-            for case in sorted(cases, key=lambda case: (case.split, _production_order(case.id))):
+            for case in sorted(cases, key=lambda case: (case.split, order(case.id))):
                 stream.write(case.model_dump_json() + "\n")
     with (output / "corpus.jsonl").open("x", encoding="utf-8", newline="\n") as stream:
         for paper_id in sorted(corpus):
@@ -722,9 +745,9 @@ def prepare_production(
     }
     _write(output / "family-disjointness.json", family_proof)
     manifest = {
-        "version": 4,
+        "version": version,
         "derived": True,
-        "selection_seed": PRODUCTION_SEED,
+        "selection_seed": selection_seed,
         "counts": {key: len(value) for key, value in selections.items()},
         "papers": len(corpus),
         "chunks": sum(len(chunks) for _, chunks in corpus.values()),
@@ -758,7 +781,8 @@ def prepare_production(
         "original or pair partitions. SHA256(seed:split:family) modulo3 assigns negative dev/test "
         "(1:2); SHA256(seed:positive:family) modulo5 assigns original dev/test/pair dev/test "
         "(1:2:1:1). Seeded hash orders families/questions; select one eligible question per "
-        "family. Official train/dev are pooled, with original_split retained. No model outcomes.",
+        "family. Official QASPER archives are pooled as configured, with original_split retained. "
+        "No model outcomes.",
         "annotation_policy": "Every available human answerability judgment agrees. Single "
         "judgment cases are explicitly identified; unanimity is not necessarily multi-rater "
         "consensus. Original answer objects including unanswerable/evidence are preserved. "
@@ -784,6 +808,15 @@ def prepare_production(
             "this selected public subset does not establish that deployment assumption.",
         ],
     }
+    if test_source is not None:
+        manifest["source_archives_sha256"] = {
+            source.name: sha256(source),
+            test_source.name: sha256(test_source),
+        }
+        manifest["source_urls"] = [
+            "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-train-dev-v0.3.tgz",
+            "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz",
+        ]
     _write(output / "manifest.json", manifest)
     # Import lazily because quality imports this module for the common case schema.
     from .quality import import_corpus

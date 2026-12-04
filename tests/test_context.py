@@ -643,9 +643,7 @@ async def test_corpus_identification_intent_adds_bounded_provenance_terms():
         model="test",
     )
     assert index.calls[1][0] == "Which Twitter corpus was used to train the word vectors?"
-    assert index.calls[2][0].endswith(
-        "source collection method sampling filtering query endpoint"
-    )
+    assert index.calls[2][0].endswith("source collection method sampling filtering query endpoint")
     assert index.calls[3][0] == "Which baselines were compared?"
     expansion = result.trace["intent_query_expansions"]
     assert len(expansion) == 1
@@ -716,8 +714,7 @@ async def test_state_of_art_intent_expands_across_benchmark_result_sections():
         def retrieve(self, query, **options):
             self.calls.append((query, options))
             if query == (
-                "current state-of-the-art model "
-                "benchmark dataset baseline leaderboard results"
+                "current state-of-the-art model benchmark dataset baseline leaderboard results"
             ):
                 return RetrievalResult(
                     hits=[first, second],
@@ -753,12 +750,49 @@ async def test_state_of_art_intent_expands_across_benchmark_result_sections():
         model="test",
     )
     assert index.calls[2][0] == (
-        "current state-of-the-art model "
-        "benchmark dataset baseline leaderboard results"
+        "current state-of-the-art model benchmark dataset baseline leaderboard results"
     )
     assert result.trace["intent_query_expansions"][0]["paper_id"] == "results-paper"
     assert first in result.hits
     assert second in result.hits
+
+
+async def test_experiment_intent_adds_one_bounded_setup_search():
+    class Index:
+        calls = []
+
+        def retrieve(self, query, **options):
+            self.calls.append((query, options))
+            return RetrievalResult(
+                hits=[hit("setup", "paper", "The experiment uses a reference taxonomy.")],
+                trace={"mode": options["mode"]},
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": False,
+                "intents": [
+                    {
+                        "query": "What experiments demonstrate the approach?",
+                        "paper_id": "paper",
+                    }
+                ],
+            }
+        )
+
+    index = Index()
+    result = await gather_evidence(
+        index,
+        "Compare what experiments demonstrate the approach.",
+        mode="hybrid",
+        paper_ids=["paper"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+    assert index.calls[2][0].endswith("experimental setup taxonomy data selection protocol")
+    assert len(result.trace["intent_query_expansions"]) == 1
 
 
 async def test_cancelled_snapshot_acquisition_releases_late_borrow():

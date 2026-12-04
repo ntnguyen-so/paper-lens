@@ -266,9 +266,7 @@ def _terms(text: str) -> set[str]:
 
 
 _SOTA_KINDS = ("model", "method", "system")
-_SOTA_SEPARATORS = str.maketrans(
-    {character: " " for character in "-_/.,:;!?()[]{}\"'"}
-)
+_SOTA_SEPARATORS = str.maketrans({character: " " for character in "-_/.,:;!?()[]{}\"'"})
 
 
 def _state_of_art_kind(text: str) -> str | None:
@@ -292,14 +290,19 @@ def _expand_intent_query(query: str) -> str:
     if re.search(r"\b(?:corpus|dataset)\b", query, re.I) and re.search(
         r"\b(?:train(?:ed|ing)?|use[ds]?)\b", query, re.I
     ):
-        return (
-            f"{query} source collection method sampling filtering query endpoint"
-        )
+        return f"{query} source collection method sampling filtering query endpoint"
+    terms = _terms(query)
+    if terms & {"experiment", "evaluation"} and terms & {
+        "demonstrate",
+        "perform",
+        "setting",
+        "setup",
+    }:
+        return f"{query} experimental setup taxonomy data selection protocol"
     sota_kind = _state_of_art_kind(query)
     if sota_kind:
         return (
-            f"current state-of-the-art {sota_kind} "
-            "benchmark dataset baseline leaderboard results"
+            f"current state-of-the-art {sota_kind} benchmark dataset baseline leaderboard results"
         )
     return query
 

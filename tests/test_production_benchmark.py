@@ -201,6 +201,74 @@ def test_production_freeze_is_disjoint_reproducible_and_loadable(production_sour
     assert outputs[0]["source_sha256"] == outputs[1]["source_sha256"]
 
 
+def test_fresh_v6_uses_both_archives_and_excludes_prior_families(production_source, tmp_path):
+    source, _ = production_source
+    test_source = tmp_path / "test-source.tgz"
+    test_documents = {
+        f"2000.{number:04d}v1": document(
+            f"test-question-{number}", [answer(number < 60), answer(number < 60)]
+        )
+        for number in range(160)
+    }
+    with tarfile.open(test_source, "w:gz") as archive:
+        payload = json.dumps(test_documents).encode()
+        member = tarfile.TarInfo("qasper-test-v0.3.json")
+        member.size = len(payload)
+        archive.addfile(member, io.BytesIO(payload))
+
+    prior = tmp_path / "prior"
+    prepare_production(
+        source,
+        [],
+        prior,
+        tmp_path / "prior.sqlite",
+        dev_per_label=1,
+        test_per_label=2,
+        dev_pairs=1,
+        test_pairs=2,
+        encoder=object(),
+    )
+    output = tmp_path / "fresh"
+    manifest = prepare_production(
+        source,
+        [prior / "cases.jsonl", prior / "pairs.jsonl"],
+        output,
+        tmp_path / "fresh.sqlite",
+        dev_per_label=1,
+        test_per_label=2,
+        dev_pairs=1,
+        test_pairs=2,
+        encoder=object(),
+        test_source=test_source,
+        selection_seed="paper-lens-production-v6",
+        version=6,
+        id_namespace="production-v6",
+    )
+
+    prior_proof = json.loads((prior / "family-disjointness.json").read_text("utf-8"))
+    fresh_proof = json.loads((output / "family-disjointness.json").read_text("utf-8"))
+    prior_families = {
+        family for values in prior_proof["selected_families"].values() for family in values
+    }
+    fresh_families = {
+        family for values in fresh_proof["selected_families"].values() for family in values
+    }
+    assert not prior_families & fresh_families
+    assert manifest["version"] == 6
+    assert manifest["selection_seed"] == "paper-lens-production-v6"
+    assert set(manifest["source_archives_sha256"]) == {
+        source.name,
+        test_source.name,
+    }
+    cases = [
+        case
+        for filename in ("cases.jsonl", "pairs.jsonl")
+        for split in ("dev", "test")
+        for case in load_human_cases(output / filename, split)
+    ]
+    assert all("-production-v6-qasper-" in case.id for case in cases)
+
+
 def test_production_refuses_insufficient_unanimous_negative_families(production_source, tmp_path):
     source, _ = production_source
     output = tmp_path / "insufficient"
