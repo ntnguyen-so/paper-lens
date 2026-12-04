@@ -543,6 +543,11 @@ def _production_case(
     return case, (paper, chunks)
 
 
+def _pair_candidate_eligible(row: tuple[str, str, dict, dict]) -> bool:
+    """Keep pair tasks whose answer can be established positively from supplied evidence."""
+    return all(item["answer"].get("yes_no") is not False for item in row[3]["answers"])
+
+
 def prepare_production(
     source: Path,
     exclusions: list[Path],
@@ -558,12 +563,16 @@ def prepare_production(
     selection_seed: str = PRODUCTION_SEED,
     version: int = 4,
     id_namespace: str = "production",
+    include_main: bool = True,
+    exclude_false_yes_no_pairs: bool = False,
 ) -> dict:
     """Freeze original QASPER and honestly derived pairs without observing model outcomes."""
     if output.exists() or database.exists():
         raise FileExistsError("Production preparation requires fresh output and database paths")
-    if min(dev_per_label, test_per_label, dev_pairs, test_pairs) < 1:
-        raise ValueError("Every production cohort quota must be positive")
+    if min(dev_per_label, test_per_label, dev_pairs, test_pairs) < 0:
+        raise ValueError("Production cohort quotas cannot be negative")
+    if min(dev_pairs, test_pairs) < 1 or (include_main and min(dev_per_label, test_per_label) < 1):
+        raise ValueError("Every enabled production cohort quota must be positive")
     audit = audit_qasper_annotations(source, exclusions, test_source=test_source)
     excluded = {
         _family(paper_id)
@@ -613,13 +622,17 @@ def prepare_production(
             )[bucket]
         partitions[partition].append(family)
     quotas = {
-        "original_dev_negative": dev_per_label,
-        "original_test_negative": test_per_label,
-        "original_dev_positive": dev_per_label,
-        "original_test_positive": test_per_label,
         "pairs_dev": 2 * dev_pairs,
         "pairs_test": 2 * test_pairs,
     }
+    if include_main:
+        quotas = {
+            "original_dev_negative": dev_per_label,
+            "original_test_negative": test_per_label,
+            "original_dev_positive": dev_per_label,
+            "original_test_positive": test_per_label,
+            **quotas,
+        }
     available = {key: len(partitions[key]) for key in quotas}
     if any(available[key] < count for key, count in quotas.items()):
         raise ValueError(f"Insufficient independent QASPER families: {available}; quotas={quotas}")
@@ -633,6 +646,13 @@ def prepare_production(
             for row in candidates:
                 negative = row[3]["answers"][0]["answer"]["unanswerable"]
                 if negative != partition.endswith("_negative"):
+                    continue
+                if (
+                    exclude_false_yes_no_pairs
+                    and partition.startswith("pairs_")
+                    and not _pair_candidate_eligible(row)
+                ):
+                    excluded_questions["pairs_false_yes_no_not_positive_evidence"] += 1
                     continue
                 built = _production_case(row, selected_split, encoder)
                 if built is None:
@@ -786,8 +806,15 @@ def prepare_production(
         "annotation_policy": "Every available human answerability judgment agrees. Single "
         "judgment cases are explicitly identified; unanimity is not necessarily multi-rater "
         "consensus. Original answer objects including unanswerable/evidence are preserved. "
-        "Positive scoring references require complete text-resolvable evidence. Pair questions "
-        "are programmatic compounds, NOT original human-authored or human-reviewed comparisons.",
+        "Positive scoring references require complete text-resolvable evidence. "
+        + (
+            "Pair questions exclude false yes/no subquestions because bounded evidence cannot "
+            "prove paper-wide absence. "
+            if exclude_false_yes_no_pairs
+            else ""
+        )
+        + "Pair questions are programmatic compounds, NOT original human-authored or "
+        "human-reviewed comparisons.",
         "protocol": {
             "selection": "Only dev-cases.jsonl and dev-pairs.jsonl may be inspected or used for "
             "policy selection. Freeze implementation, gates and configuration before one "
@@ -803,9 +830,16 @@ def prepare_production(
             "Pairing and compound questions are programmatic, not human reviewed.",
             "Paragraph locators are not PDF page numbers; no image/table-only positive QA.",
             "This balanced subset does not estimate natural deployment class prevalence.",
-            "Zero errors among60 negatives has a one-sided95% binomial upper bound of "
-            "1-0.05**(1/60), approximately4.87%, assuming independent representative trials; "
-            "this selected public subset does not establish that deployment assumption.",
+            *(
+                [
+                    "Zero errors among60 negatives has a one-sided95% binomial upper bound of "
+                    "1-0.05**(1/60), approximately4.87%, assuming independent representative "
+                    "trials; this selected public subset does not establish that deployment "
+                    "assumption."
+                ]
+                if include_main
+                else ["This pair-only cohort does not evaluate unanswerable-question behavior."]
+            ),
         ],
     }
     if test_source is not None:

@@ -8,6 +8,7 @@ import paper_lens.benchmarks as benchmarks
 from paper_lens.benchmarks import (
     HumanCase,
     _agreement,
+    _pair_candidate_eligible,
     _production_case,
     _production_order,
     audit_qasper_annotations,
@@ -26,6 +27,16 @@ def answer(negative=False):
         "yes_no": None,
         "free_form_answer": "",
         "evidence": [] if negative else ["Original human evidence."],
+    }
+
+
+def false_yes_no_answer():
+    return {
+        "unanswerable": False,
+        "extractive_spans": [],
+        "yes_no": False,
+        "free_form_answer": "",
+        "evidence": ["Original human evidence."],
     }
 
 
@@ -267,6 +278,53 @@ def test_fresh_v6_uses_both_archives_and_excludes_prior_families(production_sour
         for case in load_human_cases(output / filename, split)
     ]
     assert all("-production-v6-qasper-" in case.id for case in cases)
+
+
+def test_pair_only_freeze_skips_main_quotas(production_source, tmp_path):
+    source, _ = production_source
+    output = tmp_path / "pairs-only"
+    manifest = prepare_production(
+        source,
+        [],
+        output,
+        tmp_path / "pairs-only.sqlite",
+        dev_per_label=0,
+        test_per_label=0,
+        dev_pairs=1,
+        test_pairs=2,
+        encoder=object(),
+        selection_seed="paper-lens-production-v7-pairs",
+        version=7,
+        id_namespace="production-v7",
+        include_main=False,
+    )
+
+    assert manifest["counts"] == {"pairs_dev": 2, "pairs_test": 4}
+    assert (output / "cases.jsonl").read_text("utf-8") == ""
+    assert (output / "dev-cases.jsonl").read_text("utf-8") == ""
+    assert len(load_human_cases(output / "pairs.jsonl", "dev")) == 1
+    assert len(load_human_cases(output / "pairs.jsonl", "test")) == 2
+    assert manifest["limitations"][-1] == (
+        "This pair-only cohort does not evaluate unanswerable-question behavior."
+    )
+
+
+def test_pair_candidate_requires_positive_evidence_semantics(production_source):
+    _, documents = production_source
+    positive = (
+        "qasper-train-v0.3.json",
+        "1000.0100v1",
+        documents["1000.0100v1"],
+        documents["1000.0100v1"]["qas"][0],
+    )
+    false_yes_no = (
+        "qasper-train-v0.3.json",
+        "1000.0100v1",
+        documents["1000.0100v1"],
+        document("false-yes-no", [false_yes_no_answer()])["qas"][0],
+    )
+    assert _pair_candidate_eligible(positive)
+    assert not _pair_candidate_eligible(false_yes_no)
 
 
 def test_production_refuses_insufficient_unanimous_negative_families(production_source, tmp_path):

@@ -599,6 +599,8 @@ def test_review_contract_requires_claim_local_support_for_proper_names():
     assert "reported measure" in REVIEW_SYSTEM
     assert "condition or qualification in short_answer" in REVIEW_SYSTEM
     assert "authoritative short-answer check" in REVIEW_SYSTEM
+    assert "Do not revise an unsupported request" in REVIEW_SYSTEM
+    assert "a selective subset" in REVIEW_SYSTEM
 
 
 def test_revised_factual_change_still_requires_explicit_issues(source):
