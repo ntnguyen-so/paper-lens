@@ -191,7 +191,8 @@ def _evaluate(
     ):
         raise ValueError("Expected complete main60+/60- or scientific pairs20+/0- cohort")
     if any(
-        case.dataset != ("qasper" if protocol.cohort == "main" else "qasper_pairs")
+        case.dataset
+        not in ({"qasper", "deployed_expert_v1"} if protocol.cohort == "main" else {"qasper_pairs"})
         or len(case.scope_paper_ids or []) != (1 if protocol.cohort == "main" else 2)
         or case.answerable
         and not case.evidence_groups

@@ -16,6 +16,8 @@ function clearResults() {
   for (const id of ["answer", "sources", "receipt", "asked"]) $(id).replaceChildren();
   $("extraction-notice").hidden = true;
   $("extraction-notice").textContent = "";
+  $("answer-caveat").hidden = true;
+  $("result-heading").removeAttribute("aria-describedby");
 }
 function notice(text = "", error = false) {
   $("notice").textContent = text;
@@ -142,6 +144,8 @@ function renderSources(hits, releaseId = null) {
   return citations;
 }
 function renderAnswer(result) {
+  $("answer-caveat").hidden = false;
+  $("result-heading").setAttribute("aria-describedby", "answer-caveat");
   const qualifications = result.sources.map((hit) => hit.extraction?.paper_qualification);
   const partial = qualifications.filter((value) => value === "partial").length;
   const unknown = qualifications.filter((value) => !["complete", "partial"].includes(value)).length;
@@ -233,7 +237,7 @@ async function run(searchOnly) {
       loadHealth();
     }
     $("results").hidden = false;
-    notice(searchOnly ? "Search complete. Open a source passage to inspect the evidence." : "Answer complete. Follow the citations to verify each claim.");
+    notice(searchOnly ? "Search complete. Open a source passage to inspect the evidence." : "Answer complete. AI responses are drafts; verify every claim against its linked source(s) before use.");
     $("result-heading").focus();
   } catch (error) {
     if (current !== revision) return;

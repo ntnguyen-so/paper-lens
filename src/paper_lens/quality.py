@@ -104,9 +104,151 @@ def import_corpus(source: Path, database: Path) -> None:
                 )
 
 
+def _verify_deployed_frozen_artifact(cases: Path, manifest: dict[str, Any]) -> dict[str, Any]:
+    root = cases.resolve().parent
+    cases_digest = sha256(cases)
+    if manifest.get("files", {}).get(cases.name) != cases_digest:
+        raise ValueError("Frozen deployed cases differ from manifest.json")
+    checksums_path = root / "checksums.json"
+    protocol_path = root / "protocol.json"
+    if not checksums_path.is_file() or checksums_path.is_symlink():
+        raise ValueError("Frozen deployed cohort checksums are absent or symlinked")
+    checksums = json.loads(checksums_path.read_text("utf-8"))
+    expected = checksums.get("files")
+    if not isinstance(expected, dict):
+        raise ValueError("Frozen deployed cohort checksums are malformed")
+    actual = {
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file() and path.name != checksums_path.name
+    }
+    if actual != set(expected) or actual != {
+        cases.name,
+        "manifest.json",
+        protocol_path.name,
+    }:
+        raise ValueError("Frozen deployed cohort file set differs from checksums")
+    for relative, record in expected.items():
+        path = root / Path(relative)
+        if (
+            path.is_symlink()
+            or not isinstance(record, dict)
+            or sha256(path) != record.get("sha256")
+            or path.stat().st_size != record.get("bytes")
+        ):
+            raise ValueError(f"Frozen deployed cohort checksum mismatch: {relative}")
+    protocol = json.loads(protocol_path.read_text("utf-8"))
+    if protocol.get("cases_sha256") != cases_digest:
+        raise ValueError("Frozen deployed protocol does not bind cases.jsonl")
+    return protocol
+
+
+def _bind_deployed_protocol(cases: Path, supplied: Path | None) -> Path:
+    root = cases.resolve().parent
+    adjacent = root / "protocol.json"
+    expected = json.loads((root / "checksums.json").read_text("utf-8"))["files"][adjacent.name][
+        "sha256"
+    ]
+    if adjacent.is_symlink() or sha256(adjacent) != expected:
+        raise ValueError("Adjacent deployed protocol differs from frozen checksums")
+    if supplied is not None and (
+        supplied.is_symlink()
+        or supplied.resolve() != adjacent.resolve()
+        or sha256(supplied) != expected
+    ):
+        raise ValueError("Deployed evaluation must use the checksum-bound adjacent frozen protocol")
+    return adjacent
+
+
 def verify_benchmark_corpus(database: Path, cases: Path) -> dict:
-    source = cases.with_name("corpus.jsonl")
     manifest = json.loads(cases.with_name("manifest.json").read_text("utf-8"))
+    if deployed := manifest.get("verified_deployed_release"):
+        protocol = _verify_deployed_frozen_artifact(cases, manifest)
+        frozen_cases = load_human_cases(cases, "test")
+        case_ids = [case.id for case in frozen_cases]
+        if (
+            protocol.get("case_ids") != case_ids
+            or protocol.get("candidate_config", {}).get("case_ids") != case_ids
+        ):
+            raise ValueError("Frozen deployed protocol case IDs differ from cases.jsonl")
+        release_manifest = database.with_name("manifest.json")
+        vectors = snapshot_path(database)
+        expected_files = deployed["manifest"]["files"]
+        if (
+            not release_manifest.is_file()
+            or sha256(release_manifest) != deployed["manifest_sha256"]
+            or json.loads(release_manifest.read_text("utf-8")) != deployed["manifest"]
+            or sha256(database) != expected_files["corpus.sqlite"]["sha256"]
+            or not vectors.is_file()
+            or sha256(vectors) != expected_files["corpus.vectors.npz"]["sha256"]
+        ):
+            raise ValueError("Database differs from the frozen verified deployed release")
+        with connect(database) as db:
+            paper_count = db.execute("SELECT count(*) FROM papers").fetchone()[0]
+            chunk_count = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+            chunks = {
+                key: Chunk.model_validate_json(payload)
+                for key, payload in db.execute("SELECT id,payload FROM chunks")
+            }
+
+        def page_span_matches(chunk: Chunk, evidence: Any) -> bool:
+            if evidence.page_start is None:
+                return True
+            if evidence.page_end is None or chunk.page_start is None or chunk.page_end is None:
+                return False
+            return (
+                chunk.page_start <= evidence.page_start <= evidence.page_end
+                and chunk.page_start <= evidence.page_end <= chunk.page_end
+            )
+
+        for case in frozen_cases:
+            for paper_id in case.scope_paper_ids or []:
+                if not any(chunk.paper_id == paper_id for chunk in chunks.values()):
+                    raise ValueError("Frozen case scope is absent from the deployed release")
+            source_evidence = case.provenance.get("source_evidence", [])
+            if case.answerable and len(source_evidence) != len(case.evidence):
+                raise ValueError("Frozen deployed evidence lacks exact chunk provenance")
+            for item in source_evidence:
+                chunk = chunks.get(item.get("chunk_id"))
+                if (
+                    chunk is None
+                    or chunk.paper_id != item.get("paper_id")
+                    or item.get("quote") not in chunk.text
+                    or hashlib.sha256(chunk.text.encode("utf-8")).hexdigest()
+                    != item.get("chunk_text_sha256")
+                    or chunk.page_start != item.get("page_start")
+                    or chunk.page_end != item.get("page_end")
+                ):
+                    raise ValueError("Frozen chunk-bound evidence differs from the release")
+            for evidence in case.evidence:
+                if not any(
+                    chunk.paper_id == evidence.paper_id
+                    and evidence.quote in chunk.text
+                    and page_span_matches(chunk, evidence)
+                    for chunk in chunks.values()
+                ):
+                    raise ValueError("Frozen evidence is not source-bound in the deployed release")
+        identity = {
+            key: deployed[key]
+            for key in (
+                "release_id",
+                "manifest_sha256",
+                "signature",
+                "database_sha256",
+                "vectors_sha256",
+                "papers",
+                "chunks",
+            )
+        }
+        if (
+            paper_count != identity["papers"]
+            or chunk_count != identity["chunks"]
+            or deployed["manifest"]["corpus_signature"] != identity["signature"]
+            or protocol.get("corpus") != identity
+        ):
+            raise ValueError("Frozen deployed release or protocol corpus identity differs")
+        return identity
+    source = cases.with_name("corpus.jsonl")
     digest = sha256(source)
     expected_digest = manifest["files"].get("corpus.jsonl")
     if expected_digest is None:
@@ -564,6 +706,9 @@ async def run(
     if count is not None:
         cases = cases[:count]
     corpus = verify_benchmark_corpus(database, cases_path)
+    frozen_manifest = json.loads(cases_path.with_name("manifest.json").read_text("utf-8"))
+    if frozen_manifest.get("verified_deployed_release"):
+        protocol_path = _bind_deployed_protocol(cases_path, protocol_path)
     metadata = provenance(
         database,
         cases_path,
@@ -657,11 +802,16 @@ async def run(
             for name in sorted({row["kind"] for row in rows})
         },
         "metadata": metadata,
-        "caveat": "Public human labels, not new expert review. Programmatically paired "
-        "QASPER tasks are separately labeled human-derived, not human-authored. "
-        "Token F1 is lexical, "
-        "not semantic correctness. QASPER is scoped scientific QA; HotpotQA is a "
-        "pooled Wikipedia multi-hop diagnostic, not its official leaderboard setting.",
+        "caveat": (
+            "The deployed_expert_v1 workflow records source-only annotation and independent "
+            "adjudication claims, but local identity strings are not authenticated. "
+            if any(case.dataset == "deployed_expert_v1" for case in cases)
+            else "Public human labels, not new expert review. Programmatically paired QASPER "
+            "tasks are separately labeled human-derived, not human-authored. "
+        )
+        + "Token F1 is lexical, not semantic correctness. QASPER is scoped scientific QA; "
+        "HotpotQA is a pooled Wikipedia multi-hop diagnostic, not its official leaderboard "
+        "setting.",
     }
     writer.write_json("summary.json", summary)
     return summary

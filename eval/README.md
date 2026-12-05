@@ -30,6 +30,76 @@ These are operational proxies, not claims of ROI, adoption, time savings or
 scientific qualification. AI judges are fallible proxies; expert correctness
 remains a separate requirement.
 
+## Sealed deployed-corpus expert cohort
+
+`tools\prepare-deployed-qualification.py` prepares a fresh cohort directly from
+an immutable verified release without calling Paper Lens answering code. It
+excludes every source family and normalized question found in public case/pair
+definitions, assigns one family per slot by a seeded SHA-256 order, and writes
+only to the required local `--output` directory.
+
+The deployed release is not uniformly complete: the recorded qualification has
+114 complete papers and 883 papers with conservative extraction warnings,
+mostly unqualified table structure. Unanswerable slots therefore use only
+pristine complete papers. Positive slots may use a partial paper only when every
+cited chunk is on a qualified page and both annotators plus the adjudicator
+explicitly record that omitted content cannot affect the local question.
+Table/numeric slots additionally require a source-qualified table chunk and a
+literal numeric quote.
+
+Create a production-sized packet, or a small local rehearsal packet:
+
+```powershell
+# Production target: 40 ordinary positive, 20 table/numeric, 60 unanswerable.
+uv run python tools\prepare-deployed-qualification.py prepare `
+  --releases data\releases --public-root eval `
+  --seed paper-lens-deployed-expert-v1 `
+  --output C:\private\paper-lens-deployed-expert-v1
+
+# Auditable rehearsal only; it cannot freeze as a production cohort.
+uv run python tools\prepare-deployed-qualification.py prepare `
+  --releases data\releases --public-root eval `
+  --seed paper-lens-deployed-expert-v1-rehearsal `
+  --answerable 1 --table-numeric 1 --unanswerable 1 `
+  --output C:\private\paper-lens-deployed-expert-rehearsal
+```
+
+Each packet contains the exact paper metadata, extraction report, page/block
+provenance, chunk text and chunk hash. Two primary annotators must complete
+source-only submissions independently. A third identity, distinct from both,
+must bind both annotation hashes and adjudicate a final label. The tool records
+the supplied identities and expertise but does **not** authenticate them; this
+is explicit provenance, not fabricated expert sign-off. Paper Lens answers,
+review output and evaluation outcomes are forbidden authoring inputs.
+
+After all 120 packets have two annotations and one adjudication, create a JSON
+settings file with `judge_model`, `confidence`, and every criterion required by
+`Protocol`; `pipeline`, `mode`, `model`, and `review_model`, if supplied, must
+equal the shipped defaults. Then freeze from a clean implementation tree:
+
+```powershell
+uv run python tools\prepare-deployed-qualification.py freeze `
+  --packet C:\private\paper-lens-deployed-expert-v1 `
+  --annotations C:\private\annotations `
+  --adjudications C:\private\adjudications `
+  --protocol-settings C:\private\protocol-settings.json `
+  --repository . --output C:\private\frozen-deployed-expert-v1
+
+uv run python tools\prepare-deployed-qualification.py verify `
+  --artifact C:\private\frozen-deployed-expert-v1
+```
+
+Freeze fails unless there are exactly 60 answerable cases (at least 20
+table/numeric) and 60 unanswerable cases, all source families are unique, public
+questions remain excluded, evidence is a literal substring of the named chunk,
+unanswerable reviewers covered every page and chunk, input hashes still match,
+the release is unchanged, and independent adjudication is complete. The frozen
+`cases.jsonl`, `manifest.json`, `protocol.json` and checksums are created only
+under the caller-specified output. The live evaluator verifies the exact
+release database/vector hashes rather than exporting or silently substituting a
+different corpus. Labels are never passed to `AnswerService`; only the frozen
+question and paper scope are used for a later candidate run.
+
 ## Fresh production-v4 cohort
 
 `production-v4` freezes original QASPER questions separately from programmatic

@@ -247,6 +247,112 @@ Service qualification and agent-quality evaluation remain separate records.
 Passing transport and operations checks does not override a failed semantic
 quality gate. Live answer observations are retained under `eval\results`.
 
+## Run the bounded load and accounting gate
+
+The 61-check fixture proves container transport and restart behavior. Run the
+separate load gate on the intended service host to prove bounded admission under
+2x pressure and to reconcile every test request against `operations.sqlite`.
+Use dedicated principals and an isolated operations database. Configure
+`PAPER_LENS_ASK_PER_MINUTE` and `PAPER_LENS_ASK_PER_DAY` above `--max-requests`.
+
+The default reproducible path is self-contained and no-cost. It creates a
+synthetic BM25 corpus, disposable CA and localhost certificate, a loopback-only
+HTTPS OpenAI transport fixture, and a loopback-only HTTPS Paper Lens service.
+The provider reads each request, waits for the configured delay, and closes the
+TLS connection without a response. The production provider adapter therefore
+reports the designed application-level 503 while admission slots remain
+occupied. No external credentials, OS trust changes, ports outside loopback, or
+paid inference are used. The complete workspace, keys and servers are removed
+before the command returns.
+
+```powershell
+uv run --no-sync python tools\qualify-service-load.py `
+  --self-contained-fixture `
+  --concurrency 2 --queue-size 2 `
+  --duration 2 --max-requests 8 `
+  --fixture-delay 0.2 `
+  --target "local-ci-loopback-fixture" `
+  --output runtime\service-load-qualification.json
+```
+
+This is also the CI-safe smoke path and is covered end to end by
+`tests\test_operational_gates.py`. It requires PowerShell 7/.NET for the same
+disposable-certificate pattern used by `qualify-service.py`.
+
+Testing an already deployed service remains available as external mode. Point
+that service at an operator-owned fixture provider, or pass
+`--provider-class live --confirm-live-provider-load` only for an explicitly
+approved paid/live run. The one-call live-provider qualification below remains
+the connectivity gate.
+
+The harness opens exactly `2 * (concurrency + queue_size)` clients per wave,
+waits for the metrics schema and a successful quota-store write-lock probe
+before starting the load timer,
+stops launching work at the monotonic duration/request bound, and cancels any
+in-flight request at the duration deadline instead of waiting for its request
+timeout. A deadline cancellation is recorded and fails the gate rather than
+being treated as a designed service response. The gate accepts only designed
+2xx, 429 and 503 outcomes. It requires observed admission backpressure,
+then verifies exact per-principal quota deltas, one durable metrics row per
+response, status/route/principal identity, and unchanged healthy telemetry-loss
+counters. Its receipt includes per-request and percentile latency, local runner
+resources, supplied target-hardware metadata and all test limits.
+
+`--metrics-path` must be the same writable database used by the service and
+visible to the harness. For a container qualification, use an isolated bind
+mount rather than an opaque named volume. Do not share the dedicated test
+principals with other traffic during the run.
+
+External-service example:
+
+```powershell
+uv run --no-sync python tools\qualify-service-load.py `
+  --origin https://service-under-test.example `
+  --ca-file runtime\qualification-ca.pem `
+  --principal "load-a=PAPER_LENS_LOAD_TOKEN_A" `
+  --principal "load-b=PAPER_LENS_LOAD_TOKEN_B" `
+  --metrics-path runtime\target-service\operations.sqlite `
+  --concurrency 2 --queue-size 2 `
+  --duration 5 --max-requests 32 --metrics-rows 50000 `
+  --target "production-shape-linux-host" `
+  --resource "cpu=4 dedicated vCPU" `
+  --resource "memory=8 GiB" `
+  --output runtime\service-load-qualification.json
+```
+
+The target run still needs the actual deployment's CPU, memory, storage,
+network/TLS path and a service-owned fixture or approved live provider. Local
+ASGI tests prove deterministic accounting logic, not target-hardware latency,
+provider capacity or public routing.
+
+## Drill operations database backup and restore
+
+Daily quota, durable telemetry counters and request metrics all live in
+`operations.sqlite`; losing it resets budgets and operational evidence. The
+restore drill uses SQLite's online backup API for a consistent source snapshot,
+restores into an isolated destination, runs integrity checks, and compares the
+schema and every row of all three ledgers by a canonical SHA-256 digest.
+
+The source may remain online for the backup. The isolated restored path and
+backup must not be the active service path. Existing artifact paths are refused
+unless `--overwrite` is explicit. The receipt path must be distinct from the
+source, backup and restored database paths; an existing receipt is also refused
+unless `--overwrite` is explicit.
+
+```powershell
+uv run --no-sync python tools\drill-operations-backup.py `
+  --database runtime\target-service\operations.sqlite `
+  --backup runtime\operations-drill\operations.backup.sqlite `
+  --restored runtime\operations-drill\operations.restored.sqlite `
+  --output runtime\operations-drill\receipt.json
+```
+
+Retain the JSON receipt and protected backup according to the service recovery
+policy. For a real recovery, stop the single service process, preserve the
+damaged database, restore the verified backup to the configured path, and start
+the service. The drill intentionally restores to a separate file so routine
+qualification cannot overwrite production state.
+
 ## Qualify one live provider call
 
 Use the separate live-provider probe only with operator approval. It makes

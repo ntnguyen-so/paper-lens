@@ -130,6 +130,9 @@ test("fixture answer has keyboard-accessible citations, model receipt, and a 390
   await page.keyboard.press("Enter");
   await expect(page.locator("#answer")).toContainText(CLAIM);
   await expect(page.locator("#result-kind")).toHaveText("Citation IDs checked");
+  await expect(page.locator("#answer-caveat")).toBeVisible();
+  await expect(page.locator("#answer-caveat")).toHaveText("AI responses are drafts, not expert-verified conclusions. Verify every claim against its linked source(s) before use.");
+  await expect(page.locator("#notice")).toContainText("AI responses are drafts");
   await expect(page.locator("#result-heading")).toBeFocused();
   await expect(page.getByText("Witness quotes preserve exact source text.", { exact: false })).toBeVisible();
   expect(asks).toEqual([{ question: QUESTION, history: [], mode: "dense" }]);
@@ -170,6 +173,9 @@ test("fixture insufficient evidence is explicit and all four search modes need n
   }));
   await ask(page, "Compare an out-of-collection method.");
   await expect(page.locator("#result-kind")).toHaveText("Evidence insufficient");
+  await expect(page.locator("#answer-caveat")).toBeVisible();
+  await expect(page.locator("#answer-caveat")).toContainText("AI responses are drafts");
+  await expect(page.locator("#notice")).toContainText("verify every claim against its linked source(s) before use");
   await expect(page.locator("#answer")).toHaveText(missing);
   await expect(page.locator("#sources")).toHaveText("No matching evidence in this collection.");
   await expect(page.getByRole("link", { name: "Read source 1" })).toHaveCount(0);
@@ -310,6 +316,7 @@ test("answer surfaces partial and unknown extraction qualification and reset liv
   await expect(page.locator("#extraction-notice")).toContainText("does not establish that all relevant evidence was extracted");
   await page.getByRole("button", { name: "Reset conversation" }).click();
   await expect(page.locator("#extraction-notice")).toBeHidden();
+  await expect(page.locator("#answer-caveat")).toBeHidden();
 });
 
 test("rapid reset and resubmit ignores stale response and completes the fresh request", async ({ page }) => {

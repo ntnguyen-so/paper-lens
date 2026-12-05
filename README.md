@@ -111,7 +111,9 @@ single-instance service mode adds HTTPS enforcement, bearer/browser
 authentication, CSRF protection, bounded admission, persistent daily quotas and
 sanitized request metrics. Its provider uses service-owned credentials.
 [Operations](docs/06_OPERATIONS.md) covers configuration, release verification,
-rollback and the reproducible Docker qualification.
+rollback, the reproducible Docker qualification, a bounded 2x admission/load
+gate with a self-contained loopback HTTPS provider fixture, and an exact
+`operations.sqlite` backup/restore drill.
 
 ## Operational status
 
@@ -125,8 +127,9 @@ the Docker service qualification in one
 [GitHub Actions run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
 This establishes a reproducible production candidate, not a production-quality
 answering claim. Public service qualification still requires service-owned
-provider credentials, and answer quality still requires a new sealed cohort and
-independent expert review.
+provider credentials and a load receipt from the target hardware. Paid/live
+inference remains a separate opt-in probe. Answer quality still requires a new
+sealed cohort and independent expert review.
 
 ## Evaluation
 
