@@ -16,8 +16,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 TOOL_NAME = "paper-lens-qualification-archive"
-TOOL_VERSION = "1"
-SCHEMA = "paper-lens.qualification-archive/v1"
+TOOL_VERSION = "2"
+SCHEMA = "paper-lens.qualification-archive/v2"
 MANIFEST = "manifest.json"
 MANIFEST_DIGEST = "manifest.sha256"
 ROLES = ("run", "judge", "gate")
@@ -94,6 +94,32 @@ def _load_configuration(path: Path) -> dict[str, Any]:
             raise ValueError("candidate_config must be a JSON object")
         return candidate
     return value
+
+
+def _qualification_identity(candidate_config: Path, gate: Path) -> dict[str, Any]:
+    protocol = json.loads(candidate_config.read_text(encoding="utf-8"))
+    qualification = json.loads(gate.read_text(encoding="utf-8"))
+    if not isinstance(protocol, dict) or not isinstance(qualification, dict):
+        raise ValueError("Qualification protocol and gate output must be JSON objects")
+    protocol_mode = protocol.get("qualification_mode")
+    gate_mode = qualification.get("qualification_mode")
+    protocol_eligible = protocol.get("release_eligible")
+    gate_eligible = qualification.get("release_eligible")
+    gate_qualified = qualification.get("qualified")
+    return {
+        "protocol_mode": protocol_mode,
+        "protocol_release_eligible": protocol_eligible,
+        "gate_mode": gate_mode,
+        "gate_release_eligible": gate_eligible,
+        "gate_qualified": gate_qualified,
+        "release_eligible": (
+            protocol_mode == "human_release"
+            and protocol_eligible is True
+            and gate_mode == "human_release"
+            and gate_eligible is True
+            and gate_qualified is True
+        ),
+    }
 
 
 def _qualification_output(role: str, path: Path) -> tuple[str, list[tuple[Path, Path]]]:
@@ -200,13 +226,20 @@ def create_archive(
             *PurePosixPath(input_records["candidate_config"]["retained_files"][0]).parts
         )
         configuration = _load_configuration(retained_config)
+        retained_gate = output / "artifacts" / "gate" / "qualification.json"
+        qualification = _qualification_identity(retained_config, retained_gate)
         manifest = {
             "schema": SCHEMA,
             "tool": {"name": TOOL_NAME, "version": TOOL_VERSION},
             "created_at": created_at.isoformat().replace("+00:00", "Z"),
-            "release_eligible": repository_state["clean"] and not allow_dirty_non_release,
+            "release_eligible": (
+                repository_state["clean"]
+                and not allow_dirty_non_release
+                and qualification["release_eligible"]
+            ),
             "repository": repository_state,
             "candidate_configuration": configuration,
+            "qualification": qualification,
             "inputs": input_records,
             "artifacts": artifact_records,
         }
@@ -275,13 +308,14 @@ def verify_archive(archive: Path) -> dict[str, Any]:
     status = repository.get("status")
     clean = repository.get("clean")
     override = repository.get("non_release_override")
+    qualification = manifest.get("qualification")
     if (
         not isinstance(status, list)
         or not all(isinstance(line, str) for line in status)
         or not isinstance(clean, bool)
         or not isinstance(override, bool)
         or clean != (not status)
-        or manifest.get("release_eligible") != (clean and not override)
+        or not isinstance(qualification, dict)
     ):
         raise ValueError("Manifest repository cleanliness is inconsistent")
 
@@ -329,6 +363,15 @@ def verify_archive(archive: Path) -> dict[str, Any]:
         for name in names:
             if f"artifacts/{role}/{name}" not in retained_by_role[role]:
                 raise ValueError(f"Manifest is missing required {role} artifact: {name}")
+    retained_config = archive.joinpath(
+        *PurePosixPath(inputs["candidate_config"]["retained_files"][0]).parts
+    )
+    retained_gate = archive / "artifacts" / "gate" / "qualification.json"
+    expected_qualification = _qualification_identity(retained_config, retained_gate)
+    if qualification != expected_qualification or manifest.get("release_eligible") != (
+        clean and not override and expected_qualification["release_eligible"]
+    ):
+        raise ValueError("Manifest qualification eligibility is inconsistent")
 
     actual = set()
     for path in archive.rglob("*"):

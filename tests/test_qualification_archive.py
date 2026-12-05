@@ -45,10 +45,22 @@ def qualification_inputs(tmp_path):
     (judge / "manifest.json").write_text('{"judge": 1}\n', encoding="utf-8")
     (judge / "results.jsonl").write_text('{"case_id": "one", "score": 1}\n', encoding="utf-8")
     (judge / "summary.json").write_text('{"judged": 1}\n', encoding="utf-8")
-    (gate / "qualification.json").write_text('{"status": "passed"}\n', encoding="utf-8")
+    (gate / "qualification.json").write_text(
+        json.dumps(
+            {
+                "qualified": True,
+                "qualification_mode": "human_release",
+                "release_eligible": True,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     config.write_text(
         json.dumps(
             {
+                "qualification_mode": "human_release",
+                "release_eligible": True,
                 "candidate_config": {
                     "model": "candidate-model",
                     "pipeline": "adaptive",
@@ -100,6 +112,14 @@ def test_archive_records_git_configuration_and_hashes_every_retained_file(
     assert manifest["candidate_configuration"] == {
         "model": "candidate-model",
         "pipeline": "adaptive",
+    }
+    assert manifest["qualification"] == {
+        "protocol_mode": "human_release",
+        "protocol_release_eligible": True,
+        "gate_mode": "human_release",
+        "gate_release_eligible": True,
+        "gate_qualified": True,
+        "release_eligible": True,
     }
     assert {record["role"] for record in manifest["artifacts"]} == {
         "run",
@@ -158,6 +178,36 @@ def test_dirty_tree_requires_explicit_non_release_override(qualification_inputs,
     assert manifest["repository"]["status"] == [" M run/results.jsonl"]
     assert archive.verify_archive(output)["release_eligible"] is False
     assert git(repository, "status", "--porcelain=v1") == "M run/results.jsonl"
+
+
+def test_ai_rehearsal_archive_is_non_release_even_with_clean_tree(
+    qualification_inputs, tmp_path
+):
+    repository, _, _, gate, config = qualification_inputs
+    protocol = json.loads(config.read_text(encoding="utf-8"))
+    protocol.update({"qualification_mode": "ai_rehearsal", "release_eligible": False})
+    config.write_text(json.dumps(protocol) + "\n", encoding="utf-8")
+    (gate / "qualification.json").write_text(
+        json.dumps(
+            {
+                "qualified": False,
+                "qualification_mode": "ai_rehearsal",
+                "release_eligible": False,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    git(repository, "add", ".")
+    git(repository, "commit", "--quiet", "-m", "AI rehearsal evidence")
+
+    output = tmp_path / "ai-rehearsal"
+    manifest = create(qualification_inputs, output)
+
+    assert manifest["repository"]["clean"] is True
+    assert manifest["qualification"]["release_eligible"] is False
+    assert manifest["release_eligible"] is False
+    assert archive.verify_archive(output)["release_eligible"] is False
 
 
 def test_verification_rejects_artifact_and_manifest_tampering(qualification_inputs, tmp_path):
