@@ -281,6 +281,8 @@ class Metrics:
         self.failed = False
         self.thread: threading.Thread | None = None
         self.stop_at: float | None = None
+        self.initialized = threading.Event()
+        self._shutdown_requested = False
 
     @property
     def dropped(self) -> int:
@@ -378,7 +380,17 @@ class Metrics:
             )
 
     def start(self) -> None:
+        if self.thread is not None and self.thread.is_alive():
+            raise RuntimeError("Metrics worker is already running")
+        if self.thread is not None:
+            self._discard_buffered()
+            self.items = queue.Queue(self.config.metrics_queue)
+        self.stop_at = None
+        self._shutdown_requested = False
         self._accepting = True
+        self.initialized.clear()
+        with self._counter_lock:
+            self._storage_available = None
         self.thread = threading.Thread(target=self._run, name="paper-lens-metrics", daemon=True)
         self.thread.start()
 
@@ -415,10 +427,16 @@ class Metrics:
                     "CREATE TABLE IF NOT EXISTS operations_counters ("
                     "name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value >= 0))"
                 )
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS daily_asks (principal TEXT NOT NULL, "
+                    "day TEXT NOT NULL, used INTEGER NOT NULL CHECK(used >= 0), "
+                    "PRIMARY KEY(principal,day))"
+                )
                 self._load_counter_baseline(connection)
                 totals = self._write_counters(connection)
                 connection.commit()
                 self._mark_counters_persisted(totals)
+                self.initialized.set()
                 return connection
             except sqlite3.Error as error:
                 connection.close()
@@ -523,6 +541,7 @@ class Metrics:
                 connection.close()
 
     async def close(self) -> None:
+        self._shutdown_requested = True
         self._accepting = False
         if self.thread is not None and self.thread.is_alive():
             self.stop_at = time.monotonic() + 2
@@ -544,6 +563,8 @@ class Metrics:
         ) = self._counter_totals()
         with self._counter_lock:
             worker_available = self._storage_available
+        worker_alive = self.thread is not None and self.thread.is_alive()
+        worker_died = self.thread is not None and not worker_alive and not self._shutdown_requested
         result: dict[str, Any] = {
             "dropped": memory_dropped,
             "storage_write_failures": memory_storage_failures,
@@ -552,6 +573,7 @@ class Metrics:
                 self.failed or memory_storage_failures > 0 or memory_storage_unavailable > 0
             ),
             "storage_available": bool(worker_available),
+            "worker_alive": worker_alive,
             "buffered": self.items.qsize(),
             "groups": [],
         }
@@ -598,13 +620,17 @@ class Metrics:
                 result["storage_unavailable_events"],
                 counter_rows.get("request_metrics_storage_unavailable", 0),
             )
-            result["storage_available"] = (
-                worker_available
-                if self.thread is not None and worker_available is not None
-                else True
-            )
+            if self.thread is None:
+                result["storage_available"] = True
+            elif not worker_alive:
+                result["storage_available"] = False
+            elif worker_available is None:
+                result["storage_available"] = True
+            else:
+                result["storage_available"] = worker_available
             result["storage_failed"] = (
                 result["storage_failed"]
+                or worker_died
                 or result["storage_write_failures"] > 0
                 or result["storage_unavailable_events"] > 0
             )
@@ -675,48 +701,69 @@ class Operations:
         an unaccounted request. Metrics buffering is deliberately independent.
         """
         try:
+            if self.metrics.thread is not None and not self.metrics.initialized.wait(1.5):
+                raise TimeoutError("Operations storage did not initialize")
             self.config.metrics_path.parent.mkdir(parents=True, exist_ok=True)
-            with closing(sqlite3.connect(self.config.metrics_path, timeout=0.25)) as connection:
-                with connection:
-                    connection.execute("BEGIN IMMEDIATE")
-                    connection.execute(
-                        "CREATE TABLE IF NOT EXISTS daily_asks (principal TEXT NOT NULL, "
-                        "day TEXT NOT NULL, used INTEGER NOT NULL CHECK(used >= 0), "
-                        "PRIMARY KEY(principal,day))"
-                    )
-                    now = datetime.now(UTC)
-                    day = now.date().isoformat()
-                    identity = hashlib.sha256(principal.encode()).hexdigest()
-                    connection.execute(
-                        "INSERT INTO daily_asks(principal,day,used) VALUES(?,?,0) "
-                        "ON CONFLICT(principal,day) DO NOTHING",
-                        (identity, day),
-                    )
-                    updated = connection.execute(
-                        "UPDATE daily_asks SET used=used+1 WHERE principal=? AND day=? AND used<?",
-                        (identity, day, self.config.ask_per_day),
-                    )
-                    if updated.rowcount != 1:
-                        midnight = (now + timedelta(days=1)).replace(
-                            hour=0,
-                            minute=0,
-                            second=0,
-                            microsecond=0,
-                        )
-                        raise HTTPException(
-                            429,
-                            detail={
-                                "code": "daily_quota_exceeded",
-                                "message": "Daily allowance reached. Resets at UTC midnight.",
-                            },
-                            headers={
-                                "Retry-After": str(max(1, int((midnight - now).total_seconds())))
-                            },
-                        )
-                    connection.execute(
-                        "DELETE FROM daily_asks WHERE day<?",
-                        ((now.date() - timedelta(days=7)).isoformat(),),
-                    )
+            deadline = time.monotonic() + 1
+            while True:
+                try:
+                    with closing(
+                        sqlite3.connect(self.config.metrics_path, timeout=0.25)
+                    ) as connection:
+                        with connection:
+                            connection.execute("BEGIN IMMEDIATE")
+                            connection.execute(
+                                "CREATE TABLE IF NOT EXISTS daily_asks (principal TEXT NOT NULL, "
+                                "day TEXT NOT NULL, used INTEGER NOT NULL CHECK(used >= 0), "
+                                "PRIMARY KEY(principal,day))"
+                            )
+                            now = datetime.now(UTC)
+                            day = now.date().isoformat()
+                            identity = hashlib.sha256(principal.encode()).hexdigest()
+                            connection.execute(
+                                "INSERT INTO daily_asks(principal,day,used) VALUES(?,?,0) "
+                                "ON CONFLICT(principal,day) DO NOTHING",
+                                (identity, day),
+                            )
+                            updated = connection.execute(
+                                "UPDATE daily_asks SET used=used+1 "
+                                "WHERE principal=? AND day=? AND used<?",
+                                (identity, day, self.config.ask_per_day),
+                            )
+                            if updated.rowcount != 1:
+                                midnight = (now + timedelta(days=1)).replace(
+                                    hour=0,
+                                    minute=0,
+                                    second=0,
+                                    microsecond=0,
+                                )
+                                raise HTTPException(
+                                    429,
+                                    detail={
+                                        "code": "daily_quota_exceeded",
+                                        "message": (
+                                            "Daily allowance reached. Resets at UTC midnight."
+                                        ),
+                                    },
+                                    headers={
+                                        "Retry-After": str(
+                                            max(1, int((midnight - now).total_seconds()))
+                                        )
+                                    },
+                                )
+                            connection.execute(
+                                "DELETE FROM daily_asks WHERE day<?",
+                                ((now.date() - timedelta(days=7)).isoformat(),),
+                            )
+                    return
+                except sqlite3.Error as error:
+                    busy = getattr(error, "sqlite_errorcode", 0) & 255
+                    if (
+                        busy not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
+                        or time.monotonic() >= deadline
+                    ):
+                        raise
+                    time.sleep(0.01)
         except (OSError, sqlite3.Error) as error:
             logger.error(
                 json.dumps(

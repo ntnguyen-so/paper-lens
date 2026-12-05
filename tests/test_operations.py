@@ -375,6 +375,101 @@ async def test_daily_allowance_is_atomic_for_concurrent_reservations(tmp_path):
     )
 
 
+async def test_immediate_first_ask_waits_for_operations_storage_startup(tmp_path, monkeypatch):
+    config = configuration(tmp_path)
+    service = FakeService()
+    initialize = Metrics._initialize
+    initializing = threading.Event()
+    release = threading.Event()
+
+    def delayed_initialize(metrics):
+        initializing.set()
+        assert release.wait(5)
+        return initialize(metrics)
+
+    monkeypatch.setattr(Metrics, "_initialize", delayed_initialize)
+    app = create_app(
+        tmp_path / "corpus.sqlite",
+        index=FakeIndex(),
+        service=service,
+        settings=config,
+    )
+    async with app.router.lifespan_context(app):
+        assert await asyncio.to_thread(initializing.wait, 2)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=ORIGIN,
+        ) as client:
+            request = asyncio.create_task(
+                client.post("/api/ask", json={"question": "first"}, headers=headers())
+            )
+            try:
+                await asyncio.sleep(0.05)
+                assert not request.done()
+                assert service.calls == []
+            finally:
+                release.set()
+            response = await asyncio.wait_for(request, 2)
+
+    assert response.status_code == 200
+    assert service.calls
+    with sqlite3.connect(config.metrics_path) as connection:
+        assert connection.execute("SELECT SUM(used) FROM daily_asks").fetchone() == (1,)
+
+
+async def test_repeated_lifespan_resets_metrics_shutdown_and_reports_worker_death(tmp_path):
+    config = configuration(tmp_path)
+    app = create_app(
+        tmp_path / "corpus.sqlite",
+        index=FakeIndex(),
+        service=FakeService(),
+        settings=config,
+    )
+    operations = app.state.operations
+
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=ORIGIN,
+        ) as client:
+            assert (
+                await client.post("/api/ask", json={"question": "first"}, headers=headers())
+            ).status_code == 200
+        first_thread = operations.metrics.thread
+        assert first_thread is not None and first_thread.is_alive()
+
+    old_deadline = operations.metrics.stop_at
+    assert old_deadline is not None
+    await asyncio.sleep(max(0, old_deadline - time.monotonic()) + 0.05)
+
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url=ORIGIN,
+        ) as client:
+            assert (
+                await client.post("/api/ask", json={"question": "second"}, headers=headers())
+            ).status_code == 200
+        restarted_thread = operations.metrics.thread
+        assert restarted_thread is not None and restarted_thread is not first_thread
+        assert restarted_thread.is_alive()
+        assert operations.metrics.stop_at is None
+        running = operations.metrics.snapshot()
+        assert running["worker_alive"] is True
+        assert running["storage_available"] is True
+
+        operations.metrics.stop_at = time.monotonic()
+        for _ in range(100):
+            if not restarted_thread.is_alive():
+                break
+            await asyncio.sleep(0.01)
+        assert not restarted_thread.is_alive()
+        stopped = operations.metrics.snapshot()
+        assert stopped["worker_alive"] is False
+        assert stopped["storage_available"] is False
+        assert stopped["storage_failed"] is True
+
+
 def test_daily_allowance_resets_only_at_utc_day_boundary(tmp_path, monkeypatch):
     class Clock:
         now_value = datetime(2026, 12, 2, 23, 59, tzinfo=UTC)
