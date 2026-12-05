@@ -112,6 +112,10 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "fixed-count identity question" in SYSTEM
     assert "major components" in SYSTEM
     assert "directly supported architectures or mechanisms" in SYSTEM
+    assert "count the base entity as the first row" in SYSTEM
+    assert "abstain rather than shifting values by one row" in SYSTEM
+    assert "count the base entity as the first row" in REVIEW_SYSTEM
+    assert "reject the answer rather than shifting values by one row" in REVIEW_SYSTEM
 
 
 @pytest.fixture

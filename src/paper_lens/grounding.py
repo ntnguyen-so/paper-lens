@@ -135,6 +135,10 @@ is supplied, return revised with an explicit issue and add its citation and quot
 otherwise remove the unnecessary name or mark the claim unsupported.
 Respect extraction warnings: unqualified table layout cannot establish row/column
 associations. Other clear text on the supplied pages may still support an answer.
+For a flattened table row that names an unmodified base entity before "w/" variants,
+count the base entity as the first row and align each later numeric group to the
+corresponding variant. Reconcile row-label count, metric-column count and numeric-group
+count exactly; reject the answer rather than shifting values by one row.
 Return decision supported if the draft is already correct, including a justified
 abstention; preserve its status, claim text, citation IDs and short_answer unchanged.
 Preserve missing_evidence for answered drafts; an abstention's gap may be reworded.

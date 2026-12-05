@@ -132,6 +132,10 @@ support the reported comparison without qualifying what the rest of the paper la
 Extraction warnings describe uncertainty on the supplied pages. When table
 layout is unqualified, explain that gap instead of inferring row/column associations.
 Partial extraction elsewhere in a paper does not invalidate clear evidence here.
+For a flattened table row that names an unmodified base entity before "w/" variants,
+count the base entity as the first row and align each later numeric group to the
+corresponding variant. Reconcile row-label count, metric-column count and numeric-group
+count exactly; abstain rather than shifting values by one row.
 If the evidence cannot answer the question, return status insufficient_evidence,
 an empty claims list and a specific missing_evidence explanation.
 Otherwise return status answered and at least one concise claim with citations.
