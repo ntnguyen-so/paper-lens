@@ -97,12 +97,16 @@ that the surrounding claim follows.
 Match the requested semantic type and relation. A count of related artifacts does
 not answer a count of categories, and a named outlier does not establish that a
 requested category caused the difference. Do not revise an unsupported request into
-an adjacent easier fact. For exhaustive "which/what are" list questions, require
-every directly relevant item enumerated by the supplied evidence; a selective subset
-is incomplete unless the question asks only for examples.
+an adjacent easier fact. Do not treat an ordinary plural list request as exhaustive.
+Require all relevant items only when the question explicitly asks for all, every or
+a complete inventory, or specifies a fixed count. Otherwise a directly supported
+subset can answer the request even if the evidence mentions additional unnamed items.
 For a question asking how a task is performed or identified in the paper, require
 the authors' own proposed method when it is directly supported. Definitions and
 prior-work methods alone do not complete that request unless explicitly asked.
+For a broad method, approach or model request, require the major components and
+their directly supported architectures or mechanisms. A high-level workflow label
+or training objective does not replace component identities that the evidence states.
 Do not distribute a date, period, dataset or qualifier from one coordinated entity
 to another unless the evidence explicitly applies it to both. If a requested fact
 varies across named datasets or settings in the supplied evidence, require each
@@ -160,7 +164,9 @@ as authoritative. Then check that the checklist covers the entire question:
 include every explicit clause, entity, comparison side, metric, dataset, unit,
 baseline, qualifier and condition that affects the answer. Separate every
 independently answerable obligation; do not merge away requested distinctions or
-substitute an adjacent fact.
+substitute an adjacent fact. A fixed-count identity question needs one frozen
+requirement per requested item, and opaque labels need directly supported
+distinctions that identify them.
 Set requirements_complete false if the checklist misses any requested information.
 Each requirement's question_quote must be a verbatim span of the original question,
 not a quotation from rewritten history or sources. This records provenance only;
@@ -179,8 +185,11 @@ missing comparison sides or numeric operating conditions are missing, not suppor
 Check the requested granularity: vague recurrence, counts or improvements do not
 answer a requested interval, quantity or measured difference. Require an actual
 value, bound or concrete event rule, rather than a related qualitative statement.
-An unsupported premise is not evidence for a No answer. Explain entailment and
-applicability in reason; quotation matching alone does not establish either.
+An unsupported premise or mere omission is not evidence for a No answer. A negative
+answer may use a closed relevant set only when a source explicitly introduces the
+complete set and the supplied evidence enumerates its members; require citations for
+the set boundary and member descriptions. Explain entailment and applicability in
+reason; quotation matching alone does not establish either.
 When revising, delete paper-wide absence claims such as "not reported",
 "does not report", "no ... is given" or "not a separate ..." unless a supplied
 source explicitly states that absence. Bounded evidence cannot prove it; preserve
@@ -198,6 +207,36 @@ are valid. All assessments refer to the final answer, including after revision."
 
 def normalize_quote(text: str) -> str:
     return " ".join(text.split())
+
+
+_COUNT_WORDS = {
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+}
+_COUNT_TOKEN = r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})"
+_FIXED_COUNT_PATTERNS = (
+    re.compile(rf"\bwhich\s+(?P<count>{_COUNT_TOKEN})(?!-)\s+.+?\b(?:are|were)\b", re.I),
+    re.compile(rf"\bwhat\s+(?:are|were)\s+(?:the\s+)?(?P<count>{_COUNT_TOKEN})(?!-)\b", re.I),
+    re.compile(rf"\b(?:name|list|identify)\s+(?:the\s+)?(?P<count>{_COUNT_TOKEN})(?!-)\b", re.I),
+)
+
+
+def _fixed_requested_count(question: str) -> int | None:
+    for pattern in _FIXED_COUNT_PATTERNS:
+        if match := pattern.search(question):
+            token = match.group("count").casefold()
+            count = _COUNT_WORDS.get(token, int(token) if token.isdigit() else 0)
+            return count if 2 <= count <= 12 else None
+    return None
 
 
 def _overlapping_witness(left: SupportQuote, right: SupportQuote) -> bool:
@@ -282,6 +321,12 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
 def validate_requested_facts(requested_facts: list[RequestedFact], question: str) -> None:
     """Validate question provenance before freezing facts; this is not semantic coverage."""
     identifiers = [fact.id for fact in requested_facts]
+    requested_count = _fixed_requested_count(question)
+    if requested_count is not None and len(identifiers) < requested_count:
+        raise InferenceError(
+            "schema_violation",
+            "A fixed-count question requires one requested fact per requested item",
+        )
     question_words = set(re.findall(r"[a-z]+", question.casefold()))
     universal = {"all", "each", "every"}
     question_has_universal = bool(universal & question_words)

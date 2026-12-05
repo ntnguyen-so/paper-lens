@@ -261,6 +261,25 @@ def test_equivalent_universal_quantifiers_preserve_question_scope():
     validate_requested_facts(facts, "Compare all baselines by test accuracy")
 
 
+def test_fixed_count_question_requires_one_fact_per_requested_item():
+    question = "Which three systems were analyzed?"
+    fact = RequestedFact(
+        id="systems",
+        question_quote=question,
+        request=question,
+        conditions=[],
+    )
+    with pytest.raises(InferenceError) as failed:
+        validate_requested_facts([fact], question)
+    assert failed.value.code == "schema_violation"
+    assert "fixed-count" in str(failed.value)
+
+    validate_requested_facts(
+        [fact.model_copy(update={"id": f"system-{index}"}) for index in range(1, 4)],
+        question,
+    )
+
+
 @pytest.mark.parametrize(
     ("requested", "conditions", "reason"),
     [
@@ -652,6 +671,11 @@ def test_review_contract_requires_claim_local_support_for_proper_names():
     assert "authoritative short-answer check" in REVIEW_SYSTEM
     assert "Do not revise an unsupported request" in REVIEW_SYSTEM
     assert "a selective subset" in REVIEW_SYSTEM
+    assert "ordinary plural list request" in REVIEW_SYSTEM
+    assert "closed relevant set" in REVIEW_SYSTEM
+    assert "fixed-count identity question" in REVIEW_SYSTEM
+    assert "major components" in REVIEW_SYSTEM
+    assert "directly supported architectures or mechanisms" in REVIEW_SYSTEM
 
 
 def test_revised_factual_change_still_requires_explicit_issues(source):

@@ -12,11 +12,12 @@ import numpy as np
 import pytest
 
 from paper_lens.ingest import save_paper
-from paper_lens.models import Chunk, Paper
+from paper_lens.models import Chunk, Paper, SearchHit
 from paper_lens.retrieval import (
     QUERY_PREFIX,
     IndexUnavailable,
     RetrievalIndex,
+    _expand_scoped_dense_context,
     build_embeddings,
     connect,
     embedding_text,
@@ -444,6 +445,89 @@ def test_scoped_dense_uses_extra_context_slots_for_same_section_neighbors(corpus
     assert expanded.trace["context_expansion"]["promoted_ids"] == ["section-neighbor"]
     assert unscoped.trace["context_expansion"] is None
     assert all(hit.chunk.paper_id == "p1" for hit in expanded.hits)
+
+
+def test_scoped_dense_context_matches_concepts_and_covers_section_outline():
+    chunks = [
+        Chunk(
+            id=f"direct-{number}",
+            paper_id="paper",
+            title="Paper",
+            text=f"Direct result {number}.",
+            section=("The Background" if number == 0 else f"Results {number}") + " / paragraph 1",
+            source_url="https://example.org/paper",
+        )
+        for number in range(8)
+    ]
+    chunks.extend(
+        [
+            Chunk(
+                id="model",
+                paper_id="paper",
+                title="Paper",
+                text="Model overview.",
+                section="Model / paragraph 9",
+                source_url="https://example.org/paper",
+            ),
+            Chunk(
+                id="extractor",
+                paper_id="paper",
+                title="Paper",
+                text="Extractor details.",
+                section="Model ::: Extractor / paragraph 10",
+                source_url="https://example.org/paper",
+            ),
+            Chunk(
+                id="decoder",
+                paper_id="paper",
+                title="Paper",
+                text="Decoder details.",
+                section="Model ::: Extractor ::: Decoder / paragraph 11",
+                source_url="https://example.org/paper",
+            ),
+            Chunk(
+                id="abstractor",
+                paper_id="paper",
+                title="Paper",
+                text="Abstractor details.",
+                section="Model ::: Abstractor / paragraph 12",
+                source_url="https://example.org/paper",
+            ),
+            Chunk(
+                id="background-detail",
+                paper_id="paper",
+                title="Paper",
+                text="Unrelated background detail.",
+                section="The Background / paragraph 13",
+                source_url="https://example.org/paper",
+            ),
+        ]
+    )
+    reading_order = {chunk.id: position for position, chunk in enumerate(chunks)}
+    scores = {chunk.id: 1 - position / 100 for position, chunk in enumerate(chunks)}
+    ranking = [
+        SearchHit(
+            chunk=chunk,
+            score=scores[chunk.id],
+            scores={"dense": scores[chunk.id]},
+            reading_order=reading_order[chunk.id],
+        )
+        for chunk in chunks
+    ]
+
+    expanded, trace = _expand_scoped_dense_context(
+        ranking,
+        query="What's the method used here?",
+        selected={chunk.id: chunk for chunk in chunks},
+        reading_order=reading_order,
+        dense_scores=scores,
+        candidate_limit=16,
+    )
+
+    assert [hit.chunk.id for hit in expanded[:8]] == [f"direct-{number}" for number in range(8)]
+    assert {"model", "extractor", "decoder", "abstractor"} <= {hit.chunk.id for hit in expanded[8:]}
+    assert trace["matched_roots"] == ["model"]
+    assert "background-detail" not in trace["promoted_ids"]
 
 
 def test_corpus_change_during_reranking_is_rejected(corpus):

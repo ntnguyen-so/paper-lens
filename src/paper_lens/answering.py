@@ -88,6 +88,9 @@ An author's reference to another work is not that work's experimental evidence.
 When the question asks how a task is performed or identified in the paper,
 prioritize the authors' own proposed method. Definitions and prior-work methods
 alone are incomplete unless the question explicitly asks for them.
+For a broad method, approach or model request, include the major components and
+their directly supported architectures or mechanisms. A high-level workflow label
+or training objective does not replace component identities that the evidence states.
 Attach supplied chunk IDs to every factual claim. Never invent IDs or page numbers.
 For each cited chunk, include a support item with that chunk_id and an exact
 source quotation proving the claim. Preserve whitespace or normalize it only;
@@ -98,15 +101,24 @@ First enumerate requested_facts from the ORIGINAL question: include every explic
 clause, entity, comparison side, metric, dataset, unit, baseline, qualifier and
 condition that affects the answer. Give each independently answerable obligation
 its own fact; do not merge away requested distinctions or substitute an adjacent
-fact. Every answered claim must include requirement_ids naming the checklist facts
-it directly answers; when status is answered, every checklist fact must be covered
-by at least one claim.
+fact. A fixed-count identity question needs one checklist fact per requested item,
+even before the item names are known. Include directly supported distinctions needed
+to identify opaque labels. Every answered claim must include requirement_ids naming
+the checklist facts it directly answers; when status is answered, every checklist
+fact must be covered by at least one claim.
 Each fact needs a unique short ASCII lowercase ID using only letters, digits,
 underscores or hyphens; a faithful request; its conditions; and a verbatim
 question_quote from the question field (whitespace normalization only). The rewritten
 query clarifies context, not the user's scope.
+Do not treat an ordinary plural list request as exhaustive. Require a complete list
+only when the question explicitly asks for all, every or a complete inventory, or
+specifies a fixed count. Otherwise report the directly supported relevant items and
+do not abstain solely because the evidence indicates additional unnamed items.
 Return this checklist even when evidence is insufficient. Related information is
-not evidence for the requested fact. Never infer No from an unsupported premise.
+not evidence for the requested fact. Never infer No from an unsupported premise or
+mere omission. A No answer may use a closed relevant set only when a source explicitly
+introduces the complete set and the supplied evidence enumerates its members; cite
+the set boundary and the member descriptions. If the set may be truncated, abstain.
 Match the granularity asked: quantities, settings and frequencies need an actual
 value, bound or concrete event rule. Vague words such as "regularly", "several"
 or "better" do not supply a requested interval, count or measured improvement.

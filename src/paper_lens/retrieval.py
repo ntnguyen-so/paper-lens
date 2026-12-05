@@ -48,7 +48,52 @@ RERANKER_FILES = (
     "special_tokens_map.json",
 )
 CONTEXT_DIRECT_LIMIT = 8
-CONTEXT_NEIGHBOR_RADIUS = 2
+CONTEXT_EXPANSION_LIMIT = 8
+_RETRIEVAL_STOPWORDS = {
+    "and",
+    "are",
+    "based",
+    "did",
+    "does",
+    "for",
+    "from",
+    "has",
+    "have",
+    "here",
+    "how",
+    "into",
+    "that",
+    "the",
+    "their",
+    "they",
+    "this",
+    "used",
+    "using",
+    "was",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "why",
+    "with",
+}
+_RETRIEVAL_TERM_ALIASES = {
+    "approach": "method",
+    "approaches": "method",
+    "architecture": "method",
+    "architectures": "method",
+    "baseline": "comparison",
+    "baselines": "comparison",
+    "compare": "comparison",
+    "compared": "comparison",
+    "comparisons": "comparison",
+    "model": "method",
+    "models": "method",
+    "system": "method",
+    "systems": "method",
+}
 
 
 class IndexUnavailable(RuntimeError):
@@ -306,10 +351,14 @@ def _section_key(chunk: Chunk) -> str:
 
 def _retrieval_terms(text: str) -> set[str]:
     return {
-        re.sub(r"s$", "", term)
+        _RETRIEVAL_TERM_ALIASES.get(term, re.sub(r"s$", "", term))
         for term in re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
-        if len(term) > 2
+        if len(term) > 2 and term not in _RETRIEVAL_STOPWORDS
     }
+
+
+def _section_root(chunk: Chunk) -> str:
+    return _section_key(chunk).split(" ::: ", 1)[0]
 
 
 def _expand_scoped_dense_context(
@@ -321,45 +370,85 @@ def _expand_scoped_dense_context(
     dense_scores: dict[str, float],
     candidate_limit: int,
 ) -> tuple[list[SearchHit], dict]:
-    """Use the scoped context budget for nearby passages without changing the top eight."""
+    """Use extra scoped slots for query-matched section continuity and outline coverage."""
     if len(result) <= CONTEXT_DIRECT_LIMIT or candidate_limit <= CONTEXT_DIRECT_LIMIT:
         return result, {}
-    positions = {
-        reading_order[chunk.id]: chunk for chunk in selected.values() if chunk.id in reading_order
-    }
+    ordered_chunks = sorted(
+        (chunk for chunk in selected.values() if chunk.id in reading_order),
+        key=lambda chunk: reading_order[chunk.id],
+    )
+    chunks_by_section: dict[str, list[Chunk]] = {}
+    chunks_by_root: dict[str, list[Chunk]] = {}
+    for chunk in ordered_chunks:
+        chunks_by_section.setdefault(_section_key(chunk), []).append(chunk)
+        chunks_by_root.setdefault(_section_root(chunk), []).append(chunk)
     original_ids = [hit.chunk.id for hit in result]
     expanded = [hit.model_copy(deep=True) for hit in result[:CONTEXT_DIRECT_LIMIT]]
     included = {hit.chunk.id for hit in expanded}
     promoted: list[str] = []
     query_terms = _retrieval_terms(query)
-    for distance in range(1, CONTEXT_NEIGHBOR_RADIUS + 1):
-        for anchor in result[:CONTEXT_DIRECT_LIMIT]:
-            position = reading_order.get(anchor.chunk.id)
-            if position is None:
-                continue
-            section = _section_key(anchor.chunk)
-            if not (_retrieval_terms(section) & query_terms):
-                continue
-            for neighbor_position in (position - distance, position + distance):
-                chunk = positions.get(neighbor_position)
-                if chunk is None or chunk.id in included or _section_key(chunk) != section:
-                    continue
-                expanded.append(
-                    SearchHit(
-                        chunk=chunk,
-                        score=dense_scores[chunk.id],
-                        scores={"dense": dense_scores[chunk.id]},
-                        reading_order=neighbor_position,
-                    )
-                )
-                included.add(chunk.id)
-                promoted.append(chunk.id)
-                if len(expanded) >= candidate_limit:
-                    break
-            if len(expanded) >= candidate_limit:
+    expansion_limit = min(candidate_limit, CONTEXT_DIRECT_LIMIT + CONTEXT_EXPANSION_LIMIT)
+    anchors = [
+        hit
+        for hit in result
+        if _retrieval_terms(_section_key(hit.chunk)) & query_terms and hit.chunk.id in reading_order
+    ]
+
+    def add(chunk: Chunk) -> bool:
+        if chunk.id in included:
+            return False
+        expanded.append(
+            SearchHit(
+                chunk=chunk,
+                score=dense_scores[chunk.id],
+                scores={"dense": dense_scores[chunk.id]},
+                reading_order=reading_order[chunk.id],
+            )
+        )
+        included.add(chunk.id)
+        promoted.append(chunk.id)
+        return len(expanded) >= expansion_limit
+
+    matched_sections: list[str] = []
+    for anchor in anchors:
+        section = _section_key(anchor.chunk)
+        if section not in matched_sections:
+            matched_sections.append(section)
+        anchor_position = reading_order[anchor.chunk.id]
+        for chunk in sorted(
+            chunks_by_section.get(section, []),
+            key=lambda chunk: (
+                abs(reading_order[chunk.id] - anchor_position),
+                reading_order[chunk.id],
+            ),
+        ):
+            if add(chunk):
                 break
-        if len(expanded) >= candidate_limit:
+        if len(expanded) >= expansion_limit:
             break
+
+    matched_roots: list[str] = []
+    if len(expanded) < expansion_limit:
+        result_ranks = {hit.chunk.id: rank for rank, hit in enumerate(result, 1)}
+        for anchor in anchors:
+            root = _section_root(anchor.chunk)
+            if root in matched_roots:
+                continue
+            matched_roots.append(root)
+            sections: dict[str, list[Chunk]] = {}
+            for chunk in chunks_by_root.get(root, []):
+                sections.setdefault(_section_key(chunk), []).append(chunk)
+            for section_chunks in sorted(
+                sections.values(),
+                key=lambda chunks: min(
+                    (result_ranks.get(chunk.id, candidate_limit + 1) for chunk in chunks),
+                    default=candidate_limit + 1,
+                ),
+            ):
+                if add(section_chunks[0]):
+                    break
+            if len(expanded) >= expansion_limit:
+                break
     for hit in result[CONTEXT_DIRECT_LIMIT:]:
         if hit.chunk.id not in included:
             expanded.append(hit.model_copy(deep=True))
@@ -373,9 +462,11 @@ def _expand_scoped_dense_context(
         hit.score = contextual_score
     expanded_ids = {hit.chunk.id for hit in expanded}
     return expanded, {
-        "policy": "single_scoped_paper_query_matched_section_neighbors",
+        "policy": "single_scoped_paper_query_matched_section_outline",
         "direct_limit": CONTEXT_DIRECT_LIMIT,
-        "neighbor_radius": CONTEXT_NEIGHBOR_RADIUS,
+        "expansion_limit": CONTEXT_EXPANSION_LIMIT,
+        "matched_sections": matched_sections,
+        "matched_roots": matched_roots,
         "promoted_ids": promoted,
         "displaced_ids": [chunk_id for chunk_id in original_ids if chunk_id not in expanded_ids],
     }

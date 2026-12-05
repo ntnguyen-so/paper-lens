@@ -107,6 +107,11 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "prioritize the authors' own proposed method" in SYSTEM
     assert "relationship between X and the reported measure" in SYSTEM
     assert "condition or qualification absent from the claims" in SYSTEM
+    assert "ordinary plural list request" in SYSTEM
+    assert "closed relevant set" in SYSTEM
+    assert "fixed-count identity question" in SYSTEM
+    assert "major components" in SYSTEM
+    assert "directly supported architectures or mechanisms" in SYSTEM
 
 
 @pytest.fixture
@@ -407,6 +412,60 @@ async def test_invalid_support_repair_explains_the_exact_set_invariant(hit):
     assert feedback["error_code"] == "invalid_support"
     assert "citations and support chunk_id values must be identical sets" in feedback["instruction"]
     assert result.answer.status == "answered"
+
+
+async def test_fixed_count_question_repairs_a_merged_checklist(hit):
+    question = "Which three systems were analyzed?"
+    source = hit.model_copy(
+        update={
+            "chunk": hit.chunk.model_copy(
+                update={"text": "The analyzed systems were S1, S2, and S3."}
+            )
+        }
+    )
+    one_fact = {
+        "status": "answered",
+        "short_answer": "S1, S2, and S3.",
+        "requested_facts": [
+            {
+                "id": "systems",
+                "question_quote": question,
+                "request": question,
+                "conditions": [],
+            }
+        ],
+        "claims": [
+            {
+                "text": "The analyzed systems were S1, S2, and S3.",
+                "citations": ["chunk-1"],
+                "requirement_ids": ["systems"],
+            }
+        ],
+    }
+    repaired = copy.deepcopy(one_fact)
+    repaired["requested_facts"] = [
+        {
+            "id": f"system-{index}",
+            "question_quote": question,
+            "request": f"Identify analyzed system {index}.",
+            "conditions": [],
+        }
+        for index in range(1, 4)
+    ]
+    repaired["claims"][0]["requirement_ids"] = [fact["id"] for fact in repaired["requested_facts"]]
+    provider = Provider([one_fact, repaired])
+
+    result = await AnswerService(Index([source]), provider).answer(question)
+
+    feedback = json.loads(provider.requests[1].user)["validation_feedback"]
+    assert feedback["error_code"] == "schema_violation"
+    assert "fixed-count" in feedback["error_message"]
+    assert result.answer.status == "answered"
+    assert [call["phase"] for call in result.receipt["calls"]] == [
+        "answer",
+        "answer_repair",
+        "review",
+    ]
 
 
 async def test_partial_requested_fact_certificate_fails_closed(hit):
