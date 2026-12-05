@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import httpx
+import pytest
 from test_app import RESULT, FakeIndex
 
 from paper_lens import service_provider
@@ -16,7 +17,9 @@ from paper_lens.app import create_app
 from paper_lens.operational_gates import (
     LoadGateConfig,
     PrincipalCredential,
+    SourceControlError,
     capture_operations_state,
+    operational_gate_provenance,
     run_load_gate,
     run_restore_drill,
     run_self_contained_load_fixture,
@@ -27,6 +30,61 @@ ORIGIN = "https://papers.example.org"
 ALICE = "a" * 40
 BOB = "b" * 40
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def git(repository: Path, *arguments: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(repository), *arguments],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def clean_git_repository(path: Path) -> str:
+    path.mkdir()
+    git(path, "init", "--quiet")
+    git(path, "config", "user.email", "fixture@example.org")
+    git(path, "config", "user.name", "Fixture")
+    (path / "tracked.txt").write_text("clean\n", encoding="utf-8")
+    git(path, "add", "tracked.txt")
+    git(path, "commit", "--quiet", "-m", "fixture")
+    return git(path, "rev-parse", "HEAD")
+
+
+def test_operational_gate_provenance_clean_dirty_and_override(tmp_path):
+    repository = tmp_path / "repository"
+    commit = clean_git_repository(repository)
+
+    clean = operational_gate_provenance(repository, "fixture-tool")
+
+    assert clean["tool"] == {"name": "fixture-tool", "version": "1.0"}
+    assert clean["source_control"]["commit"] == commit
+    assert clean["source_control"]["repository_root"] == str(repository.resolve())
+    assert clean["source_control"]["tree_status"] == []
+    assert clean["source_control"]["clean"] is True
+    assert clean["qualification_mode"] == "release"
+    assert clean["release_eligible"] is True
+
+    (repository / "tracked.txt").write_text("dirty\n", encoding="utf-8")
+    with pytest.raises(SourceControlError, match="tree is dirty"):
+        operational_gate_provenance(repository, "fixture-tool")
+
+    dirty = operational_gate_provenance(
+        repository,
+        "fixture-tool",
+        allow_dirty_non_release=True,
+    )
+    assert dirty["source_control"]["commit"] == commit
+    assert dirty["source_control"]["clean"] is False
+    assert dirty["source_control"]["tree_status"]
+    assert dirty["qualification_mode"] == "non-release"
+    assert dirty["release_eligible"] is False
+    assert dirty["dirty_override_used"] is True
+
+    with pytest.raises(SourceControlError, match="identity is unavailable"):
+        operational_gate_provenance(tmp_path / "not-a-repository", "fixture-tool")
 
 
 async def test_load_gate_applies_two_x_pressure_and_reconciles_exactly(tmp_path):
@@ -263,6 +321,7 @@ def test_operations_backup_restore_drill_recovers_all_ledgers_exactly(tmp_path):
             "--output",
             str(receipt_path),
             "--overwrite",
+            "--allow-dirty-non-release",
         ],
         cwd=ROOT,
         capture_output=True,
@@ -270,7 +329,12 @@ def test_operations_backup_restore_drill_recovers_all_ledgers_exactly(tmp_path):
         check=False,
     )
     assert command.returncode == 0, command.stderr
-    assert json.loads(receipt_path.read_text(encoding="utf-8"))["status"] == "passed"
+    written = json.loads(receipt_path.read_text(encoding="utf-8"))
+    assert written["status"] == "passed"
+    assert len(written["source_control"]["commit"]) >= 40
+    assert written["tool"] == {"name": "drill-operations-backup", "version": "1.0"}
+    assert written["qualification_mode"] == "non-release"
+    assert written["release_eligible"] is False
 
 
 def test_restore_drill_rejects_receipt_path_collisions_and_existing_receipt(tmp_path):

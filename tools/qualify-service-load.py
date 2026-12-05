@@ -15,10 +15,14 @@ import httpx
 from paper_lens.operational_gates import (
     LoadGateConfig,
     PrincipalCredential,
+    SourceControlError,
+    operational_gate_provenance,
     run_load_gate,
     run_self_contained_load_fixture,
     write_receipt,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def assignment(value: str) -> tuple[str, str]:
@@ -136,6 +140,11 @@ def main() -> int:
         help="Explicitly allow a load run against a live provider",
     )
     parser.add_argument(
+        "--allow-dirty-non-release",
+        action="store_true",
+        help="Allow a dirty tree and mark the receipt ineligible for release",
+    )
+    parser.add_argument(
         "--fixture-delay",
         type=float,
         default=0.2,
@@ -184,6 +193,14 @@ def main() -> int:
             parser.error("--origin must be an HTTPS origin without a path, query, or fragment")
     if options.provider_class == "live" and not options.confirm_live_provider_load:
         parser.error("--provider-class live requires --confirm-live-provider-load")
+    try:
+        provenance = operational_gate_provenance(
+            ROOT,
+            "qualify-service-load",
+            allow_dirty_non_release=options.allow_dirty_non_release,
+        )
+    except SourceControlError as error:
+        parser.error(str(error))
     receipt: dict
     try:
         receipt = asyncio.run(run(options))
@@ -193,6 +210,7 @@ def main() -> int:
             "status": "failed",
             "failure": {"type": type(error).__name__, "message": str(error)},
         }
+    receipt.update(provenance)
     write_receipt(options.output, receipt)
     print(json.dumps({"status": receipt["status"], "artifact": str(options.output)}))
     return 0 if receipt["status"] == "passed" else 1

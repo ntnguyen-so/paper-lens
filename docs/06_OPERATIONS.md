@@ -265,6 +265,13 @@ occupied. No external credentials, OS trust changes, ports outside loopback, or
 paid inference are used. The complete workspace, keys and servers are removed
 before the command returns.
 
+Operational-gate receipts include the full Git commit, repository root,
+porcelain tree status, clean flag, tool name and tool version. Default runs are
+release-mode and refuse a dirty tree or unavailable Git identity before
+starting any service, provider, backup or restore work. For local development
+only, `--allow-dirty-non-release` permits a dirty tree and labels the receipt
+`qualification_mode: non-release` and `release_eligible: false`.
+
 ```powershell
 uv run --no-sync python tools\qualify-service-load.py `
   --self-contained-fixture `
@@ -337,7 +344,8 @@ The source may remain online for the backup. The isolated restored path and
 backup must not be the active service path. Existing artifact paths are refused
 unless `--overwrite` is explicit. The receipt path must be distinct from the
 source, backup and restored database paths; an existing receipt is also refused
-unless `--overwrite` is explicit.
+unless `--overwrite` is explicit. The same clean-tree release rule applies; use
+`--allow-dirty-non-release` only for explicitly non-release drills.
 
 ```powershell
 uv run --no-sync python tools\drill-operations-backup.py `

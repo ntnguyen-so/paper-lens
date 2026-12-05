@@ -25,6 +25,7 @@ from uuid import uuid4
 
 import httpx
 
+OPERATIONAL_GATE_TOOL_VERSION = "1.0"
 DISPOSABLE_CERTIFICATES = r"""
 $ErrorActionPreference = 'Stop'
 $directory = $env:PAPER_LENS_FIXTURE_CERTS
@@ -82,6 +83,62 @@ NO_CHARGE_CODES = {
 }
 CHARGED_CODES = {"evidence_unavailable", "generator_unavailable"}
 ADMISSION_CODES = {"answer_busy", "principal_busy", "queue_timeout"}
+
+
+class SourceControlError(RuntimeError):
+    """Raised when a release receipt cannot be tied to a Git identity."""
+
+
+def _git(repository: Path, *arguments: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(repository), *arguments],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SourceControlError("Git identity is unavailable") from error
+    if result.returncode:
+        raise SourceControlError(
+            f"Git identity is unavailable: {result.stderr.strip() or arguments[0]}"
+        )
+    return result.stdout.rstrip("\r\n")
+
+
+def operational_gate_provenance(
+    repository: Path,
+    tool_name: str,
+    *,
+    allow_dirty_non_release: bool = False,
+) -> dict[str, Any]:
+    """Return auditable tool/Git identity or reject an unqualified release run."""
+    root = Path(_git(repository, "rev-parse", "--show-toplevel")).resolve()
+    commit = _git(root, "rev-parse", "--verify", "HEAD^{commit}")
+    status_text = _git(root, "status", "--porcelain=v1", "--untracked-files=all")
+    tree_status = status_text.splitlines() if status_text else []
+    clean = not tree_status
+    if not clean and not allow_dirty_non_release:
+        raise SourceControlError(
+            "Git tree is dirty; commit/stash changes or pass --allow-dirty-non-release"
+        )
+    non_release = allow_dirty_non_release
+    return {
+        "tool": {
+            "name": tool_name,
+            "version": OPERATIONAL_GATE_TOOL_VERSION,
+        },
+        "source_control": {
+            "commit": commit,
+            "repository_root": str(root),
+            "tree_status": tree_status,
+            "clean": clean,
+        },
+        "qualification_mode": "non-release" if non_release else "release",
+        "release_eligible": clean and not non_release,
+        "dirty_override_used": allow_dirty_non_release,
+    }
 
 
 @dataclass(frozen=True)
