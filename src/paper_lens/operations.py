@@ -265,25 +265,134 @@ class Metrics:
     def __init__(self, config: Settings):
         self.config = config
         self.items: queue.Queue[tuple | None] = queue.Queue(config.metrics_queue)
-        self.dropped = 0
+        self._counter_lock = threading.Lock()
+        self._baseline_dropped = 0
+        self._baseline_storage_failures = 0
+        self._baseline_storage_unavailable = 0
+        self._local_dropped = 0
+        self._local_storage_failures = 0
+        self._local_storage_unavailable = 0
+        self._persisted_dropped = 0
+        self._persisted_storage_failures = 0
+        self._persisted_storage_unavailable = 0
+        self._baseline_loaded = False
+        self._storage_available: bool | None = None
+        self._accepting = True
         self.failed = False
         self.thread: threading.Thread | None = None
         self.stop_at: float | None = None
 
+    @property
+    def dropped(self) -> int:
+        with self._counter_lock:
+            return self._baseline_dropped + self._local_dropped
+
+    @property
+    def storage_write_failures(self) -> int:
+        with self._counter_lock:
+            return self._baseline_storage_failures + self._local_storage_failures
+
+    @property
+    def storage_unavailable_events(self) -> int:
+        with self._counter_lock:
+            return self._baseline_storage_unavailable + self._local_storage_unavailable
+
+    def _note_dropped(self, count: int = 1) -> None:
+        with self._counter_lock:
+            self._local_dropped += count
+
+    def _note_storage_failure(self) -> None:
+        with self._counter_lock:
+            self._local_storage_failures += 1
+            self._storage_available = False
+        self.failed = True
+
+    def _note_storage_unavailable(self) -> None:
+        with self._counter_lock:
+            self._local_storage_unavailable += 1
+            self._storage_available = False
+        self.failed = True
+
+    def _set_storage_available(self, available: bool) -> None:
+        with self._counter_lock:
+            self._storage_available = available
+        if not available:
+            self.failed = True
+
+    def _counter_totals(self) -> tuple[int, int, int]:
+        with self._counter_lock:
+            return (
+                self._baseline_dropped + self._local_dropped,
+                self._baseline_storage_failures + self._local_storage_failures,
+                self._baseline_storage_unavailable + self._local_storage_unavailable,
+            )
+
+    def _load_counter_baseline(self, connection: sqlite3.Connection) -> None:
+        rows = dict(connection.execute("SELECT name,value FROM operations_counters"))
+        with self._counter_lock:
+            if not self._baseline_loaded:
+                self._baseline_dropped = rows.get("request_metrics_dropped", 0)
+                self._baseline_storage_failures = rows.get(
+                    "request_metrics_storage_write_failures", 0
+                )
+                self._baseline_storage_unavailable = rows.get(
+                    "request_metrics_storage_unavailable", 0
+                )
+                self._persisted_dropped = self._baseline_dropped
+                self._persisted_storage_failures = self._baseline_storage_failures
+                self._persisted_storage_unavailable = self._baseline_storage_unavailable
+                self._baseline_loaded = True
+                if self._baseline_storage_failures or self._baseline_storage_unavailable:
+                    self.failed = True
+
+    def _write_counters(self, connection: sqlite3.Connection) -> tuple[int, int, int]:
+        dropped, storage_failures, storage_unavailable = self._counter_totals()
+        connection.executemany(
+            "INSERT INTO operations_counters(name,value) VALUES(?,?) "
+            "ON CONFLICT(name) DO UPDATE SET value=MAX(value,excluded.value)",
+            (
+                ("request_metrics_dropped", dropped),
+                ("request_metrics_storage_write_failures", storage_failures),
+                ("request_metrics_storage_unavailable", storage_unavailable),
+            ),
+        )
+        return dropped, storage_failures, storage_unavailable
+
+    def _mark_counters_persisted(self, totals: tuple[int, int, int]) -> None:
+        with self._counter_lock:
+            self._persisted_dropped = max(self._persisted_dropped, totals[0])
+            self._persisted_storage_failures = max(self._persisted_storage_failures, totals[1])
+            self._persisted_storage_unavailable = max(
+                self._persisted_storage_unavailable, totals[2]
+            )
+            self._storage_available = True
+
+    def _counters_dirty(self) -> bool:
+        with self._counter_lock:
+            return (
+                self._baseline_dropped + self._local_dropped > self._persisted_dropped
+                or self._baseline_storage_failures + self._local_storage_failures
+                > self._persisted_storage_failures
+                or self._baseline_storage_unavailable + self._local_storage_unavailable
+                > self._persisted_storage_unavailable
+            )
+
     def start(self) -> None:
+        self._accepting = True
         self.thread = threading.Thread(target=self._run, name="paper-lens-metrics", daemon=True)
         self.thread.start()
 
     def record(self, item: tuple) -> None:
-        if self.thread is None:
+        if not self._accepting or self.thread is None:
+            self._note_dropped()
             return
         if not self.thread.is_alive():
-            self.dropped += 1
+            self._note_dropped()
             return
         try:
             self.items.put_nowait(item)
         except queue.Full:
-            self.dropped += 1
+            self._note_dropped()
 
     def _initialize(self) -> sqlite3.Connection:
         deadline = time.monotonic() + 1
@@ -302,6 +411,14 @@ class Metrics:
                     connection.execute(
                         "ALTER TABLE requests ADD COLUMN unknown_usage_calls INTEGER"
                     )
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS operations_counters ("
+                    "name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value >= 0))"
+                )
+                self._load_counter_baseline(connection)
+                totals = self._write_counters(connection)
+                connection.commit()
+                self._mark_counters_persisted(totals)
                 return connection
             except sqlite3.Error as error:
                 connection.close()
@@ -313,18 +430,68 @@ class Metrics:
                 # First quota reservations can race the one-time WAL/schema setup.
                 time.sleep(0.01)
 
+    def _discard_buffered(self) -> None:
+        dropped = 0
+        while True:
+            try:
+                item = self.items.get_nowait()
+            except queue.Empty:
+                break
+            if item is not None:
+                dropped += 1
+            self.items.task_done()
+        if dropped:
+            self._note_dropped(dropped)
+
+    def _persist_dirty_counters(self, connection: sqlite3.Connection) -> None:
+        if not self._counters_dirty():
+            return
+        totals = self._write_counters(connection)
+        connection.commit()
+        self._mark_counters_persisted(totals)
+
     def _run(self) -> None:
-        connection = None
+        connection: sqlite3.Connection | None = None
+        unavailable_logged = False
         try:
-            self.config.metrics_path.parent.mkdir(parents=True, exist_ok=True)
-            connection = self._initialize()
             while True:
                 if self.stop_at is not None and time.monotonic() >= self.stop_at:
-                    self.dropped += self.items.qsize()
+                    self._discard_buffered()
+                    if connection is not None:
+                        try:
+                            self._persist_dirty_counters(connection)
+                        except sqlite3.Error:
+                            self._set_storage_available(False)
                     return
-                item = self.items.get()
+                if connection is None:
+                    try:
+                        self.config.metrics_path.parent.mkdir(parents=True, exist_ok=True)
+                        connection = self._initialize()
+                        unavailable_logged = False
+                    except (OSError, sqlite3.Error):
+                        if not unavailable_logged:
+                            self._note_storage_unavailable()
+                            logger.error('{"event":"metrics_unavailable"}')
+                            unavailable_logged = True
+                        else:
+                            self._set_storage_available(False)
+                        time.sleep(0.05)
+                        continue
+                try:
+                    item = self.items.get(timeout=0.1)
+                except queue.Empty:
+                    try:
+                        self._persist_dirty_counters(connection)
+                    except sqlite3.Error:
+                        connection.close()
+                        connection = None
+                        self._note_storage_unavailable()
+                        unavailable_logged = True
+                        logger.error('{"event":"metrics_unavailable"}')
+                    continue
                 try:
                     if item is None:
+                        self._persist_dirty_counters(connection)
                         return
                     connection.execute(
                         "INSERT INTO requests (at,request_id,route,principal,status,elapsed_ms,"
@@ -337,20 +504,26 @@ class Metrics:
                         "(SELECT COALESCE(MAX(id),0) - ? FROM requests)",
                         (self.config.metrics_rows,),
                     )
+                    totals = self._write_counters(connection)
                     connection.commit()
+                    self._mark_counters_persisted(totals)
                 except sqlite3.Error:
-                    self.failed = True
+                    try:
+                        connection.rollback()
+                    except sqlite3.Error:
+                        connection.close()
+                        connection = None
+                    self._note_storage_failure()
                     logger.error('{"event":"metrics_write_failed"}')
                 finally:
                     self.items.task_done()
-        except (OSError, sqlite3.Error):
-            self.failed = True
-            logger.error('{"event":"metrics_unavailable"}')
         finally:
+            self._accepting = False
             if connection is not None:
                 connection.close()
 
     async def close(self) -> None:
+        self._accepting = False
         if self.thread is not None and self.thread.is_alive():
             self.stop_at = time.monotonic() + 2
             # Never wait forever if the storage thread failed with a saturated queue.
@@ -364,9 +537,21 @@ class Metrics:
             await asyncio.to_thread(self.thread.join, 3)
 
     def snapshot(self) -> dict:
+        (
+            memory_dropped,
+            memory_storage_failures,
+            memory_storage_unavailable,
+        ) = self._counter_totals()
+        with self._counter_lock:
+            worker_available = self._storage_available
         result: dict[str, Any] = {
-            "dropped": self.dropped,
-            "storage_failed": self.failed,
+            "dropped": memory_dropped,
+            "storage_write_failures": memory_storage_failures,
+            "storage_unavailable_events": memory_storage_unavailable,
+            "storage_failed": (
+                self.failed or memory_storage_failures > 0 or memory_storage_unavailable > 0
+            ),
+            "storage_available": bool(worker_available),
             "buffered": self.items.qsize(),
             "groups": [],
         }
@@ -378,11 +563,35 @@ class Metrics:
                     timeout=0.1,
                 )
             ) as connection:
+                counter_rows = dict(
+                    connection.execute("SELECT name,value FROM operations_counters").fetchall()
+                )
                 rows = connection.execute(
                     "SELECT route,status,COUNT(*),SUM(input_tokens),SUM(output_tokens),"
                     "SUM(unknown_usage_calls),SUM(unknown_usage_calls IS NULL) "
                     "FROM requests GROUP BY route,status"
                 ).fetchall()
+            result["dropped"] = max(
+                result["dropped"], counter_rows.get("request_metrics_dropped", 0)
+            )
+            result["storage_write_failures"] = max(
+                result["storage_write_failures"],
+                counter_rows.get("request_metrics_storage_write_failures", 0),
+            )
+            result["storage_unavailable_events"] = max(
+                result["storage_unavailable_events"],
+                counter_rows.get("request_metrics_storage_unavailable", 0),
+            )
+            result["storage_available"] = (
+                worker_available
+                if self.thread is not None and worker_available is not None
+                else True
+            )
+            result["storage_failed"] = (
+                result["storage_failed"]
+                or result["storage_write_failures"] > 0
+                or result["storage_unavailable_events"] > 0
+            )
             result["groups"] = [
                 dict(
                     zip(
@@ -403,6 +612,7 @@ class Metrics:
             ]
         except sqlite3.Error:
             result["storage_failed"] = True
+            result["storage_available"] = False
         return result
 
 

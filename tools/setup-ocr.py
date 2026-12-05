@@ -1,6 +1,6 @@
-"""Install and exercise pinned English OCR data locally, without installing Tesseract.
+"""Install and exercise pinned English OCR data in the project runtime directory.
 
-Usage: .venv\\Scripts\\python.exe tools\\setup-ocr.py
+Usage: uv run --no-sync python tools/setup-ocr.py
 Then set PAPER_LENS_TESSDATA in the invoking process, not the machine environment.
 Official data/license: https://github.com/tesseract-ocr/tessdata_fast
 Official guidance: https://tesseract-ocr.github.io/tessdoc/Data-Files.html
@@ -12,6 +12,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import shlex
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
@@ -19,24 +21,94 @@ from urllib.request import urlopen
 from paper_lens.extraction import OCR_ASSETS, OCR_REPOSITORY, OCR_REVISION, ocr_capability
 
 
+def _asset_definitions() -> dict[str, dict[str, Any]]:
+    if not OCR_ASSETS:
+        raise ValueError("No pinned OCR artifacts are configured")
+    for name, expected in OCR_ASSETS.items():
+        if (
+            not name
+            or Path(name).name != name
+            or "/" in name
+            or "\\" in name
+            or not isinstance(expected, dict)
+        ):
+            raise ValueError(f"Invalid pinned OCR artifact definition: {name!r}")
+        size = expected.get("bytes")
+        checksum = expected.get("sha256")
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+            raise ValueError(f"Missing or invalid byte count for pinned OCR artifact: {name}")
+        if not isinstance(checksum, str) or re.fullmatch(r"[0-9a-f]{64}", checksum) is None:
+            raise ValueError(f"Missing or invalid SHA-256 for pinned OCR artifact: {name}")
+    return OCR_ASSETS
+
+
 def _validate(data: bytes, expected: dict[str, Any], name: str) -> None:
     if len(data) != expected["bytes"] or hashlib.sha256(data).hexdigest() != expected["sha256"]:
         raise ValueError(f"OCR artifact checksum mismatch: {name}; refusing to use or overwrite it")
 
 
+def _read_artifact(path: Path, expected: dict[str, Any], name: str) -> bytes:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"OCR artifact must be a regular file: {path}")
+    data = path.read_bytes()
+    _validate(data, expected, name)
+    return data
+
+
+def _manifest() -> dict[str, Any]:
+    return {
+        "repository": OCR_REPOSITORY,
+        "revision": OCR_REVISION,
+        "license": "Apache-2.0",
+        "artifacts": _asset_definitions(),
+    }
+
+
+def _read_manifest(path: Path, expected: dict[str, Any]) -> None:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"OCR manifest must be a regular file: {path}")
+    try:
+        installed = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"Invalid OCR manifest: {path}") from error
+    if installed != expected:
+        raise ValueError("Existing OCR manifest differs from the pinned definition")
+
+
+def verify_installation(tessdata: Path) -> dict[str, Any]:
+    """Verify every pinned artifact and the installation manifest without network access."""
+    tessdata = Path(os.path.abspath(tessdata))
+    if tessdata.is_symlink():
+        raise ValueError(f"OCR data directory must not be a symbolic link: {tessdata}")
+    if not tessdata.is_dir():
+        raise FileNotFoundError(f"Pinned OCR data directory not found: {tessdata}")
+    manifest = _manifest()
+    for name, expected in manifest["artifacts"].items():
+        target = tessdata / name
+        if not target.exists() and not target.is_symlink():
+            raise FileNotFoundError(f"Missing pinned OCR artifact: {target}")
+        _read_artifact(target, expected, name)
+    manifest_path = tessdata / "ocr-model.json"
+    if not manifest_path.exists() and not manifest_path.is_symlink():
+        raise FileNotFoundError(f"Missing pinned OCR manifest: {manifest_path}")
+    _read_manifest(manifest_path, manifest)
+    return manifest
+
+
 def setup(tessdata: Path, *, download: bool = True) -> dict[str, Any]:
     """Validate cached artifacts or download exact official bytes; never overwrite files."""
-    tessdata = tessdata.resolve()
+    assets = _asset_definitions()
+    tessdata = Path(os.path.abspath(tessdata))
+    if not download:
+        return verify_installation(tessdata)
     tessdata.mkdir(parents=True, exist_ok=True)
-    for name, expected in OCR_ASSETS.items():
+    if tessdata.is_symlink() or not tessdata.is_dir():
+        raise ValueError(f"OCR data directory must be a regular directory: {tessdata}")
+    for name, expected in assets.items():
         target = tessdata / name
-        if target.exists():
-            _validate(target.read_bytes(), expected, name)
+        if target.exists() or target.is_symlink():
+            _read_artifact(target, expected, name)
             continue
-        if not download:
-            raise FileNotFoundError(
-                f"Missing pinned OCR artifact: {target}; rerun without --verify-only"
-            )
         url = f"https://raw.githubusercontent.com/{OCR_REPOSITORY}/{OCR_REVISION}/{name}"
         with urlopen(url, timeout=60) as response:
             data = response.read(expected["bytes"] + 1)
@@ -44,7 +116,7 @@ def setup(tessdata: Path, *, download: bool = True) -> dict[str, Any]:
         try:
             stream = target.open("xb")
         except FileExistsError:
-            _validate(target.read_bytes(), expected, name)
+            _read_artifact(target, expected, name)
             continue
         try:
             with stream:
@@ -54,29 +126,33 @@ def setup(tessdata: Path, *, download: bool = True) -> dict[str, Any]:
         except BaseException:
             target.unlink(missing_ok=True)
             raise
-    manifest = {
-        "repository": OCR_REPOSITORY,
-        "revision": OCR_REVISION,
-        "license": "Apache-2.0",
-        "artifacts": OCR_ASSETS,
-    }
+    manifest = _manifest()
     manifest_path = tessdata / "ocr-model.json"
-    if manifest_path.exists():
-        if json.loads(manifest_path.read_text(encoding="utf-8")) != manifest:
-            raise ValueError(
-                "Existing OCR manifest differs from the pinned definition; not overwritten"
-            )
+    if manifest_path.exists() or manifest_path.is_symlink():
+        _read_manifest(manifest_path, manifest)
     else:
-        with manifest_path.open("x", encoding="utf-8") as manifest_stream:
-            json.dump(manifest, manifest_stream, indent=2, sort_keys=True)
-            manifest_stream.write("\n")
-    return manifest
+        try:
+            manifest_stream = manifest_path.open("x", encoding="utf-8")
+        except FileExistsError:
+            _read_manifest(manifest_path, manifest)
+        else:
+            try:
+                with manifest_stream:
+                    json.dump(manifest, manifest_stream, indent=2, sort_keys=True)
+                    manifest_stream.write("\n")
+                    manifest_stream.flush()
+                    os.fsync(manifest_stream.fileno())
+            except BaseException:
+                manifest_path.unlink(missing_ok=True)
+                raise
+    return verify_installation(tessdata)
 
 
 def smoke_test(tessdata: Path) -> dict[str, Any]:
     """Perform real OCR on a generated raster-only PDF; no document files are written."""
     import pymupdf
 
+    verify_installation(tessdata)
     expected = [
         "Controlled scientific OCR validation.",
         "Retrieval precision is 92 percent.",
@@ -108,13 +184,17 @@ def main() -> None:
     args = parser.parse_args()
     manifest = setup(args.tessdata, download=not args.verify_only)
     check = smoke_test(args.tessdata)
+    resolved = str(args.tessdata.resolve())
     print(
         json.dumps(
             {
                 **manifest,
                 "capability": ocr_capability(args.tessdata),
                 "ocr_smoke_test": check,
-                "powershell_process_env": f"$env:PAPER_LENS_TESSDATA='{args.tessdata.resolve()}'",
+                "powershell_process_env": (
+                    f"$env:PAPER_LENS_TESSDATA='{resolved.replace(chr(39), chr(39) * 2)}'"
+                ),
+                "posix_process_env": f"export PAPER_LENS_TESSDATA={shlex.quote(resolved)}",
             },
             indent=2,
         )

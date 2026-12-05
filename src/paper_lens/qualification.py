@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import sys
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -14,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .benchmarks import human_retrieval_metrics, load_human_cases, sha256
 from .context import evidence_limit
+from .defaults import SHIPPED_DEFAULTS
 from .evaluation import percentile
 from .inference.contracts import strict_json
 from .models import AnswerResult
@@ -59,6 +61,63 @@ class Protocol(BaseModel):
     judge_model: str = Field(min_length=1)
     confidence: float = Field(gt=0, lt=1)
     criteria: Criteria
+
+
+def production_parity(protocol: Protocol, protocol_path: Path | None = None) -> dict[str, Any]:
+    expected = SHIPPED_DEFAULTS.protocol_material_settings()
+    actual = protocol.candidate_config
+    mismatches = []
+    for field, expected_value in expected.items():
+        if field not in actual:
+            mismatches.append(
+                {
+                    "field": f"candidate_config.{field}",
+                    "kind": "missing",
+                    "expected": expected_value,
+                    "actual": None,
+                }
+            )
+        elif actual[field] != expected_value:
+            mismatches.append(
+                {
+                    "field": f"candidate_config.{field}",
+                    "kind": "value_mismatch",
+                    "expected": expected_value,
+                    "actual": actual[field],
+                }
+            )
+    return {
+        "matches": not mismatches,
+        "target": "shipped_backend_defaults_without_environment_overrides",
+        "protocol": str(protocol_path) if protocol_path else None,
+        "protocol_sha256": sha256(protocol_path) if protocol_path else None,
+        "expected": expected,
+        "candidate": {field: actual.get(field) for field in expected},
+        "mismatches": mismatches,
+    }
+
+
+def check_production_parity(protocol_path: Path) -> dict[str, Any]:
+    try:
+        protocol = Protocol.model_validate(read_json(protocol_path))
+        return production_parity(protocol, protocol_path)
+    except Exception as error:
+        return {
+            "matches": False,
+            "target": "shipped_backend_defaults_without_environment_overrides",
+            "protocol": str(protocol_path),
+            "protocol_sha256": sha256(protocol_path) if protocol_path.is_file() else None,
+            "expected": SHIPPED_DEFAULTS.protocol_material_settings(),
+            "candidate": None,
+            "mismatches": [
+                {
+                    "field": "protocol",
+                    "kind": "invalid_protocol",
+                    "expected": "valid frozen production qualification protocol",
+                    "actual": f"{type(error).__name__}: {error}",
+                }
+            ],
+        }
 
 
 def binomial_lower(successes: int, total: int, confidence: float) -> float | None:
@@ -384,6 +443,7 @@ def _evaluate(
 
 
 def qualify(run: Path, judge: Path, cases: Path, protocol_path: Path) -> dict:
+    parity = check_production_parity(protocol_path)
     try:
         protocol = Protocol.model_validate(read_json(protocol_path))
         report = _evaluate(run, judge, cases, protocol, sha256(protocol_path))
@@ -403,6 +463,15 @@ def qualify(run: Path, judge: Path, cases: Path, protocol_path: Path) -> dict:
             {"name": name, "passed": False, "reason": "Not assessed: integrity failed"}
             for name in Criteria.model_fields
         )
+    report["production_parity"] = parity
+    report["criteria"].append(
+        {
+            "name": "production_configuration_parity",
+            "passed": parity["matches"],
+            "mismatches": parity["mismatches"],
+        }
+    )
+    report["qualified"] = report["qualified"] and parity["matches"]
     report["input_sha256"] = {
         str(path): sha256(path)
         for path in itertools.chain(
@@ -418,7 +487,21 @@ def qualify(run: Path, judge: Path, cases: Path, protocol_path: Path) -> dict:
     return report
 
 
+def parity_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Compare a frozen candidate protocol with shipped backend defaults."
+    )
+    parser.add_argument("--protocol", type=Path, required=True)
+    options = parser.parse_args(argv)
+    report = check_production_parity(options.protocol)
+    print(json.dumps(report, indent=2))
+    return 0 if report["matches"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "parity":
+        return parity_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("run", "judge", "cases", "protocol", "output"):
         parser.add_argument("--" + name, type=Path, required=True)

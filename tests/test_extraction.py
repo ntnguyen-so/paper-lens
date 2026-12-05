@@ -453,6 +453,7 @@ def test_ocr_setup_downloads_verified_assets_and_reuses_without_network(
     manifest = ocr_setup.setup(directory)
     assert manifest["artifacts"] == expected
     assert manifest["license"] == "Apache-2.0"
+    assert ocr_setup.verify_installation(directory) == manifest
     assert ocr_setup.setup(directory, download=False) == manifest
     assert len(calls) == 2
     assert (directory / "LICENSE").read_bytes() == assets["LICENSE"]
@@ -470,6 +471,40 @@ def test_ocr_setup_rejects_bad_download_before_publishing(workspace, monkeypatch
     assert not list(directory.iterdir())
     with pytest.raises(FileNotFoundError, match="Missing pinned OCR artifact"):
         ocr_setup.setup(directory, download=False)
+
+
+def test_ocr_setup_rejects_missing_checksum_metadata_before_installing(
+    workspace, monkeypatch, ocr_setup
+):
+    monkeypatch.setattr(
+        ocr_setup,
+        "OCR_ASSETS",
+        {"eng.traineddata": {"bytes": 7}, "LICENSE": {"bytes": 8, "sha256": "not-a-hash"}},
+    )
+    directory = workspace / "tessdata"
+    with pytest.raises(ValueError, match="SHA-256"):
+        ocr_setup.setup(directory)
+    assert not directory.exists()
+
+
+def test_ocr_setup_verify_requires_complete_manifest(workspace, monkeypatch, ocr_setup):
+    data = b"fixture"
+    monkeypatch.setattr(
+        ocr_setup,
+        "OCR_ASSETS",
+        {
+            "eng.traineddata": {
+                "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+            }
+        },
+    )
+    directory = workspace / "tessdata"
+    directory.mkdir()
+    (directory / "eng.traineddata").write_bytes(data)
+    with pytest.raises(FileNotFoundError, match="Missing pinned OCR manifest"):
+        ocr_setup.setup(directory, download=False)
+    assert not (directory / "ocr-model.json").exists()
 
 
 def test_explicit_ocr_data_never_falls_back_to_other_environment(workspace, monkeypatch):

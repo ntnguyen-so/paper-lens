@@ -170,9 +170,11 @@ merge or omit IDs. Mark supported only if the FINAL answer directly resolves tha
 request under ALL its conditions. Link its final claim_indices (zero-based) and
 exact source support. Each final claim must carry requirement_ids and each
 supported fact's claim_indices must point only to claims whose requirement_ids
-include that fact's ID. Every answered claim must identify at least one checklist
-fact, and when the final status is answered, every checklist fact must be linked
-by at least one final claim. A true related claim is not an answer to a requested fact;
+include that fact's ID. List every final claim assigned to that requirement, not
+a selective subset, and include claim-local support from every linked claim.
+Every answered claim must identify at least one checklist fact, and when the final
+status is answered, every checklist fact must be linked by at least one final claim.
+A true related claim is not an answer to a requested fact;
 missing comparison sides or numeric operating conditions are missing, not supported.
 Check the requested granularity: vague recurrence, counts or improvements do not
 answer a requested interval, quantity or measured difference. Require an actual
@@ -196,6 +198,13 @@ are valid. All assessments refer to the final answer, including after revision."
 
 def normalize_quote(text: str) -> str:
     return " ".join(text.split())
+
+
+def _overlapping_witness(left: SupportQuote, right: SupportQuote) -> bool:
+    if left.chunk_id != right.chunk_id:
+        return False
+    left_quote, right_quote = normalize_quote(left.quote), normalize_quote(right.quote)
+    return left_quote in right_quote or right_quote in left_quote
 
 
 _TYPOGRAPHIC_EQUIVALENTS = str.maketrans(
@@ -360,6 +369,15 @@ def _check_sufficiency(
             for index in fact.claim_indices
         ):
             raise ValueError("A supported fact must link only to claims assigned that requirement")
+        assigned = {
+            index
+            for index, claim in enumerate(answer.claims)
+            if fact.requirement_id in claim.requirement_ids
+        }
+        if set(fact.claim_indices) != assigned:
+            raise ValueError(
+                "A supported fact must assess every final claim assigned to that requirement"
+            )
         citations = {
             citation for index in fact.claim_indices for citation in answer.claims[index].citations
         }
@@ -372,6 +390,21 @@ def _check_sufficiency(
                 or normalize_quote(witness.quote) not in normalize_quote(source.text)
             ):
                 raise ValueError("A requested-fact witness must match a linked final source")
+            if not any(
+                _overlapping_witness(witness, local)
+                for index in fact.claim_indices
+                for local in answer.claims[index].support
+            ):
+                raise ValueError("A requested-fact witness must be local to a linked final claim")
+        if any(
+            not any(
+                _overlapping_witness(witness, local)
+                for witness in fact.support
+                for local in answer.claims[index].support
+            )
+            for index in fact.claim_indices
+        ):
+            raise ValueError("Every linked final claim needs a requested-fact witness")
     short = review.sufficiency.short_answer
     if not short.reason.strip() or not review.sufficiency.coverage_reason.strip():
         raise ValueError("Sufficiency assessments need explanations")

@@ -133,6 +133,21 @@ from held-out outcomes. Pass that protocol to the candidate quality run with
 changed protocol bytes fail qualification, including loosened post-run criteria.
 Development runs may omit it. The required protocol shape is:
 
+Before calling a protocol a production qualification, verify that its material
+candidate settings match the defaults shipped by the app and CLI:
+
+```powershell
+uv run paper-lens qualification-parity `
+  --protocol eval\protocol-production-v8-main.json
+```
+
+The command emits JSON and exits nonzero with field-by-field expected/actual
+mismatches. The full qualification gate includes the same mandatory check.
+Frozen historical protocols are read-only inputs; they are never rewritten.
+New candidate manifests record the typed context limits, review/repair flags,
+history and paper limits, inference-call cap, and request budget from the same
+source used by the app, CLI, answer service, and qualification checker.
+
 ```text
 version: 1
 split: "test"
@@ -178,6 +193,36 @@ all-positive coverage denominators, all-answered precision denominators, and
 keeps candidate/judge errors in the error denominator. Provider ledgers must
 reconcile, usage must be known, and cleanup must succeed. A dispatched attempt
 with zero usage observations has **unknown accounting**, not proven zero calls.
+
+### Archive a qualification decision
+
+A release qualification must retain the run, independent judge, gate output and
+exact candidate configuration, not only an aggregate JSON. Create the archive
+from a clean Git tree:
+
+```powershell
+uv run --no-sync python tools\archive-qualification.py create `
+  --run runtime\eval\production-test `
+  --judge runtime\eval\production-test-judge `
+  --gate runtime\eval\production-test-gate `
+  --candidate-config eval\protocol-production-v8-pairs.json `
+  --output runtime\eval\archives\production-test
+
+uv run --no-sync python tools\archive-qualification.py verify `
+  --archive runtime\eval\archives\production-test
+```
+
+The manifest records UTC time, tool version, candidate configuration, Git commit
+and tree, cleanliness, and the SHA-256 and size of every copied file. Creation
+requires complete run (`manifest/results/calls/summary`), judge
+(`manifest/results/summary`) and gate (`qualification.json`) directories; an
+aggregate-only input fails closed. It also fails for existing output, symlinks,
+or a dirty tree.
+When the supplied JSON is a frozen protocol, its `candidate_config` object is
+recorded while the complete protocol file is retained and hashed.
+`--allow-dirty-non-release` is an explicit diagnostic-only override and marks
+the archive ineligible for release. Verification rehashes the detached manifest,
+all retained files and the complete archive file set.
 
 ## Current independent benchmark
 

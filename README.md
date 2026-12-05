@@ -135,7 +135,9 @@ history.
 
 Every answering mode uses the same review rules and evidence limit. Failed
 requests remain visible. Search coverage, answer similarity, citation validity
-and claim support are measured separately.
+and claim support are measured separately. Evaluation summaries also reconcile
+every case into one explicit outcome category; missing semantic artifacts remain
+unclassified rather than being guessed.
 
 ```powershell
 uv run python tools\evaluate-human-retrieval.py `

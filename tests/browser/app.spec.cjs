@@ -130,6 +130,7 @@ test("fixture answer has keyboard-accessible citations, model receipt, and a 390
   await page.keyboard.press("Enter");
   await expect(page.locator("#answer")).toContainText(CLAIM);
   await expect(page.locator("#result-kind")).toHaveText("Citation IDs checked");
+  await expect(page.locator("#result-heading")).toBeFocused();
   await expect(page.getByText("Witness quotes preserve exact source text.", { exact: false })).toBeVisible();
   expect(asks).toEqual([{ question: QUESTION, history: [], mode: "dense" }]);
   await expect(page.locator("#receipt")).toContainText("Requested: fixture-requested-model");
@@ -152,6 +153,8 @@ test("fixture answer has keyboard-accessible citations, model receipt, and a 390
   await expect(original).toHaveAttribute("href", "https://arxiv.org/pdf/2401.00001v1#page=2");
   await expect(original).toHaveAttribute("target", "_blank");
   await expect(original).toHaveAttribute("rel", "noopener noreferrer");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 320, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -216,12 +219,13 @@ test("recent client history is bounded and reset clears answers, evidence, and f
     { role: "user", content: "Third fixture question" },
     { role: "assistant", content: CLAIM }
   ]);
-  await page.getByRole("button", { name: "Reset session" }).click();
+  await page.getByRole("button", { name: "Reset conversation" }).click();
   await expect(page.locator("#results")).toBeHidden();
   await expect(page.locator("#sources")).toBeEmpty();
   await expect(page.locator("#answer")).toBeEmpty();
   await expect(page.locator("#receipt")).toBeEmpty();
   await expect(page.getByRole("textbox", { name: "What are you investigating?" })).toBeFocused();
+  await expect(page.locator("#notice")).toContainText("still signed in if applicable");
   await expect(page.getByRole("textbox", { name: "What are you investigating?" })).toHaveValue("");
   await ask(page, "Fresh fixture session");
   expect(asks[4].history).toEqual([]);
@@ -282,6 +286,7 @@ test("fixture provider 503 is visible and clears the previous answer and source 
     "Copilot is unavailable. Check local authentication. (generator_unavailable)"
   );
   await expect(page.locator("#notice")).toHaveClass("notice error");
+  await expect(page.locator("#notice")).toBeFocused();
   await expect(page.locator("#results")).toBeHidden();
   await expect(page.locator("#answer")).toBeEmpty();
   await expect(page.locator("#sources")).toBeEmpty();
@@ -289,4 +294,56 @@ test("fixture provider 503 is visible and clears the previous answer and source 
   await expect(page.locator("#asked")).toBeEmpty();
   await expect(page.getByRole("button", { name: "Ask with evidence" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Search papers" })).toBeEnabled();
+});
+
+test("answer surfaces partial and unknown extraction qualification and reset live state", async ({ page }) => {
+  await fixtureAPI(page, ({ question }) => {
+    const result = answer(question);
+    result.sources[0].extraction = { parser: "fixture", paper_qualification: "partial", warnings: [], omitted_warnings: 0 };
+    result.sources.push({ chunk: { ...CHUNK, id: "unknown-qualification", title: "Unknown fixture" }, score: 0.1 });
+    return result;
+  });
+  await ask(page);
+  await expect(page.locator("#extraction-notice")).toBeVisible();
+  await expect(page.locator("#extraction-notice")).toContainText("1 source marked partial");
+  await expect(page.locator("#extraction-notice")).toContainText("1 source with unknown extraction qualification");
+  await expect(page.locator("#extraction-notice")).toContainText("does not establish that all relevant evidence was extracted");
+  await page.getByRole("button", { name: "Reset conversation" }).click();
+  await expect(page.locator("#extraction-notice")).toBeHidden();
+});
+
+test("rapid reset and resubmit ignores stale response and completes the fresh request", async ({ page }) => {
+  let releaseFirst;
+  let startedFirst;
+  const firstStarted = new Promise((resolve) => { startedFirst = resolve; });
+  const firstResponse = new Promise((resolve) => { releaseFirst = resolve; });
+  let askCount = 0;
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/health") return route.fulfill({ json: HEALTH });
+    if (url.pathname === "/api/stats") return route.fulfill({ json: STATS });
+    if (url.pathname === "/api/ask") {
+      askCount++;
+      if (askCount === 1) {
+        startedFirst();
+        await firstResponse;
+        try { return await route.fulfill({ json: answer("Stale response") }); } catch { return; }
+      }
+      return route.fulfill({ json: answer("Fresh response") });
+    }
+    throw new Error(`Unexpected API request: ${url.pathname}`);
+  });
+  await page.goto("/");
+  await page.locator("#question").fill("First pending question");
+  await page.locator("#send").click();
+  await firstStarted;
+  await page.getByRole("button", { name: "Reset conversation" }).click();
+  await page.locator("#question").fill("Fresh question");
+  await page.locator("#send").click();
+  await expect(page.locator("#results")).toBeVisible();
+  await expect(page.locator("#asked")).toHaveText("Fresh question");
+  expect(askCount).toBe(2);
+  releaseFirst();
+  await expect(page.locator("#asked")).toHaveText("Fresh question");
+  await expect(page.locator("#notice")).toContainText("Answer complete.");
 });

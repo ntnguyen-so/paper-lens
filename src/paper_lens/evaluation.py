@@ -25,6 +25,15 @@ from paper_lens.models import AnswerDraft, AnswerResult, Chunk, RetrievalResult,
 
 MODES = ("bm25", "dense", "hybrid", "rerank")
 GENERATION_MODES = (*MODES, "none", "oracle")
+CASE_QUALITY_CATEGORIES = (
+    "execution_or_judge_failure",
+    "false_answer_or_over_abstention",
+    "missed_or_incomplete_required_evidence",
+    "unsupported_or_incomplete_claims",
+    "passed_supported_complete",
+    "passed_correct_abstention",
+    "unclassified_from_frozen_artifacts",
+)
 CAVEAT = (
     "Judgments may be incomplete: unmatched hits are unjudged, not proven irrelevant. "
     "Citation resolution is mechanical, not semantic groundedness. "
@@ -198,9 +207,7 @@ def generation_metrics(case: EvalCase, result: AnswerResult, index: Any) -> dict
             valid += int(stored is not None and stored == supplied[reference])
     return {
         "answerable": case.answerable,
-        "predicted_answerable": None
-        if review_failed
-        else result.answer.status == "answered",
+        "predicted_answerable": None if review_failed else result.answer.status == "answered",
         "review_failed": review_failed,
         "citation_references": len(references),
         "resolved_citation_references": valid,
@@ -224,6 +231,21 @@ def percentile(values: list[float], quantile: float) -> float | None:
     position = (len(values) - 1) * quantile
     low, high = math.floor(position), math.ceil(position)
     return values[low] + (values[high] - values[low]) * (position - low)
+
+
+def case_quality_accounting(categories: list[str]) -> dict:
+    counts = dict.fromkeys(CASE_QUALITY_CATEGORIES, 0)
+    for category in categories:
+        if category not in counts:
+            raise ValueError(f"Unknown case quality category: {category}")
+        counts[category] += 1
+    classified = sum(counts.values())
+    return {
+        "total_cases": len(categories),
+        "classified_cases": classified,
+        "category_counts": counts,
+        "reconciles": classified == len(categories),
+    }
 
 
 def aggregate(rows: list[dict]) -> dict:
@@ -268,11 +290,7 @@ def aggregate(rows: list[dict]) -> dict:
         "includes_errors": True,
     }
     if rows and rows[0]["task"] == "generation":
-        judged = [
-            row["metrics"]
-            for row in rows
-            if not failed(row)
-        ]
+        judged = [row["metrics"] for row in rows if not failed(row)]
         all_metrics = [row["metrics"] for row in rows]
         tp = sum(m["answerable"] and m["predicted_answerable"] for m in judged)
         tn = sum(not m["answerable"] and not m["predicted_answerable"] for m in judged)
@@ -281,10 +299,7 @@ def aggregate(rows: list[dict]) -> dict:
             "tn": tn,
             "fp": sum(not m["answerable"] and m["predicted_answerable"] for m in judged),
             "fn": sum(m["answerable"] and not m["predicted_answerable"] for m in judged),
-            "failed_answerable": sum(
-                failed(row) and row["metrics"]["answerable"]
-                for row in rows
-            ),
+            "failed_answerable": sum(failed(row) and row["metrics"]["answerable"] for row in rows),
             "failed_unanswerable": sum(
                 failed(row) and not row["metrics"]["answerable"] for row in rows
             ),
@@ -769,12 +784,58 @@ def aggregate_judgments(rows: list[dict]) -> dict:
             status: sum(row["status"] == status for row in rows)
             for status in sorted({row["status"] for row in rows})
         },
+        "case_quality_accounting": case_quality_accounting(
+            [classify_judgment_case(row) for row in rows]
+        ),
         "latency_seconds": {
             "count": len(rows),
             "p50": percentile([row["elapsed_seconds"] for row in rows], 0.5),
             "p95": percentile([row["elapsed_seconds"] for row in rows], 0.95),
         },
     }
+
+
+def classify_judgment_case(row: dict) -> str:
+    if (
+        row.get("status") != "judged"
+        or row.get("error") is not None
+        or row.get("generation_receipt", {}).get("review", {}).get("decision") == "review_failed"
+    ):
+        return "execution_or_judge_failure"
+    answerable = row.get("answerable")
+    answer_status = row.get("answer_status")
+    if type(answerable) is not bool or answer_status not in {
+        "answered",
+        "insufficient_evidence",
+    }:
+        return "unclassified_from_frozen_artifacts"
+    if (answerable and answer_status != "answered") or (
+        not answerable and answer_status == "answered"
+    ):
+        return "false_answer_or_over_abstention"
+    if not answerable:
+        return "passed_correct_abstention"
+    metrics = row.get("metrics", {})
+    claims = metrics.get("claims")
+    supported_claims = metrics.get("supported_claims")
+    expected_points = metrics.get("expected_points")
+    covered_points = metrics.get("covered_points")
+    if any(type(value) is not int or value < 0 for value in (claims, supported_claims)):
+        return "unclassified_from_frozen_artifacts"
+    if (
+        type(expected_points) is not int
+        or type(covered_points) is not int
+        or expected_points <= 0
+        or not 0 <= covered_points <= expected_points
+    ):
+        return "unclassified_from_frozen_artifacts"
+    if covered_points < expected_points:
+        return "missed_or_incomplete_required_evidence"
+    if supported_claims > claims:
+        return "unclassified_from_frozen_artifacts"
+    if claims == 0 or supported_claims < claims:
+        return "unsupported_or_incomplete_claims"
+    return "passed_supported_complete"
 
 
 async def evaluate_judgments(
@@ -848,6 +909,8 @@ async def evaluate_judgments(
                 "mode": None,
                 "task": "judge",
                 "annotation": case.annotation.model_dump(),
+                "answerable": case.answerable,
+                "answer_status": None,
                 "ai_proxy": True,
                 "expert_verified": False,
                 "status": "alignment_failed",
@@ -878,6 +941,7 @@ async def evaluate_judgments(
                     result = AnswerResult.model_validate(result_data)
                     if result.query != case.question:
                         raise ValueError("Frozen question and generation result.query differ")
+                    row["answer_status"] = result.answer.status
                     row["metrics"]["claims"] = len(result.answer.claims)
                 if observation.get("error") is not None:
                     row["status"] = "generation_failed"
@@ -906,6 +970,7 @@ async def evaluate_judgments(
                 response_text = getattr(error, "response_text", None)
                 if response_text is not None:
                     row["judge_response_text"] = response_text
+            row["quality_category"] = classify_judgment_case(row)
             row["elapsed_seconds"] = time.perf_counter() - started
             writer.append(row)
             rows.append(row)

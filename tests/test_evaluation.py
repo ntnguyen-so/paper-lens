@@ -9,6 +9,7 @@ from paper_lens.evaluation import (
     EvalCase,
     RunWriter,
     aggregate,
+    aggregate_judgments,
     evaluate,
     evaluate_judgments,
     generation_metrics,
@@ -274,6 +275,53 @@ def test_aggregate_counts_failed_review_as_error():
     assert summary["completed"] == 0
     assert summary["errors"] == 1
     assert summary["answerability"]["failed_unanswerable"] == 1
+
+
+def test_judgment_case_quality_categories_reconcile_without_inventing_diagnoses():
+    def row(
+        *,
+        status="judged",
+        answerable=True,
+        answer_status="answered",
+        claims=1,
+        supported_claims=1,
+        expected_points=1,
+        covered_points=1,
+    ):
+        return {
+            "status": status,
+            "answerable": answerable,
+            "answer_status": answer_status,
+            "metrics": {
+                "claims": claims,
+                "supported_claims": supported_claims,
+                "expected_points": expected_points,
+                "covered_points": covered_points,
+            },
+            "elapsed_seconds": 0.1,
+        }
+
+    rows = [
+        row(status="judge_failed"),
+        row(answerable=False, answer_status="answered"),
+        row(answer_status="insufficient_evidence"),
+        row(covered_points=0),
+        row(supported_claims=0),
+        row(),
+        row(expected_points=0, covered_points=0),
+    ]
+    accounting = aggregate_judgments(rows)["case_quality_accounting"]
+    assert accounting["category_counts"] == {
+        "execution_or_judge_failure": 1,
+        "false_answer_or_over_abstention": 2,
+        "missed_or_incomplete_required_evidence": 1,
+        "unsupported_or_incomplete_claims": 1,
+        "passed_supported_complete": 1,
+        "passed_correct_abstention": 0,
+        "unclassified_from_frozen_artifacts": 1,
+    }
+    assert accounting["classified_cases"] == accounting["total_cases"] == len(rows)
+    assert accounting["reconciles"] is True
 
 
 @pytest.mark.asyncio
@@ -825,9 +873,16 @@ async def test_durable_judge_counts_generation_failures_and_missing_observations
         "missing",
     ]
     assert rows[0]["receipt"]["observed_model"] == "actual-judge"
+    assert rows[0]["quality_category"] == "passed_supported_complete"
     assert rows[1]["receipt"]["credits"] == 4
     assert rows[2]["receipt"]["credits"] == 3
     assert all(row["ai_proxy"] and not row["expert_verified"] for row in rows)
+    assert (
+        summary["overall"]["case_quality_accounting"]["category_counts"][
+            "execution_or_judge_failure"
+        ]
+        == 3
+    )
     assert rows[0]["annotation"]["reviewed_by_human"] is False
     assert summary["metadata"]["answers_sha256"]
     assert summary["metadata"]["cases_sha256"]

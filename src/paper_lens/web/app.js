@@ -14,6 +14,8 @@ const node = (tag, text, className) => {
 function clearResults() {
   $("results").hidden = true;
   for (const id of ["answer", "sources", "receipt", "asked"]) $(id).replaceChildren();
+  $("extraction-notice").hidden = true;
+  $("extraction-notice").textContent = "";
 }
 function notice(text = "", error = false) {
   $("notice").textContent = text;
@@ -140,6 +142,16 @@ function renderSources(hits, releaseId = null) {
   return citations;
 }
 function renderAnswer(result) {
+  const qualifications = result.sources.map((hit) => hit.extraction?.paper_qualification);
+  const partial = qualifications.filter((value) => value === "partial").length;
+  const unknown = qualifications.filter((value) => !["complete", "partial"].includes(value)).length;
+  const caveats = [];
+  if (partial) caveats.push(`${partial} source${partial === 1 ? "" : "s"} marked partial`);
+  if (unknown) caveats.push(`${unknown} source${unknown === 1 ? "" : "s"} with unknown extraction qualification`);
+  if (caveats.length) {
+    $("extraction-notice").textContent = `Extraction coverage caveat: ${caveats.join("; ")}. Check source notes. This does not establish that all relevant evidence was extracted.`;
+    $("extraction-notice").hidden = false;
+  }
   const releaseId = answerRelease(result);
   const citations = renderSources(result.sources, releaseId);
   result.answer.claims.forEach((claim) => {
@@ -222,10 +234,12 @@ async function run(searchOnly) {
     }
     $("results").hidden = false;
     notice(searchOnly ? "Search complete. Open a source passage to inspect the evidence." : "Answer complete. Follow the citations to verify each claim.");
+    $("result-heading").focus();
   } catch (error) {
     if (current !== revision) return;
     clearResults();
     notice(error.name === "AbortError" ? "Request cancelled." : error.message, true);
+    if ($("login-form").hidden) $("notice").focus();
   } finally {
     if (current === revision) { busy(false); controller = null; }
   }
@@ -241,7 +255,7 @@ $("reset").addEventListener("click", () => {
   $("question").value = "";
   clearResults();
   busy(false);
-  notice("Session cleared. No chat history is stored on the server.");
+  notice("Conversation reset. Local results and follow-up context cleared; you are still signed in if applicable.");
   $("question").focus();
 });
 document.querySelectorAll("[data-example]").forEach((button) => {

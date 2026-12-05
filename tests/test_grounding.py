@@ -480,6 +480,57 @@ def test_supported_fact_must_link_to_claim_assigned_that_requirement(source):
     assert failed.value.code == "invalid_review"
 
 
+def test_supported_fact_assessment_cannot_omit_an_assigned_claim(source):
+    value = draft(source.chunk.text)
+    value.claims.append(
+        value.claims[0].model_copy(update={"text": "The held-out result was 87% accuracy."})
+    )
+    parsed = review_payload(value.model_dump())
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+    assert "every final claim assigned" in str(failed.value)
+
+
+def test_supported_fact_witnesses_cannot_skip_a_linked_claim(source):
+    source.chunk.text = (
+        "On the held-out test set, the method achieved 87% accuracy. "
+        "The study also evaluated a baseline."
+    )
+    value = draft("On the held-out test set, the method achieved 87% accuracy.")
+    value.claims.append(
+        value.claims[0].model_copy(
+            update={
+                "text": "The study evaluated a baseline.",
+                "support": [
+                    value.claims[0]
+                    .support[0]
+                    .model_copy(update={"quote": "The study also evaluated a baseline."})
+                ],
+            }
+        )
+    )
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["facts"][0]["claim_indices"] = [0, 1]
+    parsed["sufficiency"]["short_answer"]["claim_indices"] = [0, 1]
+    with pytest.raises(InferenceError) as failed:
+        review_answer(
+            parsed,
+            value,
+            [source],
+            requested_facts=requested_facts(),
+            question="What was the test accuracy?",
+        )
+    assert failed.value.code == "invalid_review"
+    assert "Every linked final claim needs" in str(failed.value)
+
+
 def test_uncovered_requested_fact_repairs_answer_to_abstention(source):
     value = draft(source.chunk.text)
     requirements = [
@@ -653,9 +704,7 @@ def test_supported_review_may_normalize_typographic_punctuation(source):
 def test_supported_review_may_normalize_intra_word_hyphens(source):
     value = draft(source.chunk.text, text="The model transfers relation-specific information.")
     parsed = review_payload(value.model_dump())
-    parsed["answer"]["claims"][0]["text"] = (
-        "The model transfers relation specific information."
-    )
+    parsed["answer"]["claims"][0]["text"] = "The model transfers relation specific information."
     answer, _, witnesses = review_answer(
         parsed,
         value,

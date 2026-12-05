@@ -797,6 +797,88 @@ async def test_metrics_initialization_recovers_from_concurrent_quota_database_lo
     assert snapshot["groups"][0]["requests"] == 1
 
 
+async def test_metric_queue_drop_counter_is_durable_across_restart(tmp_path):
+    config = configuration(tmp_path, metrics_queue=1)
+    Operations(config).reserve_ask("fixture")
+    metrics = Metrics(config)
+    with sqlite3.connect(config.metrics_path) as blocker:
+        blocker.execute("BEGIN EXCLUSIVE")
+        metrics.start()
+        metrics.record((0, "kept", "/api/search", "hashed", 200, 1, None, None, 0))
+        metrics.record((0, "dropped", "/api/search", "hashed", 200, 1, None, None, 0))
+        assert metrics.dropped == 1
+        blocker.rollback()
+    await metrics.close()
+
+    restarted = Metrics(config).snapshot()
+    assert restarted["dropped"] == 1
+    assert restarted["storage_available"] is True
+    assert sum(group["requests"] for group in restarted["groups"]) == 1
+
+
+async def test_metric_storage_write_failure_is_durable_and_writer_recovers(tmp_path):
+    config = configuration(tmp_path)
+    metrics = Metrics(config)
+    metrics.start()
+    metrics.record((0, "before", "/api/search", "hashed", 200, 1, None, None, 0))
+    await asyncio.to_thread(metrics.items.join)
+
+    with sqlite3.connect(config.metrics_path, timeout=1) as blocker:
+        blocker.execute("BEGIN IMMEDIATE")
+        metrics.record((0, "lost", "/api/search", "hashed", 500, 1, None, None, 0))
+        for _ in range(100):
+            if metrics.storage_write_failures:
+                break
+            await asyncio.sleep(0.01)
+        assert metrics.storage_write_failures == 1
+        blocker.rollback()
+
+    for _ in range(100):
+        if Metrics(config).snapshot()["storage_write_failures"] == 1:
+            break
+        await asyncio.sleep(0.01)
+    await metrics.close()
+
+    restarted = Metrics(config)
+    restarted.start()
+    restarted.record((0, "after", "/api/search", "hashed", 200, 1, None, None, 0))
+    await restarted.close()
+    snapshot = Metrics(config).snapshot()
+    assert snapshot["storage_write_failures"] == 1
+    assert snapshot["storage_failed"] is True
+    assert snapshot["storage_available"] is True
+    assert sum(group["requests"] for group in snapshot["groups"]) == 2
+
+
+def test_api_metrics_exposes_durable_loss_counters(tmp_path):
+    config = configuration(tmp_path)
+    with sqlite3.connect(config.metrics_path) as connection:
+        connection.execute(
+            "CREATE TABLE operations_counters ("
+            "name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value >= 0))"
+        )
+        connection.executemany(
+            "INSERT INTO operations_counters(name,value) VALUES(?,?)",
+            (
+                ("request_metrics_dropped", 7),
+                ("request_metrics_storage_write_failures", 3),
+            ),
+        )
+    app = create_app(
+        tmp_path / "corpus.sqlite",
+        index=FakeIndex(),
+        service=FakeService(),
+        settings=config,
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        response = client.get("/api/metrics", headers=headers())
+        assert response.status_code == 200
+        assert response.json()["dropped"] == 7
+        assert response.json()["storage_write_failures"] == 3
+        assert response.json()["storage_failed"] is True
+        assert response.json()["storage_available"] is True
+
+
 def test_health_preserves_last_observation_when_retrieval_abstains_without_provider(tmp_path):
     service = FakeService()
     app = create_app(
@@ -846,6 +928,8 @@ def test_metric_overflow_is_nonblocking_and_storage_errors_do_not_break_api(tmp_
         response = client.get("/api/metrics", headers=headers())
         assert response.status_code == 200
         assert response.json()["storage_failed"] is True
+        assert response.json()["storage_available"] is False
+        assert response.json()["storage_write_failures"] == 0
 
 
 def test_process_boundary_rejects_second_owner_and_releases_lock(tmp_path):

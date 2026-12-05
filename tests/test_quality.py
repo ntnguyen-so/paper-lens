@@ -1,6 +1,16 @@
+import json
+
 import pytest
 
-from paper_lens.quality import binomial_upper_bound, selective_answering, summarize
+from paper_lens.quality import (
+    account_frozen_qualification,
+    account_frozen_results,
+    binomial_upper_bound,
+    classify_quality_case,
+    main,
+    selective_answering,
+    summarize,
+)
 
 
 def observation(answerable, status=None, *, failed=False, f1=0):
@@ -122,6 +132,155 @@ def test_review_failures_remain_visible_as_errors_in_quality_summary():
     assert report["error_codes"] == {"invalid_review": 1}
     assert report["answer_f1_all_attempts_errors_zero"] == 0
     assert report["metrics_all_attempts"]["answerability"]["failed_unanswerable"] == 1
+
+
+def test_case_quality_categories_use_only_frozen_artifacts():
+    complete = observation(True, "answered")
+    complete["metrics"].update(all_evidence_coverage_at_8=1)
+
+    unsupported = observation(True, "answered")
+    unsupported["metrics"].update(
+        all_evidence_coverage_at_8=1,
+        supported_complete=False,
+        unsupported_claims=1,
+    )
+
+    missed = observation(True, "answered")
+    missed["metrics"].update(all_evidence_coverage_at_8=0, supported_complete=True)
+
+    passed = observation(True, "answered")
+    passed["metrics"].update(all_evidence_coverage_at_8=1, supported_complete=True)
+
+    assert classify_quality_case(observation(True, failed=True)) == ("execution_or_judge_failure")
+    assert classify_quality_case(observation(False, "answered")) == (
+        "false_answer_or_over_abstention"
+    )
+    assert classify_quality_case(observation(True, "insufficient_evidence")) == (
+        "false_answer_or_over_abstention"
+    )
+    assert classify_quality_case(missed) == "missed_or_incomplete_required_evidence"
+    assert classify_quality_case(unsupported) == "unsupported_or_incomplete_claims"
+    assert classify_quality_case(passed) == "passed_supported_complete"
+    assert classify_quality_case(observation(False, "insufficient_evidence")) == (
+        "passed_correct_abstention"
+    )
+    assert classify_quality_case(complete) == "unclassified_from_frozen_artifacts"
+
+
+def test_offline_results_accounting_reports_case_ids_and_unknown_semantics(tmp_path):
+    results = tmp_path / "results.jsonl"
+    rows = [
+        observation(False, "insufficient_evidence"),
+        observation(True, "answered"),
+    ]
+    rows[0]["case_id"] = "negative"
+    rows[1]["case_id"] = "positive"
+    rows[1]["metrics"]["all_evidence_coverage_at_8"] = 1
+    results.write_text("".join(json.dumps(row) + "\n" for row in rows), "utf-8")
+
+    report = account_frozen_results(results)
+
+    assert report["case_quality_accounting"]["category_counts"]["passed_correct_abstention"] == 1
+    assert (
+        report["case_quality_accounting"]["category_counts"]["unclassified_from_frozen_artifacts"]
+        == 1
+    )
+    assert report["available_artifacts_sufficient_for_all_failed_cases"] is False
+    assert [item["case_id"] for item in report["cases"]] == ["negative", "positive"]
+
+
+def test_offline_accounting_cli_reads_results_without_live_calls(tmp_path, capsys):
+    results = tmp_path / "results.jsonl"
+    row = observation(False, "insufficient_evidence")
+    row["case_id"] = "negative"
+    results.write_text(json.dumps(row) + "\n", "utf-8")
+
+    assert main(["account", "--results", str(results)]) == 0
+
+    report = json.loads(capsys.readouterr().out)
+    assert report["case_quality_accounting"]["total_cases"] == 1
+    assert report["cases"] == [
+        {"case_id": "negative", "quality_category": "passed_correct_abstention"}
+    ]
+
+
+def test_offline_aggregate_qualification_preserves_ambiguous_failures(tmp_path):
+    from paper_lens.benchmarks import HumanCase, sha256
+    from paper_lens.evaluation import Annotation
+
+    cases_path = tmp_path / "pairs.jsonl"
+    cases = [
+        HumanCase(
+            id=f"case-{number}",
+            split="test",
+            kind="pair",
+            question=f"Question {number}?",
+            paper_ids=["paper"],
+            scope_paper_ids=["paper"],
+            answerable=True,
+            dataset="fixture",
+            original_id=str(number),
+            original_split="fixture",
+            answers=["answer"],
+            annotation=Annotation(method="fixture", reviewed_by_human=True),
+        )
+        for number in range(20)
+    ]
+    cases_path.write_text(
+        "".join(case.model_dump_json() + "\n" for case in cases),
+        "utf-8",
+    )
+    qualification_path = tmp_path / "qualification.json"
+    qualification_path.write_text(
+        json.dumps(
+            {
+                "pair_qualifications": [
+                    {
+                        "cohort": "fixture",
+                        "cases_sha256": sha256(cases_path),
+                        "cases": 20,
+                        "supported_complete": 9,
+                        "judge_supported_complete_precision": 0.5625,
+                        "source_completeness": 0.7,
+                        "error_rate": 0.0,
+                    }
+                ]
+            }
+        ),
+        "utf-8",
+    )
+
+    report = account_frozen_qualification(qualification_path, [cases_path])
+    result = report["qualifications"][0]
+
+    assert (
+        result["case_quality_accounting"]["category_counts"]["false_answer_or_over_abstention"] == 4
+    )
+    assert result["case_quality_accounting"]["category_counts"]["passed_supported_complete"] == 9
+    assert (
+        result["case_quality_accounting"]["category_counts"]["unclassified_from_frozen_artifacts"]
+        == 7
+    )
+    assert result["aggregate_signals"]["source_incomplete_cases"] == 6
+    assert result["available_artifacts_sufficient_for_all_failed_cases"] is False
+
+
+def test_quality_summary_case_accounting_reconciles():
+    rows = [
+        observation(False, "insufficient_evidence"),
+        observation(True, "insufficient_evidence"),
+    ]
+    for row in rows:
+        row.update(task="generation", elapsed_seconds=0.1, calls=[])
+        row["metrics"].update(
+            predicted_answerable=row["result"]["answer"]["status"] == "answered",
+            citation_references=0,
+            resolved_citation_references=0,
+        )
+    accounting = summarize(rows)["case_quality_accounting"]
+    assert accounting["total_cases"] == accounting["classified_cases"] == 2
+    assert sum(accounting["category_counts"].values()) == 2
+    assert accounting["reconciles"] is True
 
 
 @pytest.mark.parametrize("counts", [(-1, 3), (4, 3), (True, 3), (0, -1), (0.5, 3)])

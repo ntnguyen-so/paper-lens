@@ -4,6 +4,7 @@ import json
 import pytest
 
 from paper_lens.benchmarks import HumanCase, sha256
+from paper_lens.defaults import SHIPPED_DEFAULTS
 from paper_lens.evaluation import Annotation, Evidence
 from paper_lens.inference.contracts import InferenceResponse, canonical
 from paper_lens.models import AnswerDraft, AnswerResult, Chunk, Claim, Paper, SearchHit
@@ -185,8 +186,8 @@ def recorded(tmp_path):
             if answered:
                 call = {
                     "case_id": case.id,
-                    "requested_model": "generator",
-                    "receipt": receipt("generator"),
+                    "requested_model": SHIPPED_DEFAULTS.model,
+                    "receipt": receipt(SHIPPED_DEFAULTS.model),
                     "error": None,
                     "parsed": {"fixture": True},
                 }
@@ -226,12 +227,10 @@ def recorded(tmp_path):
             "chunks": len(chunks),
         }
         config = {
+            "task": "independent_human_generation",
             "split": "test",
             "case_ids": [case.id for case in cases],
-            "model": "generator",
-            "review_model": "reviewer",
-            "mode": "bm25",
-            "pipeline": "flat",
+            **SHIPPED_DEFAULTS.protocol_material_settings(),
         }
         sources = {"fixture.py": "a" * 64}
         write(
@@ -564,7 +563,9 @@ def test_recorded_question_matches_application_whitespace_normalization(recorded
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("model", ["GENERATOR", "REVIEWER"])
+@pytest.mark.parametrize(
+    "model", [SHIPPED_DEFAULTS.model.upper(), SHIPPED_DEFAULTS.review_model.upper()]
+)
 async def test_judge_model_independence_is_case_insensitive(recorded, model):
     root, run, judge, _, _ = recorded()
     with pytest.raises(ValueError, match="must differ"):
@@ -703,3 +704,28 @@ def test_gate_cli_exits_nonzero_and_never_qualifies_on_failed_gate(recorded):
                 str(output),
             ]
         )
+
+
+def test_gate_rejects_candidate_that_matches_artifacts_but_not_shipped_defaults(recorded):
+    root, run, judge, _, _ = recorded()
+    protocol_path = root / "protocol.json"
+    protocol = json.loads(protocol_path.read_text("utf-8"))
+    protocol["candidate_config"]["mode"] = "rerank"
+    write(protocol_path, protocol)
+    manifest_path = run / "manifest.json"
+    manifest = json.loads(manifest_path.read_text("utf-8"))
+    manifest["config"]["mode"] = "rerank"
+    write(manifest_path, manifest)
+    pin_protocol(root, run, judge)
+
+    report = qualify(run, judge, root / "cases.jsonl", protocol_path)
+    assert report["qualified"] is False
+    assert report["production_parity"]["matches"] is False
+    assert report["production_parity"]["mismatches"] == [
+        {
+            "field": "candidate_config.mode",
+            "kind": "value_mismatch",
+            "expected": "dense",
+            "actual": "rerank",
+        }
+    ]

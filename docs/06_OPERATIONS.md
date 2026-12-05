@@ -57,6 +57,7 @@ already includes it. The serving image leaves out PyMuPDF.
 ```powershell
 uv sync --locked --extra corpus
 uv run --no-sync python tools\setup-ocr.py
+uv run --no-sync python tools\setup-ocr.py --verify-only
 $env:PAPER_LENS_TESSDATA = (Resolve-Path runtime\ocr\tessdata).Path
 
 # Prepare a separate database; keep the serving release unchanged.
@@ -77,6 +78,26 @@ uv run --no-sync paper-lens release activate `
 $env:PAPER_LENS_RELEASES = (Resolve-Path data\releases).Path
 uv run --no-sync paper-lens serve --port 8090
 ```
+
+The setup helper supports the maintained Windows and Ubuntu environments. The
+locked PyMuPDF wheel supplies its integrated OCR runtime; the helper installs
+the exact English model and license from a pinned `tessdata_fast` revision into
+the ignored project-local `runtime/ocr/tessdata` directory. It does not change
+machine environment variables or install a system package. On Ubuntu, configure
+the invoking shell with:
+
+```bash
+uv run --no-sync python tools/setup-ocr.py
+uv run --no-sync python tools/setup-ocr.py --verify-only
+export PAPER_LENS_TESSDATA="$(pwd)/runtime/ocr/tessdata"
+```
+
+Both artifact sizes and SHA-256 checksums are required. Setup refuses malformed
+pin metadata, unexpected existing files, checksum mismatches and a conflicting
+manifest rather than overwriting them. Downloads, installation verification and
+the generated raster-only OCR smoke test fail explicitly. `--verify-only`
+performs the same complete verification and smoke test without network access,
+and fails if any pinned file or the manifest is missing.
 
 The staging database needs the discovered paper records and download metadata.
 Create it with SQLite's online backup API from the previous mutable ingestion
@@ -209,3 +230,26 @@ It cleans up its own containers, volumes and keys.
 Service qualification and agent-quality evaluation remain separate records.
 Passing transport and operations checks does not override a failed semantic
 quality gate. Live answer observations are retained under `eval\results`.
+
+## Qualify one live provider call
+
+Use the separate live-provider probe only with operator approval. It makes
+exactly one structured-output request against an invented, fixed evidence
+fixture and may incur provider cost. It does not run the offline Docker
+transport qualification, retrieval evaluation, or the **15/20 semantic quality
+gate**.
+
+```powershell
+$env:PAPER_LENS_OPENAI_URL = "https://owned-provider.example/v1"
+$env:PAPER_LENS_OPENAI_KEY = "REPLACE_WITH_OWNED_PROVIDER_KEY"
+$env:PAPER_LENS_MODEL = "REPLACE_WITH_PROVIDER_MODEL_ID"
+uv run --no-sync python tools\qualify-live-provider.py `
+  --confirm-live-provider-call `
+  --output runtime\live-provider-qualification.json
+```
+
+The command fails nonzero for provider, schema, grounding, or cleanup failures.
+Its JSON stdout and output file record requested/observed model, latency, usage,
+cleanup, validation, and outcome. They do not include the API key, prompt, or
+model response. A pass establishes connectivity and one valid controlled
+grounded answer only; it is not evidence that the 15/20 quality gate passes.

@@ -47,6 +47,8 @@ RERANKER_FILES = (
     "tokenizer_config.json",
     "special_tokens_map.json",
 )
+CONTEXT_DIRECT_LIMIT = 8
+CONTEXT_NEIGHBOR_RADIUS = 2
 
 
 class IndexUnavailable(RuntimeError):
@@ -243,9 +245,7 @@ def _rerank_scores(reranker: Any, query: str, documents: list[str]) -> tuple[lis
     tokenizer = Tokenizer.from_str(_tokenizer(reranker).to_str())
     tokenizer.no_truncation()
     query_ids = tokenizer.encode(query, add_special_tokens=False).ids
-    pair_overhead = len(tokenizer.encode(query, "", add_special_tokens=True).ids) - len(
-        query_ids
-    )
+    pair_overhead = len(tokenizer.encode(query, "", add_special_tokens=True).ids) - len(query_ids)
     window_size = 512 - len(query_ids) - pair_overhead
     if window_size <= 0:
         raise ValueError("Query exceeds the reranker's 512-token pair limit")
@@ -298,6 +298,87 @@ def _normalize(matrix: Any) -> np.ndarray:
     if np.any(norms <= 0):
         raise IndexUnavailable("Embedding matrix contains zero vectors")
     return result / norms
+
+
+def _section_key(chunk: Chunk) -> str:
+    return re.sub(r"\s*/\s*paragraph\s+\d+\s*$", "", chunk.section, flags=re.I).casefold()
+
+
+def _retrieval_terms(text: str) -> set[str]:
+    return {
+        re.sub(r"s$", "", term)
+        for term in re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
+        if len(term) > 2
+    }
+
+
+def _expand_scoped_dense_context(
+    result: list[SearchHit],
+    *,
+    query: str,
+    selected: dict[str, Chunk],
+    reading_order: dict[str, int],
+    dense_scores: dict[str, float],
+    candidate_limit: int,
+) -> tuple[list[SearchHit], dict]:
+    """Use the scoped context budget for nearby passages without changing the top eight."""
+    if len(result) <= CONTEXT_DIRECT_LIMIT or candidate_limit <= CONTEXT_DIRECT_LIMIT:
+        return result, {}
+    positions = {
+        reading_order[chunk.id]: chunk for chunk in selected.values() if chunk.id in reading_order
+    }
+    original_ids = [hit.chunk.id for hit in result]
+    expanded = [hit.model_copy(deep=True) for hit in result[:CONTEXT_DIRECT_LIMIT]]
+    included = {hit.chunk.id for hit in expanded}
+    promoted: list[str] = []
+    query_terms = _retrieval_terms(query)
+    for distance in range(1, CONTEXT_NEIGHBOR_RADIUS + 1):
+        for anchor in result[:CONTEXT_DIRECT_LIMIT]:
+            position = reading_order.get(anchor.chunk.id)
+            if position is None:
+                continue
+            section = _section_key(anchor.chunk)
+            if not (_retrieval_terms(section) & query_terms):
+                continue
+            for neighbor_position in (position - distance, position + distance):
+                chunk = positions.get(neighbor_position)
+                if chunk is None or chunk.id in included or _section_key(chunk) != section:
+                    continue
+                expanded.append(
+                    SearchHit(
+                        chunk=chunk,
+                        score=dense_scores[chunk.id],
+                        scores={"dense": dense_scores[chunk.id]},
+                        reading_order=neighbor_position,
+                    )
+                )
+                included.add(chunk.id)
+                promoted.append(chunk.id)
+                if len(expanded) >= candidate_limit:
+                    break
+            if len(expanded) >= candidate_limit:
+                break
+        if len(expanded) >= candidate_limit:
+            break
+    for hit in result[CONTEXT_DIRECT_LIMIT:]:
+        if hit.chunk.id not in included:
+            expanded.append(hit.model_copy(deep=True))
+            included.add(hit.chunk.id)
+        if len(expanded) >= candidate_limit:
+            break
+    expanded = expanded[:candidate_limit]
+    for rank, hit in enumerate(expanded, 1):
+        contextual_score = 1 / (60 + rank)
+        hit.scores["dense_context"] = contextual_score
+        hit.score = contextual_score
+    expanded_ids = {hit.chunk.id for hit in expanded}
+    return expanded, {
+        "policy": "single_scoped_paper_query_matched_section_neighbors",
+        "direct_limit": CONTEXT_DIRECT_LIMIT,
+        "neighbor_radius": CONTEXT_NEIGHBOR_RADIUS,
+        "promoted_ids": promoted,
+        "displaced_ids": [chunk_id for chunk_id in original_ids if chunk_id not in expanded_ids],
+    }
 
 
 def build_embeddings(
@@ -730,6 +811,7 @@ class RetrievalIndex:
             else {chunk.id: chunk for chunk in chunks if chunk.paper_id in allowed}
         )
         lists: list[tuple[str, list[tuple[str, float]]]] = []
+        dense_scores: dict[str, float] = {}
         if mode != "dense":
             before = time.perf_counter()
             # Quote each alphanumeric token, never pass user FTS operators or punctuation.
@@ -789,6 +871,9 @@ class RetrievalIndex:
             indices = [i for i, chunk in enumerate(chunks) if chunk.id in selected]
             # einsum avoids an unbounded threaded BLAS pool for this matrix-vector reduction.
             scores = np.einsum("ij,j->i", matrix[indices], vector, optimize=False)
+            dense_scores = {
+                chunks[index].id: float(scores[position]) for position, index in enumerate(indices)
+            }
             order = sorted(
                 range(len(indices)), key=lambda i: (-float(scores[i]), chunks[indices[i]].id)
             )[:candidates]
@@ -812,6 +897,21 @@ class RetrievalIndex:
                 hit.scores[name] = score
                 hit.score += 1 / (60 + rank) if len(lists) > 1 else score
         result = sorted(merged.values(), key=lambda hit: (-hit.score, hit.chunk.id))[:candidates]
+        context_expansion: dict[str, Any] = {}
+        if (
+            mode == "dense"
+            and limit > CONTEXT_DIRECT_LIMIT
+            and allowed is not None
+            and len(allowed) == 1
+        ):
+            result, context_expansion = _expand_scoped_dense_context(
+                result,
+                query=query,
+                selected=selected,
+                reading_order=corpus.reading_order,
+                dense_scores=dense_scores,
+                candidate_limit=candidates,
+            )
         candidate_ids = [hit.chunk.id for hit in result]
         timings["fusion_seconds"] = time.perf_counter() - before
         rerank_windows = 0
@@ -839,9 +939,7 @@ class RetrievalIndex:
                         raise IndexUnavailable(f"Reranker unavailable: {error}") from error
                 documents = [embedding_text(hit.chunk) for hit in result]
                 try:
-                    scores, rerank_windows = _rerank_scores(
-                        self._reranker, query, documents
-                    )
+                    scores, rerank_windows = _rerank_scores(self._reranker, query, documents)
                 except Exception as error:
                     raise IndexUnavailable(f"Reranking failed: {error}") from error
             if len(scores) != len(result) or not np.isfinite(scores).all():
@@ -882,6 +980,7 @@ class RetrievalIndex:
                     name: [chunk_id for chunk_id, _ in ranking] for name, ranking in lists
                 },
                 "candidate_ids": candidate_ids,
+                "context_expansion": context_expansion or None,
                 "reranked_count": len(candidate_ids) if mode == "rerank" else 0,
                 "rerank_windows": rerank_windows if mode == "rerank" else 0,
                 "reranker_identity": deepcopy(self._reranker_identity)

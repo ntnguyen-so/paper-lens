@@ -16,6 +16,7 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from .context import gather_evidence
+from .defaults import SHIPPED_DEFAULTS
 from .grounding import (
     REVIEW_SYSTEM,
     GroundedDraft,
@@ -254,12 +255,12 @@ class AnswerService:
         self,
         index: SearchIndex,
         provider: Provider,
-        model: str = "gpt-6.1-sol",
-        mode: str = "dense",
-        pipeline: str = "adaptive",
-        review_model: str | None = None,
-        review: bool = True,
-        repair: bool = True,
+        model: str = SHIPPED_DEFAULTS.model,
+        mode: str = SHIPPED_DEFAULTS.mode,
+        pipeline: str = SHIPPED_DEFAULTS.pipeline,
+        review_model: str | None = SHIPPED_DEFAULTS.review_model,
+        review: bool = SHIPPED_DEFAULTS.review_enabled,
+        repair: bool = SHIPPED_DEFAULTS.repair_enabled,
     ) -> None:
         if pipeline not in {"flat", "adaptive"}:
             raise ValueError("Pipeline must be flat or adaptive")
@@ -284,7 +285,7 @@ class AnswerService:
         history = [] if history is None else history
         if (
             not isinstance(history, list)
-            or len(history) > 4
+            or len(history) > SHIPPED_DEFAULTS.max_history_turns
             or any(
                 not isinstance(turn, dict)
                 or set(turn) != {"role", "content"}
@@ -298,7 +299,7 @@ class AnswerService:
             raise ValueError("History must contain at most four bounded user/assistant turns")
         if paper_ids is not None and (
             not isinstance(paper_ids, list)
-            or len(paper_ids) > 10
+            or len(paper_ids) > SHIPPED_DEFAULTS.max_selected_papers
             or any(not isinstance(p, str) or not p.strip() or len(p) > 100 for p in paper_ids)
         ):
             raise ValueError("At most ten paper IDs are supported")
@@ -316,8 +317,8 @@ class AnswerService:
             validate: Callable[[object], object] | None = None,
         ) -> InferenceResponse:
             nonlocal repairs
-            remaining = 110 - (time.perf_counter() - started)
-            if remaining <= 0 or len(calls) >= 4:
+            remaining = SHIPPED_DEFAULTS.request_budget_seconds - (time.perf_counter() - started)
+            if remaining <= 0 or len(calls) >= SHIPPED_DEFAULTS.max_inference_calls:
                 raise InferenceError(
                     "timeout",
                     "The answer request budget expired",
@@ -371,7 +372,7 @@ class AnswerService:
                 and repairs == 0
                 and reserved is not None
                 and failure.code in repairable
-                and len(calls) + 1 + reserved <= 4
+                and len(calls) + 1 + reserved <= SHIPPED_DEFAULTS.max_inference_calls
             ):
                 repairs += 1
                 payload = json.loads(request.user)
@@ -507,6 +508,7 @@ class AnswerService:
                     "retrieval": retrieval.trace,
                 },
             )
+
         def evidence_item(hit: SearchHit) -> dict[str, object]:
             item: dict[str, object] = {
                 "id": hit.chunk.id,
@@ -540,7 +542,7 @@ class AnswerService:
         for hit in packing_order:
             item = evidence_item(hit)
             encoded = json.dumps(item, ensure_ascii=False).encode("utf-8")
-            if context_bytes + len(encoded) > 32_000:
+            if context_bytes + len(encoded) > SHIPPED_DEFAULTS.context_policy.payload_byte_limit:
                 dropped.append(hit.chunk.id)
                 continue
             selected.append(hit)
@@ -634,7 +636,7 @@ class AnswerService:
             "pipeline": self.pipeline,
             "context": {
                 "bytes": context_bytes,
-                "byte_limit": 32_000,
+                "byte_limit": SHIPPED_DEFAULTS.context_policy.payload_byte_limit,
                 "passages": len(selected),
                 "note": "UTF-8 source payload bound, not an asserted generator-token count.",
             },

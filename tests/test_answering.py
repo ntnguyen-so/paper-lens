@@ -402,13 +402,110 @@ async def test_invalid_support_repair_explains_the_exact_set_invariant(hit):
             },
         ]
     )
-    result = await AnswerService(Index([hit, second]), provider).answer(
-        "What does fusion combine?"
-    )
+    result = await AnswerService(Index([hit, second]), provider).answer("What does fusion combine?")
     feedback = json.loads(provider.requests[1].user)["validation_feedback"]
     assert feedback["error_code"] == "invalid_support"
     assert "citations and support chunk_id values must be identical sets" in feedback["instruction"]
     assert result.answer.status == "answered"
+
+
+async def test_partial_requested_fact_certificate_fails_closed(hit):
+    method = hit.model_copy(
+        update={"chunk": hit.chunk.model_copy(update={"text": "The method achieved 87% accuracy."})}
+    )
+    baseline = hit.model_copy(
+        update={
+            "chunk": hit.chunk.model_copy(
+                update={
+                    "id": "chunk-2",
+                    "text": "The study evaluated a baseline.",
+                }
+            )
+        }
+    )
+    question = "What accuracies did the method and baseline achieve?"
+    answer = {
+        "status": "answered",
+        "short_answer": "87% and 80%",
+        "claims": [
+            {
+                "text": "The method achieved 87% accuracy.",
+                "citations": ["chunk-1"],
+                "requirement_ids": ["reported-accuracies"],
+                "support": [
+                    {
+                        "chunk_id": "chunk-1",
+                        "quote": "The method achieved 87% accuracy.",
+                    }
+                ],
+            },
+            {
+                "text": "The baseline achieved 80% accuracy.",
+                "citations": ["chunk-2"],
+                "requirement_ids": ["reported-accuracies"],
+                "support": [
+                    {
+                        "chunk_id": "chunk-2",
+                        "quote": "The study evaluated a baseline.",
+                    }
+                ],
+            },
+        ],
+    }
+    facts = [
+        {
+            "id": "reported-accuracies",
+            "question_quote": question,
+            "request": question,
+            "conditions": ["method accuracy", "baseline accuracy"],
+        }
+    ]
+
+    class PartialCertificateProvider:
+        async def generate(self, request):
+            if request.system != REVIEW_SYSTEM:
+                return SimpleNamespace(
+                    parsed={**answer, "requested_facts": facts},
+                    receipt={"observed_model": "test"},
+                )
+            return SimpleNamespace(
+                parsed={
+                    "decision": "supported",
+                    "answer": answer,
+                    "issues": [],
+                    "sufficiency": {
+                        "requirements_complete": True,
+                        "coverage_reason": "Both requested accuracies are covered.",
+                        "facts": [
+                            {
+                                "requirement_id": "reported-accuracies",
+                                "status": "supported",
+                                "claim_indices": [0, 1],
+                                "support": answer["claims"][0]["support"],
+                                "reason": "The claims report both accuracies.",
+                            }
+                        ],
+                        "short_answer": {
+                            "status": "supported",
+                            "claim_indices": [0, 1],
+                            "reason": "The short answer follows the claims.",
+                        },
+                    },
+                },
+                receipt={"observed_model": "test"},
+            )
+
+    result = await AnswerService(Index([method, baseline]), PartialCertificateProvider()).answer(
+        question
+    )
+    assert result.answer.status == "insufficient_evidence"
+    assert result.answer.short_answer == "unanswerable"
+    assert result.receipt["review"]["decision"] == "review_failed"
+    assert [call["phase"] for call in result.receipt["calls"]] == [
+        "answer",
+        "review",
+        "review_repair",
+    ]
 
 
 async def test_no_hits_abstains_without_call():

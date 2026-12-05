@@ -11,6 +11,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .defaults import SHIPPED_DEFAULTS
 from .inference import InferenceError, InferenceRequest, InferenceResponse
 from .models import RetrievalResult, SearchHit
 
@@ -36,7 +37,7 @@ class QueryPlan(BaseModel):
 
 
 def evidence_limit(paper_ids: list[str] | None) -> int:
-    return min(32, 16 * len(set(paper_ids))) if paper_ids else 8
+    return SHIPPED_DEFAULTS.context_policy.evidence_limit(paper_ids)
 
 
 PLAN_SYSTEM = """Plan evidence retrieval for a research question, not its answer.
@@ -843,7 +844,11 @@ async def gather_evidence(
         index.retrieve,
         question,
         mode=mode,
-        limit=limit if pipeline == "flat" else 50,
+        limit=(
+            limit
+            if pipeline == "flat"
+            else SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit
+        ),
         paper_ids=paper_ids,
     )
     trace.update({**initial.trace, "pipeline": pipeline, "context_passage_limit": limit})
@@ -938,7 +943,7 @@ async def gather_evidence(
                 index.retrieve,
                 intent.query,
                 mode=mode,
-                limit=50,
+                limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
                 paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
             )
             retrieval_rankings = _branch_rankings(retrieval)
@@ -948,7 +953,7 @@ async def gather_evidence(
                     index.retrieve,
                     retrieval_query,
                     mode=mode,
-                    limit=50,
+                    limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
                     paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
                 )
                 expanded_rankings = _branch_rankings(expanded)
@@ -991,7 +996,7 @@ async def gather_evidence(
                     index.retrieve,
                     intent.query,
                     mode=correction_mode,
-                    limit=50,
+                    limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
                     paper_ids=[intent.paper_id],
                 )
                 correction_rankings = _branch_rankings(correction)
@@ -1021,7 +1026,7 @@ async def gather_evidence(
                     index.retrieve,
                     correction_query,
                     mode=correction_mode,
-                    limit=50,
+                    limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
                     paper_ids=[paper_id],
                 )
                 correction_rankings = _branch_rankings(correction)

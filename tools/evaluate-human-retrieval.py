@@ -31,9 +31,22 @@ async def replay(index, case, mode, plan):
     )
 
 
-def run(database, cases, output, split, modes, plans=None):
+def run(
+    database,
+    cases,
+    output,
+    split,
+    modes,
+    plans=None,
+    candidate_limit=50,
+    context_limit=None,
+):
     if plans is not None and split != "dev":
         raise ValueError("Cached-plan replay is restricted to development regressions")
+    if not 1 <= candidate_limit <= 200:
+        raise ValueError("Candidate limit must be between 1 and 200")
+    if context_limit is not None and context_limit < 1:
+        raise ValueError("Context limit must be positive")
     selected = load_human_cases(cases, split)
     corpus = verify_benchmark_corpus(database, cases)
     observed = {}
@@ -52,7 +65,12 @@ def run(database, cases, output, split, modes, plans=None):
                 "task": "human_retrieval",
                 "split": split,
                 "modes": modes,
-                "context_policy": "8 per explicitly selected paper, at most 24; otherwise 8",
+                "context_policy": (
+                    f"fixed {context_limit}"
+                    if context_limit is not None
+                    else "shipped source-scoped context policy"
+                ),
+                "candidate_limit": candidate_limit,
                 "threads": 2,
                 "generation_calls": 0,
                 "plans_sha256": sha256(plans) if plans else None,
@@ -60,11 +78,11 @@ def run(database, cases, output, split, modes, plans=None):
             },
         ),
     )
-    index, rows = RetrievalIndex(database, threads=2), []
+    index, rows = RetrievalIndex(database, threads=2, candidate_limit=candidate_limit), []
     try:
         for mode in modes:
             for case in selected:
-                limit = evidence_limit(case.scope_paper_ids)
+                limit = context_limit or evidence_limit(case.scope_paper_ids)
                 started = time.perf_counter()
                 row = {
                     "case_id": case.id,
@@ -127,6 +145,12 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
     parser.add_argument("--modes", default="bm25,dense,hybrid,rerank")
+    parser.add_argument("--candidate-limit", type=int, default=50)
+    parser.add_argument(
+        "--context-limit",
+        type=int,
+        help="Diagnostic fixed passage cutoff; default uses the shipped scoped policy",
+    )
     parser.add_argument(
         "--plans", type=Path, help="Replay observed DEVELOPMENT plans without inference"
     )

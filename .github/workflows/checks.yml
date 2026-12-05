@@ -25,8 +25,12 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src
       - name: Set up and exercise pinned OCR
-        run: uv run python tools/setup-ocr.py
-      - run: uv run pytest -m "not live" -q
+        run: uv run --no-sync python tools/setup-ocr.py --tessdata runtime/ocr/tessdata
+      - name: Verify pinned OCR without network access
+        run: uv run --no-sync python tools/setup-ocr.py --tessdata runtime/ocr/tessdata --verify-only
+      - run: uv run --no-sync pytest -m "not live" -q
+        env:
+          PAPER_LENS_TESSDATA: ${{ github.workspace }}/runtime/ocr/tessdata
 
   browser:
     runs-on: ubuntu-latest

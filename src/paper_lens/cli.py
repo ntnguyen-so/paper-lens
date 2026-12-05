@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from .answering import AnswerService, LazyCopilotProvider
+from .defaults import SHIPPED_DEFAULTS
 from .inference import InferenceError
 
 
@@ -43,6 +44,10 @@ def main(argv: list[str] | None = None) -> int:
         from .quality import main as quality_main
 
         return quality_main(argv[1:])
+    if argv and argv[0] == "qualification-parity":
+        from .qualification import parity_main
+
+        return parity_main(argv[1:])
     if argv and argv[0] == "release":
         return _release(argv[1:])
     parser = argparse.ArgumentParser(
@@ -65,20 +70,21 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument(
         "--mode",
         choices=["bm25", "dense", "hybrid", "rerank"],
-        default=os.getenv("PAPER_LENS_RETRIEVAL_MODE", "dense"),
+        default=os.getenv("PAPER_LENS_RETRIEVAL_MODE", SHIPPED_DEFAULTS.mode),
     )
     search.add_argument("--limit", type=int, default=8, choices=range(1, 51), metavar="1..50")
     ask = commands.add_parser("ask", help="Answer through authenticated Copilot CLI inference")
     ask.add_argument("question")
-    ask.add_argument("--model", default=os.environ.get("PAPER_LENS_MODEL", "gpt-6.1-sol"))
+    ask.add_argument("--model", default=os.environ.get("PAPER_LENS_MODEL", SHIPPED_DEFAULTS.model))
     ask.add_argument(
         "--mode",
         choices=["bm25", "dense", "hybrid", "rerank"],
-        default=os.getenv("PAPER_LENS_RETRIEVAL_MODE", "dense"),
+        default=os.getenv("PAPER_LENS_RETRIEVAL_MODE", SHIPPED_DEFAULTS.mode),
     )
-    ask.add_argument("--pipeline", choices=["flat", "adaptive"], default="adaptive")
+    ask.add_argument("--pipeline", choices=["flat", "adaptive"], default=SHIPPED_DEFAULTS.pipeline)
     ask.add_argument(
-        "--review-model", default=os.getenv("PAPER_LENS_REVIEW_MODEL", "claude-haiku-5.5")
+        "--review-model",
+        default=os.getenv("PAPER_LENS_REVIEW_MODEL", SHIPPED_DEFAULTS.review_model),
     )
     commands.add_parser("stats", help="Show the actual indexed collection")
     options = parser.parse_args(argv)

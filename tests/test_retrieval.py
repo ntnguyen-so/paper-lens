@@ -383,6 +383,69 @@ def test_candidate_pool_is_independent_of_display_limit_and_reaches_late_evidenc
         )
 
 
+def test_scoped_dense_uses_extra_context_slots_for_same_section_neighbors(corpus):
+    template = RetrievalIndex(corpus).get_chunk("c1")
+    assert template is not None
+    additions = []
+    for number in range(6):
+        additions.append(
+            template.model_copy(
+                update={
+                    "id": f"direct-{number:02}",
+                    "text": "retrieval ranking evidence",
+                    "section": f"Other / paragraph {number + 1}",
+                    "page_start": number + 1,
+                    "page_end": number + 1,
+                }
+            )
+        )
+    additions.extend(
+        [
+            template.model_copy(
+                update={
+                    "id": "section-anchor",
+                    "text": "retrieval ranking evidence",
+                    "section": "Retrieval Methods / paragraph 20",
+                    "page_start": 20,
+                    "page_end": 20,
+                }
+            ),
+            template.model_copy(
+                update={
+                    "id": "section-neighbor",
+                    "text": "The adjacent paragraph contains the supporting detail.",
+                    "section": "Retrieval Methods / paragraph 21",
+                    "page_start": 21,
+                    "page_end": 21,
+                }
+            ),
+        ]
+    )
+    with connect(corpus) as db:
+        for chunk in additions:
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (chunk.id, chunk.title, chunk.section, chunk.text),
+            )
+    build_embeddings(corpus, encoder=Encoder())
+    index = RetrievalIndex(corpus, encoder=Encoder())
+
+    top_eight = index.retrieve("retrieval", mode="dense", limit=8, paper_ids=["p1"])
+    expanded = index.retrieve("retrieval", mode="dense", limit=16, paper_ids=["p1"])
+    unscoped = index.retrieve("retrieval", mode="dense", limit=16)
+
+    assert [hit.chunk.id for hit in expanded.hits[:8]] == [hit.chunk.id for hit in top_eight.hits]
+    assert expanded.hits[8].chunk.id == "section-neighbor"
+    assert expanded.hits[8].scores["dense_context"] < expanded.hits[7].scores["dense_context"]
+    assert expanded.trace["context_expansion"]["promoted_ids"] == ["section-neighbor"]
+    assert unscoped.trace["context_expansion"] is None
+    assert all(hit.chunk.paper_id == "p1" for hit in expanded.hits)
+
+
 def test_corpus_change_during_reranking_is_rejected(corpus):
     build_embeddings(corpus, encoder=Encoder())
 
@@ -482,9 +545,9 @@ def test_reranker_windows_long_query_passage_pairs_without_truncating(corpus):
                 (chunk.id, chunk.title, chunk.section, chunk.text),
             )
     build_embeddings(corpus, encoder=Encoder(), force=True)
-    result = RetrievalIndex(
-        corpus, encoder=Encoder(), reranker=Reranker()
-    ).retrieve("query", mode="rerank", limit=1)
+    result = RetrievalIndex(corpus, encoder=Encoder(), reranker=Reranker()).retrieve(
+        "query", mode="rerank", limit=1
+    )
     assert result.hits[0].chunk.id == "long-answer"
     assert result.trace["rerank_windows"] > result.trace["reranked_count"]
 
@@ -495,9 +558,9 @@ def test_empty_rerank_scope_reports_zero_windows(corpus):
             raise AssertionError("Empty scopes must not invoke the reranker")
 
     build_embeddings(corpus, encoder=Encoder())
-    result = RetrievalIndex(
-        corpus, encoder=Encoder(), reranker=Reranker()
-    ).retrieve("query", mode="rerank", paper_ids=["missing"])
+    result = RetrievalIndex(corpus, encoder=Encoder(), reranker=Reranker()).retrieve(
+        "query", mode="rerank", paper_ids=["missing"]
+    )
     assert result.hits == []
     assert result.trace["reranked_count"] == 0
     assert result.trace["rerank_windows"] == 0

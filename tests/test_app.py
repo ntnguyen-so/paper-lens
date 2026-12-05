@@ -422,6 +422,87 @@ def test_ask_fake_and_no_server_history(client, service):
     assert service.calls[1] == ("Fresh question", [], None)
 
 
+@pytest.mark.parametrize("citations", [[], ["missing-chunk"]])
+def test_answered_response_rejects_unusable_citations(client, service, citations):
+    service.result = RESULT.model_copy(
+        update={
+            "answer": AnswerDraft(
+                status="answered",
+                claims=[Claim(text="Unsupported claim.", citations=citations)],
+            )
+        }
+    )
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "generation_failed"
+    assert client.get("/api/ready").status_code == 200
+    observed = client.get("/api/health").json()["generator"]["last_observed"]
+    assert observed["kind"] == "output_validation"
+    assert observed["success"] is False
+    assert observed["error_code"] == "invalid_citations"
+
+
+def test_answered_response_accepts_citations_in_returned_sources(client, service):
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 200
+    assert response.json()["answer"]["claims"][0]["citations"] == [CHUNK.id]
+    assert response.json()["sources"][0]["chunk"]["id"] == CHUNK.id
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        AnswerDraft(
+            status="insufficient_evidence",
+            claims=[Claim(text="Unsupported claim.", citations=[CHUNK.id])],
+            short_answer="unanswerable",
+            missing_evidence="A required comparison is unavailable.",
+        ),
+        AnswerDraft(
+            status="insufficient_evidence",
+            short_answer="The treatment improves accuracy.",
+            missing_evidence="A required comparison is unavailable.",
+        ),
+        AnswerDraft(
+            status="insufficient_evidence",
+            short_answer="unanswerable",
+            missing_evidence="",
+        ),
+    ],
+    ids=["claims", "factual-short-answer", "empty-missing-evidence"],
+)
+def test_insufficient_evidence_rejects_invalid_abstentions(client, service, answer):
+    service.result = RESULT.model_copy(update={"answer": answer})
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 502
+    assert response.json()["detail"]["code"] == "generation_failed"
+    assert client.get("/api/ready").status_code == 200
+    observed = client.get("/api/health").json()["generator"]["last_observed"]
+    assert observed["kind"] == "output_validation"
+    assert observed["success"] is False
+    assert observed["error_code"] == "invalid_abstention"
+
+
+def test_insufficient_evidence_accepts_valid_abstention(client, service):
+    service.result = RESULT.model_copy(
+        update={
+            "answer": AnswerDraft(
+                status="insufficient_evidence",
+                short_answer="unanswerable",
+                missing_evidence="A required comparison is unavailable.",
+            )
+        }
+    )
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 200
+    assert response.json()["answer"] == {
+        "status": "insufficient_evidence",
+        "claims": [],
+        "missing_evidence": "A required comparison is unavailable.",
+        "short_answer": "unanswerable",
+    }
+
+
 @pytest.mark.parametrize(
     ("error", "status", "code"),
     [
@@ -467,9 +548,7 @@ def test_content_failure_does_not_remove_a_reachable_provider_from_readiness(cli
     assert client.get("/api/ready").status_code == 503
 
 
-def test_fail_closed_review_is_served_but_reported_as_output_validation_failure(
-    client, service
-):
+def test_fail_closed_review_is_served_but_reported_as_output_validation_failure(client, service):
     service.result = RESULT.model_copy(
         update={
             "answer": AnswerDraft(

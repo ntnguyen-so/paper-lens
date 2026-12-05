@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from paper_lens.defaults import SHIPPED_DEFAULTS, RetrievalMode
 from paper_lens.inference import InferenceError
 from paper_lens.models import AnswerResult
 from paper_lens.operations import (
@@ -33,8 +34,8 @@ from paper_lens.operations import (
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 PaperID = Annotated[str, StringConstraints(min_length=1, max_length=100)]
-Mode = Literal["bm25", "dense", "hybrid", "rerank"]
-DEFAULT_MODE: Mode = "dense"
+Mode = RetrievalMode
+DEFAULT_MODE: Mode = SHIPPED_DEFAULTS.mode
 WEB = Path(__file__).parent / "web"
 logger = logging.getLogger(__name__)
 SCOPE = (
@@ -42,6 +43,24 @@ SCOPE = (
     "Multi-paper answers may miss relevant findings. Review the cited passages "
     "and original papers."
 )
+
+
+def _validate_answer_contract(result: AnswerResult) -> None:
+    if result.answer.status == "insufficient_evidence":
+        if result.answer.claims or not result.answer.missing_evidence.strip():
+            raise InferenceError("invalid_abstention", "Missing evidence must be explained")
+        if result.answer.short_answer not in {"", "unanswerable"}:
+            raise InferenceError(
+                "invalid_abstention", "An abstention cannot contain a factual short answer"
+            )
+        return
+    if not result.answer.claims or any(not claim.citations for claim in result.answer.claims):
+        raise InferenceError("invalid_citations", "An answer requires source-linked claims")
+    source_ids = {source.chunk.id for source in result.sources}
+    if any(
+        citation not in source_ids for claim in result.answer.claims for citation in claim.citations
+    ):
+        raise InferenceError("invalid_citations", "Answer cited an unavailable source")
 
 
 class Turn(BaseModel):
@@ -264,7 +283,7 @@ def create_app(
                     "ready": app.state.generator_ready,
                     "provider": config.provider,
                     "last_observed": app.state.provider_observed,
-                    "model": os.getenv("PAPER_LENS_MODEL", "gpt-6.1-sol"),
+                    "model": os.getenv("PAPER_LENS_MODEL", SHIPPED_DEFAULTS.model),
                     "note": "Configured is local configuration only. Last observation is a "
                     "generation attempt, not a fresh provider probe. Health spends no inference.",
                 },
@@ -389,10 +408,12 @@ def create_app(
                     answer_service = AnswerService(
                         app.state.index,
                         provider,
-                        model=os.getenv("PAPER_LENS_MODEL", "gpt-6.1-sol"),
+                        model=os.getenv("PAPER_LENS_MODEL", SHIPPED_DEFAULTS.model),
                         mode=default_mode,
-                        pipeline="adaptive",
-                        review_model=os.getenv("PAPER_LENS_REVIEW_MODEL", "claude-haiku-5.5"),
+                        pipeline=SHIPPED_DEFAULTS.pipeline,
+                        review_model=os.getenv(
+                            "PAPER_LENS_REVIEW_MODEL", SHIPPED_DEFAULTS.review_model
+                        ),
                     )
                     app.state.provider, app.state.service = provider, answer_service
                 except Exception as error:
@@ -425,6 +446,7 @@ def create_app(
                     timeout=config.answer_timeout,
                 )
                 result = AnswerResult.model_validate(result)
+                _validate_answer_contract(result)
                 if result.receipt.get("calls"):
                     app.state.generator_ready = True
                     review_failed = (

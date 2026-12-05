@@ -32,7 +32,7 @@
         </form>
         <button type="button" class="quiet" id="logout" hidden>Sign out</button>
         <form id="question-form">
-          <div class="form-heading"><label for="question">What are you investigating?</label><button type="button" class="quiet" id="reset">Reset session</button></div>
+          <div class="form-heading"><label for="question">What are you investigating?</label><button type="button" class="quiet" id="reset">Reset conversation</button></div>
           <textarea id="question" name="question" rows="3" maxlength="4000" required placeholder="Ask about a method, a trade-off, or a reported result…"></textarea>
           <div class="toolbar">
             <label class="mode-label" for="mode">Search method
@@ -40,7 +40,7 @@
             </label>
             <div class="actions"><button type="button" class="secondary" id="search">Search papers</button><button type="submit" id="send">Ask with evidence <span aria-hidden="true">↗</span></button></div>
           </div>
-          <p class="hint">Follow-ups use only your last four turns. Reset clears this browser session. Search does not use a generator.</p>
+          <p class="hint">Follow-ups use only your last four turns. Reset clears local results and follow-up context; it does not sign you out. Search does not use a generator.</p>
           <p class="hint">The selected method applies to search and answers. Hybrid + rerank reads a broader candidate pool and takes longer on CPU.</p>
         </form>
         <div class="examples" aria-label="Example questions"><span>Example questions</span>
@@ -48,11 +48,12 @@
           <button type="button" data-example="What trade-offs do the papers report for bi-encoders and late interaction?">Retrieval trade-offs</button>
         </div>
       </section>
-      <p class="notice" id="notice" role="status" aria-live="polite"></p>
+      <p class="notice" id="notice" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>
       <section id="results" class="results" hidden aria-labelledby="result-heading">
-        <div class="section-title"><h2 id="result-heading">Answer</h2><span id="result-kind" class="eyebrow"></span></div>
+        <div class="section-title"><h2 id="result-heading" tabindex="-1">Answer</h2><span id="result-kind" class="eyebrow"></span></div>
         <p id="asked" class="asked"></p>
         <div id="answer" class="answer"></div>
+        <p id="extraction-notice" class="extraction-notice" role="status" aria-live="polite" aria-atomic="true" hidden></p>
         <p id="receipt" class="receipt"></p>
         <div class="section-title evidence-title"><h2>Source evidence</h2><span id="source-count" class="eyebrow"></span></div>
         <p class="hint">Witness quotes preserve exact source text. Review how each quotation supports its claim, especially when comparing papers. The original paper provides the full experimental context.</p>

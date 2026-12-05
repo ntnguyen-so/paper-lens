@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import re
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -16,9 +17,12 @@ from typing import Any
 from .answering import AnswerService, LazyCopilotProvider
 from .benchmarks import human_retrieval_metrics, load_human_cases, sha256
 from .context import evidence_limit
+from .defaults import SHIPPED_DEFAULTS
 from .evaluation import (
+    CASE_QUALITY_CATEGORIES,
     RunWriter,
     aggregate,
+    case_quality_accounting,
     error_record,
     generation_metrics,
     percentile,
@@ -247,6 +251,184 @@ def selective_answering(rows: list[dict]) -> dict:
     }
 
 
+def classify_quality_case(row: dict) -> str:
+    review = (row.get("result") or {}).get("receipt", {}).get("review", {})
+    if row.get("error") is not None or review.get("decision") == "review_failed":
+        return "execution_or_judge_failure"
+    answerable = row.get("metrics", {}).get("answerable")
+    answer_status = (row.get("result") or {}).get("answer", {}).get("status")
+    if type(answerable) is not bool or answer_status not in {
+        "answered",
+        "insufficient_evidence",
+    }:
+        return "unclassified_from_frozen_artifacts"
+    if (answerable and answer_status != "answered") or (
+        not answerable and answer_status == "answered"
+    ):
+        return "false_answer_or_over_abstention"
+    if not answerable:
+        return "passed_correct_abstention"
+
+    metrics = row.get("metrics", {})
+    completeness = [
+        value
+        for name, value in metrics.items()
+        if name.startswith(("all_evidence_coverage_at_", "all_required_sources_at_"))
+        and type(value) in (int, float)
+        and math.isfinite(value)
+    ]
+    if not completeness:
+        return "unclassified_from_frozen_artifacts"
+    if any(value not in (0, 1) for value in completeness):
+        return "unclassified_from_frozen_artifacts"
+    if any(value < 1 for value in completeness):
+        return "missed_or_incomplete_required_evidence"
+
+    verdicts = (
+        row.get("supported_complete"),
+        metrics.get("supported_complete"),
+        (row.get("judgment") or {}).get("supported_complete"),
+    )
+    supported_complete = next((value for value in verdicts if type(value) is bool), None)
+    if supported_complete is True:
+        return "passed_supported_complete"
+    semantic_failures = (
+        metrics.get("unsupported_claims"),
+        metrics.get("incomplete_claims"),
+        (row.get("judgment") or {}).get("unsupported_claims"),
+        (row.get("judgment") or {}).get("incomplete_claims"),
+    )
+    if any(type(value) is int and value > 0 for value in semantic_failures):
+        return "unsupported_or_incomplete_claims"
+    return "unclassified_from_frozen_artifacts"
+
+
+def _read_frozen_rows(path: Path) -> list[dict]:
+    rows = []
+    seen = set()
+    for line_number, line in enumerate(path.read_text("utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        if not isinstance(value, dict) or not isinstance(value.get("case_id"), str):
+            raise ValueError(f"Invalid frozen row at line {line_number}")
+        if value["case_id"] in seen:
+            raise ValueError(f"Duplicate frozen case ID {value['case_id']}")
+        seen.add(value["case_id"])
+        rows.append(value)
+    if not rows:
+        raise ValueError("Frozen results contain no case rows")
+    return rows
+
+
+def account_frozen_results(path: Path) -> dict:
+    rows = _read_frozen_rows(path)
+    cases = [
+        {"case_id": row["case_id"], "quality_category": classify_quality_case(row)} for row in rows
+    ]
+    accounting = case_quality_accounting([item["quality_category"] for item in cases])
+    return {
+        "artifact": str(path),
+        "artifact_type": "case_rows",
+        "case_quality_accounting": accounting,
+        "cases": cases,
+        "available_artifacts_sufficient_for_all_failed_cases": accounting["category_counts"][
+            "unclassified_from_frozen_artifacts"
+        ]
+        == 0,
+    }
+
+
+def _exact_aggregate_count(value: float, total: int, name: str) -> int:
+    count = value * total
+    rounded = round(count)
+    if not math.isclose(count, rounded, abs_tol=1e-9):
+        raise ValueError(f"{name} does not resolve to an integer case count")
+    return rounded
+
+
+def account_frozen_qualification(path: Path, cases_paths: list[Path]) -> dict:
+    value = json.loads(path.read_text("utf-8"))
+    qualifications = value.get("pair_qualifications") if isinstance(value, dict) else None
+    if not isinstance(qualifications, list) or not qualifications:
+        raise ValueError("Qualification artifact has no pair qualifications")
+    frozen_cases = {sha256(case_path): case_path for case_path in cases_paths}
+    reports = []
+    for qualification in qualifications:
+        cases_path = frozen_cases.get(qualification.get("cases_sha256"))
+        if cases_path is None:
+            raise ValueError(f"Missing frozen cases for {qualification.get('cohort', 'unknown')}")
+        cases = load_human_cases(cases_path, "test")
+        total = qualification["cases"]
+        if len(cases) != total or not all(case.answerable for case in cases):
+            raise ValueError("Pair qualification requires the matching all-answerable cases")
+        supported = qualification["supported_complete"]
+        errors = _exact_aggregate_count(qualification["error_rate"], total, "error_rate")
+        precision = qualification["judge_supported_complete_precision"]
+        if supported and precision:
+            answered = round(supported / precision)
+            if not math.isclose(supported / precision, answered, abs_tol=1e-9):
+                raise ValueError("Judge precision does not resolve to an integer answered count")
+        else:
+            answered = None
+        counts = dict.fromkeys(CASE_QUALITY_CATEGORIES, 0)
+        counts["execution_or_judge_failure"] = errors
+        counts["passed_supported_complete"] = supported
+        if errors == 0 and answered is not None:
+            counts["false_answer_or_over_abstention"] = total - answered
+            counts["unclassified_from_frozen_artifacts"] = answered - supported
+        else:
+            counts["unclassified_from_frozen_artifacts"] = total - supported - errors
+        accounting = case_quality_accounting(
+            [category for category, count in counts.items() for _ in range(count)]
+        )
+        source_incomplete = _exact_aggregate_count(
+            1 - qualification["source_completeness"], total, "source_completeness"
+        )
+        reports.append(
+            {
+                "cohort": qualification["cohort"],
+                "cases_artifact": str(cases_path),
+                "case_quality_accounting": accounting,
+                "aggregate_signals": {
+                    "answered_cases": answered,
+                    "answered_not_supported_complete": (
+                        answered - supported if answered is not None else None
+                    ),
+                    "source_incomplete_cases": source_incomplete,
+                },
+                "available_artifacts_sufficient_for_all_failed_cases": accounting[
+                    "category_counts"
+                ]["unclassified_from_frozen_artifacts"]
+                == 0,
+            }
+        )
+    return {
+        "artifact": str(path),
+        "artifact_type": "aggregate_qualification",
+        "qualifications": reports,
+    }
+
+
+def account_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Account for frozen quality artifacts")
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--results", type=Path)
+    inputs.add_argument("--qualification", type=Path)
+    parser.add_argument("--cases", type=Path, action="append", default=[])
+    options = parser.parse_args(argv)
+    if options.results:
+        if options.cases:
+            parser.error("--cases is only valid with --qualification")
+        report = account_frozen_results(options.results)
+    else:
+        if not options.cases:
+            parser.error("--qualification requires one or more --cases files")
+        report = account_frozen_qualification(options.qualification, options.cases)
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def summarize(rows: list[dict]) -> dict:
     def review_failed(row: dict) -> bool:
         return (row.get("result") or {}).get("receipt", {}).get("review", {}).get(
@@ -282,6 +464,9 @@ def summarize(rows: list[dict]) -> dict:
             row["result"]["answer"]["status"] == "insufficient_evidence" for row in valid
         ),
         "selective_answering": selective_answering(rows),
+        "case_quality_accounting": case_quality_accounting(
+            [classify_quality_case(row) for row in rows]
+        ),
         "metrics_completed_only": metrics,
         "metrics_all_attempts": aggregate(rows),
         "answer_f1_all_attempts_errors_zero": sum(
@@ -366,8 +551,8 @@ async def run(
     split: str,
     model: str,
     enable_live: bool,
-    mode: str = "dense",
-    review_model: str | None = None,
+    mode: str = SHIPPED_DEFAULTS.mode,
+    review_model: str | None = SHIPPED_DEFAULTS.review_model,
     count: int | None = None,
     protocol_path: Path | None = None,
 ) -> dict:
@@ -385,13 +570,13 @@ async def run(
         {
             "task": "independent_human_generation",
             "split": split,
+            **SHIPPED_DEFAULTS.protocol_material_settings(),
             "pipeline": pipeline,
             "mode": mode,
             "model": model,
             "review_model": review_model or model,
             "case_ids": [case.id for case in cases],
             "count_limit": count,
-            "context_policy": "16 per selected paper, at most 32; otherwise 8; 32000 bytes",
         },
     )
     metadata["sources"] = source_hashes()
@@ -452,6 +637,7 @@ async def run(
                     {key: value for key, value in call.items() if key != "parsed"}
                     for call in recorded.calls
                 ]
+                row["quality_category"] = classify_quality_case(row)
                 writer.append(row)
                 rows.append(row)
         finally:
@@ -482,6 +668,9 @@ async def run(
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "account":
+        return account_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--database", type=Path, default=Path("runtime/human-benchmark/corpus.sqlite")
@@ -489,10 +678,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cases", type=Path, default=Path("eval/human-v1/cases.jsonl"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
-    parser.add_argument("--pipeline", choices=("flat", "adaptive"), default="adaptive")
-    parser.add_argument("--mode", choices=("bm25", "dense", "hybrid", "rerank"), default="dense")
-    parser.add_argument("--model", default="gpt-6.1-sol")
-    parser.add_argument("--review-model")
+    parser.add_argument(
+        "--pipeline", choices=("flat", "adaptive"), default=SHIPPED_DEFAULTS.pipeline
+    )
+    parser.add_argument(
+        "--mode",
+        choices=("bm25", "dense", "hybrid", "rerank"),
+        default=SHIPPED_DEFAULTS.mode,
+    )
+    parser.add_argument("--model", default=SHIPPED_DEFAULTS.model)
+    parser.add_argument("--review-model", default=SHIPPED_DEFAULTS.review_model)
     parser.add_argument("--count", type=int)
     parser.add_argument("--protocol", type=Path)
     parser.add_argument("--enable-live", action="store_true")
