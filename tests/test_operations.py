@@ -5,6 +5,7 @@ import json
 import logging
 import sqlite3
 import sys
+import threading
 import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -850,7 +851,7 @@ async def test_metric_storage_write_failure_is_durable_and_writer_recovers(tmp_p
     assert sum(group["requests"] for group in snapshot["groups"]) == 2
 
 
-def test_api_metrics_exposes_durable_loss_counters(tmp_path):
+def test_api_metrics_exposes_durable_loss_counters_during_worker_startup(tmp_path, monkeypatch):
     config = configuration(tmp_path)
     with sqlite3.connect(config.metrics_path) as connection:
         connection.execute(
@@ -864,6 +865,16 @@ def test_api_metrics_exposes_durable_loss_counters(tmp_path):
                 ("request_metrics_storage_write_failures", 3),
             ),
         )
+    initialize = Metrics._initialize
+    initializing = threading.Event()
+    release = threading.Event()
+
+    def delayed_initialize(metrics):
+        initializing.set()
+        assert release.wait(5)
+        return initialize(metrics)
+
+    monkeypatch.setattr(Metrics, "_initialize", delayed_initialize)
     app = create_app(
         tmp_path / "corpus.sqlite",
         index=FakeIndex(),
@@ -871,12 +882,16 @@ def test_api_metrics_exposes_durable_loss_counters(tmp_path):
         settings=config,
     )
     with TestClient(app, base_url=ORIGIN) as client:
-        response = client.get("/api/metrics", headers=headers())
-        assert response.status_code == 200
-        assert response.json()["dropped"] == 7
-        assert response.json()["storage_write_failures"] == 3
-        assert response.json()["storage_failed"] is True
-        assert response.json()["storage_available"] is True
+        assert initializing.wait(2)
+        try:
+            response = client.get("/api/metrics", headers=headers())
+            assert response.status_code == 200
+            assert response.json()["dropped"] == 7
+            assert response.json()["storage_write_failures"] == 3
+            assert response.json()["storage_failed"] is True
+            assert response.json()["storage_available"] is True
+        finally:
+            release.set()
 
 
 def test_health_preserves_last_observation_when_retrieval_abstains_without_provider(tmp_path):

@@ -563,14 +563,30 @@ class Metrics:
                     timeout=0.1,
                 )
             ) as connection:
-                counter_rows = dict(
-                    connection.execute("SELECT name,value FROM operations_counters").fetchall()
+                tables = {
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name IN ('operations_counters','requests')"
+                    )
+                }
+                counter_rows = (
+                    dict(connection.execute("SELECT name,value FROM operations_counters"))
+                    if "operations_counters" in tables
+                    else {}
                 )
-                rows = connection.execute(
-                    "SELECT route,status,COUNT(*),SUM(input_tokens),SUM(output_tokens),"
-                    "SUM(unknown_usage_calls),SUM(unknown_usage_calls IS NULL) "
-                    "FROM requests GROUP BY route,status"
-                ).fetchall()
+                rows = []
+                if "requests" in tables:
+                    columns = {row[1] for row in connection.execute("PRAGMA table_info(requests)")}
+                    usage_columns = (
+                        "SUM(unknown_usage_calls),SUM(unknown_usage_calls IS NULL)"
+                        if "unknown_usage_calls" in columns
+                        else "NULL,COUNT(*)"
+                    )
+                    rows = connection.execute(
+                        "SELECT route,status,COUNT(*),SUM(input_tokens),SUM(output_tokens),"
+                        f"{usage_columns} FROM requests GROUP BY route,status"
+                    ).fetchall()
             result["dropped"] = max(
                 result["dropped"], counter_rows.get("request_metrics_dropped", 0)
             )
