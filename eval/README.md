@@ -318,6 +318,9 @@ requires complete run (`manifest/results/calls/summary`), judge
 (`manifest/results/summary`) and gate (`qualification.json`) directories; an
 aggregate-only input fails closed. It also fails for existing output, symlinks,
 or a dirty tree.
+Release eligibility additionally requires an explicit human-release protocol and
+a successful release-eligible gate. A clean tree alone is insufficient; AI
+rehearsals and failed gates are always archived as non-release evidence.
 When the supplied JSON is a frozen protocol, its `candidate_config` object is
 recorded while the complete protocol file is retained and hashed.
 `--allow-dirty-non-release` is an explicit diagnostic-only override and marks

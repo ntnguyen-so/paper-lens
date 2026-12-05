@@ -209,9 +209,7 @@ def normalize_quote(text: str) -> str:
     return " ".join(text.split())
 
 
-_SOFT_LINEBREAK_HYPHEN = re.compile(
-    r"(?<=[^\W\d_])-[ \t]*\r?\n[ \t]*(?=[^\W\d_])"
-)
+_SOFT_LINEBREAK_HYPHEN = re.compile(r"(?<=[^\W\d_])-[ \t]*\r?\n[ \t]*(?=[^\W\d_])")
 
 
 def canonical_source_quote(quote: str, source: str) -> str | None:
@@ -589,9 +587,7 @@ def review_answer(
             claim.pop("requirement_ids")
         answer = AnswerDraft.model_validate(answer_value)
         witnesses = validate_grounding(answer, hits)
-        for reviewed_claim, answer_claim in zip(
-            review.answer.claims, answer.claims, strict=True
-        ):
+        for reviewed_claim, answer_claim in zip(review.answer.claims, answer.claims, strict=True):
             for reviewed_support, answer_support in zip(
                 reviewed_claim.support, answer_claim.support, strict=True
             ):

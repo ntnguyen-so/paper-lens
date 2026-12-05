@@ -137,9 +137,7 @@ def recorded_inputs(run: Path, cases_path: Path) -> tuple[dict, list[dict], dict
         with connect(database) as database_connection:
             chunks = {
                 key: Chunk.model_validate_json(payload)
-                for key, payload in database_connection.execute(
-                    "SELECT id,payload FROM chunks"
-                )
+                for key, payload in database_connection.execute("SELECT id,payload FROM chunks")
             }
         if len(chunks) != identity["chunks"]:
             raise ValueError("Recorded deployed corpus chunk count mismatch")

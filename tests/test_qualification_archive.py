@@ -180,9 +180,7 @@ def test_dirty_tree_requires_explicit_non_release_override(qualification_inputs,
     assert git(repository, "status", "--porcelain=v1") == "M run/results.jsonl"
 
 
-def test_ai_rehearsal_archive_is_non_release_even_with_clean_tree(
-    qualification_inputs, tmp_path
-):
+def test_ai_rehearsal_archive_is_non_release_even_with_clean_tree(qualification_inputs, tmp_path):
     repository, _, _, gate, config = qualification_inputs
     protocol = json.loads(config.read_text(encoding="utf-8"))
     protocol.update({"qualification_mode": "ai_rehearsal", "release_eligible": False})
