@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .answering import LazyCopilotProvider
 from .benchmarks import HumanCase, load_human_cases, sha256
 from .evaluation import RunWriter, error_record, source_hashes
-from .grounding import normalize_quote
+from .grounding import canonical_source_quote
 from .inference.contracts import InferenceError, InferenceRequest, canonical, strict_json
 from .models import AnswerResult, Chunk
 from .retrieval import corpus_signature
@@ -151,13 +151,13 @@ def validate_assessment(value: object, result: AnswerResult) -> Assessment:
         if supported and not quotes:
             raise ValueError("Supported assessment requires exact quotations")
         for quote in quotes:
-            if (
-                quote.chunk_id not in citations
-                or quote.chunk_id not in chunks
-                or len(normalize_quote(quote.quote)) < 12
-                or normalize_quote(quote.quote) not in normalize_quote(chunks[quote.chunk_id].text)
-            ):
+            chunk = chunks.get(quote.chunk_id)
+            canonical = (
+                canonical_source_quote(quote.quote, chunk.text) if chunk is not None else None
+            )
+            if quote.chunk_id not in citations or canonical is None:
                 raise ValueError("Judge quotation does not exactly resolve to an actual citation")
+            quote.quote = canonical
 
     for check in rubric.claims:
         claim = result.answer.claims[check.claim_index]

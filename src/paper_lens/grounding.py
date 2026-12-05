@@ -209,6 +209,60 @@ def normalize_quote(text: str) -> str:
     return " ".join(text.split())
 
 
+_SOFT_LINEBREAK_HYPHEN = re.compile(
+    r"(?<=[^\W\d_])-[ \t]*\r?\n[ \t]*(?=[^\W\d_])"
+)
+
+
+def canonical_source_quote(quote: str, source: str) -> str | None:
+    """Resolve PDF line-wrap dehyphenation to one exact source span."""
+    normalized_quote = normalize_quote(quote)
+    if len(normalized_quote) < 12:
+        return None
+    if normalized_quote in normalize_quote(source):
+        return quote
+
+    canonical_quote = normalize_quote(_SOFT_LINEBREAK_HYPHEN.sub("", quote))
+    chars: list[str] = []
+    starts: list[int] = []
+    ends: list[int] = []
+    position = 0
+    while position < len(source):
+        if match := _SOFT_LINEBREAK_HYPHEN.match(source, position):
+            position = match.end()
+            continue
+        if source[position].isspace():
+            start = position
+            while position < len(source) and source[position].isspace():
+                position += 1
+            if chars and chars[-1] != " ":
+                chars.append(" ")
+                starts.append(start)
+                ends.append(position)
+            continue
+        chars.append(source[position])
+        starts.append(position)
+        position += 1
+        ends.append(position)
+    if chars and chars[-1] == " ":
+        chars.pop()
+        starts.pop()
+        ends.pop()
+
+    canonical_source = "".join(chars)
+    matches: list[int] = []
+    offset = 0
+    while (found := canonical_source.find(canonical_quote, offset)) >= 0:
+        matches.append(found)
+        if len(matches) > 1:
+            return None
+        offset = found + 1
+    if len(matches) != 1:
+        return None
+    start = matches[0]
+    return source[starts[start] : ends[start + len(canonical_quote) - 1]]
+
+
 _COUNT_WORDS = {
     "two": 2,
     "three": 3,
@@ -290,22 +344,30 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
             raise InferenceError(
                 "invalid_abstention", "An abstention cannot contain a factual short answer"
             )
-        return {"quoted_claims": 0, "quotes_checked": 0, "numeric_anchor_warnings": []}
+        return {
+            "quoted_claims": 0,
+            "quotes_checked": 0,
+            "soft_linebreak_quotes_canonicalized": 0,
+            "numeric_anchor_warnings": [],
+        }
     if not draft.claims or any(not claim.citations for claim in draft.claims):
         raise InferenceError("invalid_citations", "An answer requires source-linked claims")
-    checked, warnings = 0, []
+    checked, canonicalized, warnings = 0, 0, []
     for position, claim in enumerate(draft.claims):
         if any(citation not in sources for citation in claim.citations):
             raise InferenceError("invalid_citations", "Answer cited an unavailable source")
         if not claim.support or {item.chunk_id for item in claim.support} != set(claim.citations):
             raise InferenceError("invalid_support", "Every cited source requires an exact witness")
         for item in claim.support:
-            if len(normalize_quote(item.quote)) < 12 or normalize_quote(
-                item.quote
-            ) not in normalize_quote(sources[item.chunk_id].text):
+            source = sources[item.chunk_id].text
+            canonical = canonical_source_quote(item.quote, source)
+            if canonical is None:
                 raise InferenceError(
                     "invalid_support", "A witness is not an exact source quotation"
                 )
+            if canonical != item.quote:
+                item.quote = canonical
+                canonicalized += 1
             checked += 1
         # Derived quantities and dates need semantic review rather than guessed arithmetic.
         unanchored = _numbers(claim.text) - _numbers(" ".join(item.quote for item in claim.support))
@@ -314,6 +376,7 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
     return {
         "quoted_claims": len(draft.claims),
         "quotes_checked": checked,
+        "soft_linebreak_quotes_canonicalized": canonicalized,
         "numeric_anchor_warnings": warnings,
     }
 
@@ -428,13 +491,12 @@ def _check_sufficiency(
         }
         for witness in fact.support:
             source = sources.get(witness.chunk_id)
-            if (
-                source is None
-                or witness.chunk_id not in citations
-                or len(normalize_quote(witness.quote)) < 12
-                or normalize_quote(witness.quote) not in normalize_quote(source.text)
-            ):
+            canonical = (
+                canonical_source_quote(witness.quote, source.text) if source is not None else None
+            )
+            if source is None or witness.chunk_id not in citations or canonical is None:
                 raise ValueError("A requested-fact witness must match a linked final source")
+            witness.quote = canonical
             if not any(
                 _overlapping_witness(witness, local)
                 for index in fact.claim_indices
@@ -527,6 +589,13 @@ def review_answer(
             claim.pop("requirement_ids")
         answer = AnswerDraft.model_validate(answer_value)
         witnesses = validate_grounding(answer, hits)
+        for reviewed_claim, answer_claim in zip(
+            review.answer.claims, answer.claims, strict=True
+        ):
+            for reviewed_support, answer_support in zip(
+                reviewed_claim.support, answer_claim.support, strict=True
+            ):
+                reviewed_support.quote = answer_support.quote
         failures = _check_sufficiency(review, review.answer, requested_facts, hits, question)
         witnesses["sufficiency"] = {
             "accepted": answer.status == "answered" and not failures,

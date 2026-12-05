@@ -114,6 +114,28 @@ def test_witness_normalizes_whitespace_but_does_not_invent_words(source):
         validate_grounding(draft("The method achieved 99% accuracy."), [source])
 
 
+def test_witness_canonicalizes_pdf_line_wrap_hyphenation(source):
+    source.chunk.text = "The bench-\nmark result was 87% accuracy."
+    value = draft("The benchmark result was 87% accuracy.")
+    result = validate_grounding(value, [source])
+    assert value.claims[0].support[0].quote == source.chunk.text
+    assert result["soft_linebreak_quotes_canonicalized"] == 1
+
+
+def test_witness_does_not_remove_semantic_or_ambiguous_hyphens(source):
+    source.chunk.text = "A state-of-the-art method was evaluated."
+    with pytest.raises(InferenceError, match="exact"):
+        validate_grounding(draft("A stateoftheart method was evaluated."), [source])
+
+    source.chunk.text = "The bench-\nmark result. The bench-\nmark result."
+    with pytest.raises(InferenceError, match="exact"):
+        validate_grounding(draft("The benchmark result"), [source])
+
+    source.chunk.text = "Values were 10-\n20 in total."
+    with pytest.raises(InferenceError, match="exact"):
+        validate_grounding(draft("Values were 1020 in total."), [source])
+
+
 def test_valid_id_with_unrelated_or_missing_witness_is_rejected(source):
     value = draft(source.chunk.text)
     value.claims[0].support = []
@@ -515,6 +537,28 @@ def test_supported_fact_assessment_cannot_omit_an_assigned_claim(source):
         )
     assert failed.value.code == "invalid_review"
     assert "every final claim assigned" in str(failed.value)
+
+
+def test_review_canonicalizes_soft_linebreak_quotes_before_sufficiency(source):
+    source.chunk.text = "On the held-out bench-\nmark, the method achieved 87% accuracy."
+    value = draft(source.chunk.text)
+    parsed = review_payload(value.model_dump())
+    dehyphenated = "On the held-out benchmark, the method achieved 87% accuracy."
+    parsed["answer"]["claims"][0]["support"][0]["quote"] = dehyphenated
+    parsed["sufficiency"]["facts"][0]["support"][0]["quote"] = dehyphenated
+
+    answer, review, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+
+    assert answer.claims[0].support[0].quote == source.chunk.text
+    assert review.answer.claims[0].support[0].quote == source.chunk.text
+    assert review.sufficiency.facts[0].support[0].quote == source.chunk.text
+    assert witnesses["sufficiency"]["accepted"] is True
 
 
 def test_supported_fact_witnesses_cannot_skip_a_linked_claim(source):

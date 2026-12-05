@@ -654,6 +654,18 @@ def test_judge_schema_requires_one_locally_resolving_assessment_per_final_claim(
     assert Assessment.model_json_schema()["additionalProperties"] is False
 
 
+def test_judge_canonicalizes_unique_pdf_line_wrap_hyphenation(recorded):
+    _, _, _, _, rows = recorded()
+    result = AnswerResult.model_validate(rows[0]["result"])
+    result.sources[0].chunk.text = "Original bench-\nmark evidence."
+    value = rubric()
+    value["claims"][0]["quotations"][0]["quote"] = "Original benchmark evidence."
+    value["short_answer_quotations"][0]["quote"] = "Original benchmark evidence."
+    checked = validate_assessment(value, result)
+    assert checked.claims[0].quotations[0].quote == "Original bench-\nmark evidence."
+    assert checked.short_answer_quotations[0].quote == "Original bench-\nmark evidence."
+
+
 def test_unsupported_claim_can_preserve_valid_diagnostic_quotes_without_positive_credit(recorded):
     _, _, _, _, rows = recorded()
     result = AnswerResult.model_validate(rows[0]["result"])
