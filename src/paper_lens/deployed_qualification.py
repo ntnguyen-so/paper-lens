@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -19,6 +18,7 @@ from typing import Any
 from .defaults import SHIPPED_DEFAULTS
 from .evaluation import source_hashes
 from .releases import ResolvedRelease, resolve_active, verify_release
+from .retrieval import DatabaseTarget, connect
 
 CASE_TYPES = ("answerable", "table_numeric", "unanswerable")
 UNSAFE_TABLE_STATUSES = {
@@ -31,7 +31,7 @@ UNSAFE_TABLE_STATUSES = {
 @dataclass(frozen=True)
 class ReleaseSource:
     release_id: str
-    database: Path
+    database: DatabaseTarget
     vectors: Path
     manifest_path: Path
     manifest: dict[str, Any]
@@ -168,14 +168,13 @@ def _release_source(releases: Path, release_id: str | None) -> ReleaseSource:
         release_id=resolved.release_id,
         database=resolved.database,
         vectors=resolved.vectors,
-        manifest_path=resolved.database.parent / "manifest.json",
+        manifest_path=resolved.vectors.parent / "manifest.json",
         manifest=resolved.manifest,
     )
 
 
 def _read_corpus(release: ReleaseSource) -> list[dict[str, Any]]:
-    uri = release.database.resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as db:
+    with connect(release.database) as db:
         papers = {
             paper_id: json.loads(payload)
             for paper_id, payload in db.execute("SELECT id,payload FROM papers")
@@ -460,7 +459,7 @@ def prepare(
         ),
         "release": {
             "release_id": release.release_id,
-            "root": str(release.database.parent.parent),
+            "root": str(release.vectors.parent.parent),
             "manifest_sha256": sha256(release.manifest_path),
             "manifest": release.manifest,
         },
@@ -561,7 +560,7 @@ def verify_frozen_artifact(root: Path) -> dict[str, Any]:
         "release_id",
         "manifest_sha256",
         "signature",
-        "database_sha256",
+        "database_schema",
         "vectors_sha256",
         "papers",
         "chunks",
@@ -569,8 +568,8 @@ def verify_frozen_artifact(root: Path) -> dict[str, Any]:
     if (
         {key: release.get(key) for key in identity_keys} != corpus
         or release.get("manifest", {}).get("corpus_signature") != corpus.get("signature")
-        or release.get("manifest", {}).get("files", {}).get("corpus.sqlite", {}).get("sha256")
-        != corpus.get("database_sha256")
+        or release.get("manifest", {}).get("database", {}).get("schema")
+        != corpus.get("database_schema")
         or release.get("manifest", {}).get("files", {}).get("corpus.vectors.npz", {}).get("sha256")
         != corpus.get("vectors_sha256")
     ):
@@ -846,15 +845,18 @@ def _git_state(repository: Path) -> dict[str, Any]:
 
 
 def _release_identity(release: ReleaseSource) -> dict[str, Any]:
-    uri = release.database.resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as db:
-        papers = db.execute("SELECT count(*) FROM papers").fetchone()[0]
-        chunks = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+    with connect(release.database) as db:
+        papers_row = db.execute("SELECT count(*) FROM papers").fetchone()
+        chunks_row = db.execute("SELECT count(*) FROM chunks").fetchone()
+        if papers_row is None or chunks_row is None:
+            raise ValueError("PostgreSQL corpus counts are unavailable")
+        papers = papers_row[0]
+        chunks = chunks_row[0]
     return {
         "release_id": release.release_id,
         "manifest_sha256": sha256(release.manifest_path),
         "signature": release.manifest["corpus_signature"],
-        "database_sha256": release.manifest["files"]["corpus.sqlite"]["sha256"],
+        "database_schema": release.database.schema,
         "vectors_sha256": release.manifest["files"]["corpus.vectors.npz"]["sha256"],
         "papers": papers,
         "chunks": chunks,

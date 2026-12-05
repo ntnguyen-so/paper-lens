@@ -1,7 +1,6 @@
 import hashlib
 import json
 import shutil
-import sqlite3
 from pathlib import Path
 
 import pytest
@@ -19,6 +18,7 @@ from paper_lens.deployed_qualification import (
 from paper_lens.models import AnswerResult, Chunk, Paper
 from paper_lens.quality import verify_benchmark_corpus
 from paper_lens.quality_judge import recorded_inputs
+from paper_lens.retrieval import connect, database_target, initialize
 
 
 def report(*, qualification="complete", flags=None, pages=2):
@@ -43,23 +43,12 @@ def report(*, qualification="complete", flags=None, pages=2):
 def build_release(tmp_path):
     release_dir = tmp_path / "releases" / "fixture-release"
     release_dir.mkdir(parents=True)
-    database = release_dir / "corpus.sqlite"
+    database = release_dir / "corpus.postgres"
     vectors = release_dir / "corpus.vectors.npz"
     vectors.write_bytes(b"fixture vectors")
-    with sqlite3.connect(database) as db:
-        db.executescript(
-            """
-            CREATE TABLE papers (id TEXT PRIMARY KEY, payload TEXT NOT NULL, parse_key TEXT);
-            CREATE TABLE chunks (
-                id TEXT PRIMARY KEY, paper_id TEXT NOT NULL, payload TEXT NOT NULL
-            );
-            CREATE TABLE provenance (chunk_id TEXT PRIMARY KEY, blocks TEXT NOT NULL);
-            CREATE TABLE corpus_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            CREATE VIRTUAL TABLE chunks_fts USING fts5(
-                id UNINDEXED, title, section, text, tokenize='unicode61'
-            );
-            """
-        )
+    initialize(database)
+    target = database_target(database)
+    with connect(target) as db:
         definitions = [
             ("2501.00001", False, report()),
             ("2501.00002", True, report()),
@@ -127,8 +116,8 @@ def build_release(tmp_path):
         "release_id": "fixture-release",
         "corpus_signature": "fixture-signature",
         "snapshot": {},
+        "database": {"engine": "postgresql", "schema": target.schema},
         "files": {
-            "corpus.sqlite": {"sha256": sha256(database), "bytes": database.stat().st_size},
             "corpus.vectors.npz": {"sha256": sha256(vectors), "bytes": vectors.stat().st_size},
         },
     }
@@ -136,11 +125,20 @@ def build_release(tmp_path):
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     return ReleaseSource(
         release_id="fixture-release",
-        database=database,
+        database=target,
         vectors=vectors,
         manifest_path=manifest_path,
         manifest=manifest,
     )
+
+
+def release_chunk_payload(release, paper_id):
+    with connect(release.database) as connection:
+        row = connection.execute(
+            "SELECT payload FROM chunks WHERE paper_id=?", (paper_id,)
+        ).fetchone()
+    assert row is not None
+    return row[0]
 
 
 def write_frozen_metadata(root, cases, identity, release, protocol_extra=None):
@@ -750,11 +748,7 @@ def test_quality_accepts_only_the_exact_verified_deployed_release(tmp_path):
     frozen = tmp_path / "frozen"
     frozen.mkdir()
     cases = frozen / "cases.jsonl"
-    chunk_payload = (
-        sqlite3.connect(release.database)
-        .execute("SELECT payload FROM chunks WHERE paper_id='2501.00001'")
-        .fetchone()[0]
-    )
+    chunk_payload = release_chunk_payload(release, "2501.00001")
     chunk = Chunk.model_validate_json(chunk_payload)
     case = {
         "id": "test-deployed-one",
@@ -809,7 +803,7 @@ def test_quality_accepts_only_the_exact_verified_deployed_release(tmp_path):
         "release_id": release.release_id,
         "manifest_sha256": sha256(release.manifest_path),
         "signature": release.manifest["corpus_signature"],
-        "database_sha256": release.manifest["files"]["corpus.sqlite"]["sha256"],
+        "database_schema": release.database.schema,
         "vectors_sha256": release.manifest["files"]["corpus.vectors.npz"]["sha256"],
         "papers": 5,
         "chunks": 5,
@@ -837,11 +831,7 @@ async def test_deployed_tampering_fails_before_provider_creation(
     frozen = tmp_path / "frozen"
     frozen.mkdir()
     cases = frozen / "cases.jsonl"
-    chunk = Chunk.model_validate_json(
-        sqlite3.connect(release.database)
-        .execute("SELECT payload FROM chunks WHERE paper_id='2501.00001'")
-        .fetchone()[0]
-    )
+    chunk = Chunk.model_validate_json(release_chunk_payload(release, "2501.00001"))
     case = {
         "id": "test-deployed-one",
         "split": "test",
@@ -895,7 +885,7 @@ async def test_deployed_tampering_fails_before_provider_creation(
         "release_id": release.release_id,
         "manifest_sha256": sha256(release.manifest_path),
         "signature": release.manifest["corpus_signature"],
-        "database_sha256": release.manifest["files"]["corpus.sqlite"]["sha256"],
+        "database_schema": release.database.schema,
         "vectors_sha256": release.manifest["files"]["corpus.vectors.npz"]["sha256"],
         "papers": 5,
         "chunks": 5,
@@ -962,7 +952,7 @@ async def test_deployed_run_rejects_loosened_protocol_copy_before_provider_creat
         "release_id": release.release_id,
         "manifest_sha256": sha256(release.manifest_path),
         "signature": release.manifest["corpus_signature"],
-        "database_sha256": release.manifest["files"]["corpus.sqlite"]["sha256"],
+        "database_schema": release.database.schema,
         "vectors_sha256": release.manifest["files"]["corpus.vectors.npz"]["sha256"],
         "papers": 5,
         "chunks": 5,

@@ -352,7 +352,7 @@ async def test_failure_accounting_retention_and_no_gold_filter(paths):
 @pytest.mark.asyncio
 async def test_missing_database_does_not_create_empty_index_and_exit_nonzero(paths):
     cases = write_cases(paths, [case()])
-    database = paths / "missing.sqlite"
+    database = paths / "missing.postgres"
     summary = await evaluate(database=database, cases_path=cases, output=paths / "missing")
     assert summary["by_mode"]["bm25"]["errors"] == 1
     assert summary["by_mode"]["bm25"]["evidence_recall_at_20"]["denominator"] == 1
@@ -384,7 +384,7 @@ async def test_index_cleanup_respects_ownership_after_initialization(
         "paper_lens.retrieval",
         SimpleNamespace(RetrievalIndex=lambda database: index),
     )
-    database = paths / "index.sqlite"
+    database = paths / "index.postgres"
     database.touch()
     cases = write_cases(paths, [case()])
     summary = await evaluate(
@@ -433,7 +433,7 @@ def test_generation_cli_closes_created_index_when_service_initialization_fails(
     )
     monkeypatch.setattr(answering, "LazyCopilotProvider", lambda: provider)
     monkeypatch.setattr(answering, "AnswerService", broken_service)
-    database = paths / "index.sqlite"
+    database = paths / "index.postgres"
     database.touch()
     cases = write_cases(paths, [case()])
     result = main(
@@ -492,7 +492,7 @@ def test_generation_cli_defaults_to_frozen_bm25_and_respects_explicit_mode(
     arguments = [
         "generation",
         "--database",
-        str(paths / "absent.sqlite"),
+        str(paths / "absent.postgres"),
         "--cases",
         str(paths / "unused.jsonl"),
         "--output",
@@ -661,18 +661,16 @@ async def test_none_forces_call_with_same_prompt_without_gold(paths):
 
 @pytest.mark.asyncio
 async def test_oracle_uses_only_real_chunks_and_unchanged_answer_service(paths):
-    import sqlite3
-    from contextlib import closing
-
     from paper_lens.answering import SYSTEM
+    from paper_lens.retrieval import connect, initialize
 
-    database = paths / "oracle.sqlite"
+    database = paths / "oracle.postgres"
     chunks = [hit(), hit("c2", "p2", "second passage")]
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("CREATE TABLE chunks (id TEXT PRIMARY KEY, payload TEXT)")
+    initialize(database)
+    with connect(database) as connection:
         connection.executemany(
-            "INSERT INTO chunks VALUES (?,?)",
-            [(h.chunk.id, h.chunk.model_dump_json()) for h in chunks],
+            "INSERT INTO chunks VALUES (?,?,?)",
+            [(h.chunk.id, h.chunk.paper_id, h.chunk.model_dump_json()) for h in chunks],
         )
     assert len(oracle_hits(database, case())) == 2
     with pytest.raises(ValueError, match="cannot be covered"):

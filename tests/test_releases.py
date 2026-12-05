@@ -1,17 +1,17 @@
 import hashlib
 import json
 import shutil
-import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
 
 import numpy as np
+import psycopg
 import pytest
+from psycopg import sql
 
 from paper_lens import releases
 from paper_lens.models import Chunk, Paper
@@ -25,7 +25,13 @@ from paper_lens.releases import (
     rollback_release,
     verify_release,
 )
-from paper_lens.retrieval import build_embeddings, connect, initialize, snapshot_path
+from paper_lens.retrieval import (
+    build_embeddings,
+    connect,
+    database_target,
+    initialize,
+    snapshot_path,
+)
 
 
 class Encoder:
@@ -43,7 +49,7 @@ class Encoder:
 def workspace():
     root = Path(__file__).parents[1] / "data" / "index" / f"test-release-{uuid4().hex}"
     root.mkdir(parents=True)
-    database = root / "source.sqlite"
+    database = root / "source.postgres"
     initialize(database)
     paper = Paper(id="p", title="Study", source_url="https://example.org/p", status="parsed")
     chunk = Chunk(
@@ -68,38 +74,42 @@ def workspace():
         shutil.rmtree(root)
 
 
-def test_online_backup_retains_wal_and_rollback_immutable_versions(workspace):
+def test_transaction_snapshot_and_rollback_keep_immutable_versions(workspace):
     root, database = workspace
-    with closing(sqlite3.connect(database)) as writer:
-        writer.execute("PRAGMA journal_mode=WAL")
-        writer.execute("INSERT INTO corpus_meta VALUES ('committed','WAL content')")
+    target = database_target(database)
+    with psycopg.connect(target.dsn) as writer:
+        writer.execute(
+            sql.SQL("SET search_path TO {},public").format(sql.Identifier(target.schema))
+        )
+        writer.execute("INSERT INTO corpus_meta VALUES ('committed','transaction content')")
         writer.commit()
         writer.execute("INSERT INTO corpus_meta VALUES ('uncommitted','must not appear')")
         first = create_release(root, database, release_id="first", activate=True)
-        with closing(sqlite3.connect(first.database)) as db:
+        with connect(first.database) as db:
             assert db.execute("SELECT value FROM corpus_meta WHERE key='committed'").fetchone()
             assert not db.execute(
                 "SELECT value FROM corpus_meta WHERE key='uncommitted'"
             ).fetchone()
         writer.rollback()
-    before = first.database.read_bytes()
+    before = first.manifest["corpus_signature"]
     second = create_release(root, database, release_id="second", activate=True)
     assert resolve_active(root).database == second.database
     assert rollback_release(root).database == first.database
-    assert first.database.read_bytes() == before
-    assert first.vectors == first.database.with_suffix(".vectors.npz")
+    assert verify_release(root, "first").manifest["corpus_signature"] == before
+    assert first.vectors == first.database.vectors
     assert first.provenance["encoder_identity"]["fingerprint"]
     assert [item["release_id"] for item in list_releases(root)] == ["first", "second"]
     with pytest.raises(ReleaseError, match="already exists"):
         create_release(root, database, release_id="first")
 
 
-@pytest.mark.parametrize("damage", ["signature", "identity", "vectors", "sqlite", "missing"])
+@pytest.mark.parametrize("damage", ["signature", "identity", "vectors", "database", "missing"])
 def test_invalid_artifacts_never_publish_or_change_active(workspace, damage):
     root, database = workspace
     create_release(root, database, release_id="safe", activate=True)
-    if damage == "sqlite":
-        database.write_bytes(b"not sqlite")
+    if damage == "database":
+        with connect(database) as db:
+            db.execute("DELETE FROM chunks WHERE id='c'")
     elif damage == "missing":
         snapshot_path(database).unlink()
     else:
@@ -122,13 +132,17 @@ def test_invalid_artifacts_never_publish_or_change_active(workspace, damage):
     assert not list(root.glob(".building-*"))
 
 
-@pytest.mark.parametrize("artifact", ["corpus.sqlite", "corpus.vectors.npz", "manifest.json"])
+@pytest.mark.parametrize("artifact", ["database", "corpus.vectors.npz", "manifest.json"])
 def test_tampering_fails_closed_and_explicit_rollback_recovers(workspace, artifact):
     root, database = workspace
     create_release(root, database, release_id="safe", activate=True)
     damaged = create_release(root, database, release_id="damaged", activate=True)
-    path = damaged.database.parent / artifact
-    path.write_bytes(path.read_bytes() + b"tamper")
+    if artifact == "database":
+        with connect(damaged.database) as db:
+            db.execute("UPDATE chunks SET payload='{}' WHERE id='c'")
+    else:
+        path = damaged.vectors.parent / artifact
+        path.write_bytes(path.read_bytes() + b"tamper")
     with pytest.raises(ReleaseError):
         resolve_active(root)
     assert not next(item for item in list_releases(root) if item["release_id"] == "damaged")[
@@ -196,11 +210,11 @@ def test_source_changed_during_backup_cannot_publish_mismatched_vectors(workspac
     assert not (root / "raced").exists()
 
 
-def test_untracked_sqlite_sidecars_are_rejected(workspace):
+def test_untracked_release_files_are_rejected(workspace):
     root, database = workspace
     release = create_release(root, database, release_id="safe", activate=True)
-    release.database.with_name("corpus.sqlite-wal").write_bytes(b"unexpected")
-    with pytest.raises(ReleaseError, match="sidecars"):
+    (release.vectors.parent / "unexpected.tmp").write_bytes(b"unexpected")
+    with pytest.raises(ReleaseError, match="unexpected"):
         resolve_active(root)
 
 
@@ -213,8 +227,7 @@ def test_concurrent_activation_keeps_coherent_reader_and_previous(workspace):
     def activate(name):
         activate_release(root, name)
         resolved = resolve_active(root)
-        assert resolved.database.parent.name == resolved.release_id
-        assert resolved.vectors.parent == resolved.database.parent
+        assert resolved.vectors.parent.name == resolved.release_id
 
     with ThreadPoolExecutor(max_workers=4) as executor:
         list(executor.map(activate, ["second", "third"] * 4))
@@ -349,7 +362,8 @@ def test_manager_rejects_tampered_cached_artifacts_and_new_active_release(worksp
         with pytest.raises(ReleaseError, match="checksum"):
             manager.stats()
         assert held.get_chunk("c").id == "c"
-        first.database.write_bytes(first.database.read_bytes() + b"tamper")
+        with connect(first.database) as db:
+            db.execute("UPDATE chunks SET payload='{}' WHERE id='c'")
         with pytest.raises(ReleaseError, match="Pinned release artifacts changed"):
             held.get_chunk("c")
         with pytest.raises(ReleaseError, match="checksum"):

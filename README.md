@@ -24,13 +24,15 @@ validation.
 
 ## Run locally
 
-Requirements: Windows, Python 3.11 or 3.12, `uv`, and an authenticated GitHub
-Copilot account. Corpus acquisition and first-time embedding setup need internet
-access. The browser application runs on your workstation.
+Requirements: Windows, Python 3.11 or 3.12, `uv`, PostgreSQL 16+, and an
+authenticated GitHub Copilot account. Corpus acquisition and first-time embedding
+setup need internet access. The browser application runs on your workstation.
 
 ```powershell
 uv sync --locked
 pwsh -File tools\setup-copilot.ps1
+docker compose up -d postgres
+$env:PAPER_LENS_DATABASE_URL="postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens"
 
 # Start small. These commands resume from existing metadata and downloads.
 uv run paper-lens corpus discover --limit 50
@@ -52,7 +54,7 @@ compatibility boundary and optional executable override.
 
 ```powershell
 uv run paper-lens stats
-uv run paper-lens search "text embedding cosine saturation" --mode bm25
+uv run paper-lens search "text embedding cosine saturation" --mode lexical
 uv run paper-lens ask "What problem does AnglE address in text embeddings?"
 ```
 
@@ -76,16 +78,18 @@ flowchart LR
     V --> C[Answer, source panel and call ledger]
 ```
 
-One Python process serves the API and a small browser client. SQLite FTS5 handles
-lexical retrieval; pinned FastEmbed models and exact NumPy cosine search handle
-semantic retrieval. This corpus fits an in-process index. Parsing and index
-construction run separately from requests.
+One Python process serves the API and a small browser client. PostgreSQL
+`tsvector`/GIN search with `ts_rank_cd` handles lexical retrieval; pinned
+FastEmbed models and exact NumPy cosine search handle semantic retrieval.
+Parsing and index construction run separately from requests.
 
-The collection contains approximately 1,000 full-text AI/ML papers. BM25, dense,
-hybrid and hybrid-plus-rerank are explicit alternatives. Each branch retrieves
-up to 50 candidates independently of the answer context. Unscoped questions use
-eight passages; selected papers receive 16 each, capped at 32 passages within
-the same 32,000-byte ceiling. Dense is the development-selected default.
+The collection contains approximately 1,000 full-text AI/ML papers. PostgreSQL
+lexical, dense, hybrid and hybrid-plus-rerank are explicit alternatives. The
+legacy `bm25` API identifier remains an alias for lexical search; it does not
+claim PostgreSQL uses the BM25 scoring function. Each branch retrieves up to 50
+candidates independently of the answer context. Unscoped questions use eight
+passages; selected papers receive 16 each, capped at 32 passages within the same
+32,000-byte ceiling. Dense is the development-selected default.
 
 This is agentic retrieval, not an open-ended autonomous or role-playing
 multi-agent system. The model may plan scoped searches; deterministic code owns
@@ -113,7 +117,7 @@ sanitized request metrics. Its provider uses service-owned credentials.
 [Operations](docs/06_OPERATIONS.md) covers configuration, release verification,
 rollback, the reproducible Docker qualification, a bounded 2x admission/load
 gate with a self-contained loopback HTTPS provider fixture, and an exact
-`operations.sqlite` backup/restore drill.
+PostgreSQL operations-schema backup/restore drill.
 
 ## Operational status
 

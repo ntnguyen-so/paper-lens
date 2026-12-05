@@ -90,9 +90,10 @@ async def run(options: argparse.Namespace) -> dict:
     ) as client:
         return await run_load_gate(
             client,
-            options.metrics_path,
+            options.database_url,
             principals,
             config,
+            operations_schema=options.operations_schema,
             resources=resources,
         )
 
@@ -112,7 +113,15 @@ def main() -> int:
         metavar="NAME=TOKEN_ENV",
         help="Dedicated test principal and token environment variable; repeat as needed",
     )
-    parser.add_argument("--metrics-path", type=Path)
+    parser.add_argument(
+        "--database-url",
+        default=os.getenv("PAPER_LENS_DATABASE_URL"),
+        help="PostgreSQL connection URL for the service operations ledger",
+    )
+    parser.add_argument(
+        "--operations-schema",
+        default=os.getenv("PAPER_LENS_OPERATIONS_SCHEMA", "paper_lens_operations"),
+    )
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--queue-size", type=int, default=2)
     parser.add_argument("--duration", type=float)
@@ -171,17 +180,23 @@ def main() -> int:
         help="Machine-readable JSON receipt path",
     )
     options = parser.parse_args()
+    if not options.database_url:
+        parser.error("--database-url or PAPER_LENS_DATABASE_URL is required")
+    os.environ["PAPER_LENS_DATABASE_URL"] = options.database_url
     if options.self_contained_fixture:
         if options.provider_class != "fixture":
             parser.error("--self-contained-fixture requires --provider-class fixture")
-        if any((options.origin, options.principal, options.metrics_path, options.ca_file)):
+        if any((options.origin, options.principal, options.ca_file)):
             parser.error(
                 "--self-contained-fixture cannot be combined with "
-                "--origin, --principal, --metrics-path, or --ca-file"
+                "--origin, --principal, or --ca-file"
             )
     else:
-        if not options.origin or not options.principal or not options.metrics_path:
-            parser.error("external mode requires --origin, --principal, and --metrics-path")
+        if not options.origin or not options.principal or not options.database_url:
+            parser.error(
+                "external mode requires --origin, --principal, and "
+                "--database-url/PAPER_LENS_DATABASE_URL"
+            )
         parsed_origin = urlsplit(options.origin)
         if (
             parsed_origin.scheme != "https"

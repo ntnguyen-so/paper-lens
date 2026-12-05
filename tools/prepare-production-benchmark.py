@@ -37,7 +37,7 @@ def main() -> None:
     parser.add_argument(
         "--previous-database",
         type=Path,
-        default=Path("runtime") / "production-v4" / "corpus.sqlite",
+        default=Path("runtime") / "production-v4" / "corpus.postgres",
     )
     options = parser.parse_args()
     modes = sum(
@@ -60,7 +60,7 @@ def main() -> None:
         else "production-v4"
     )
     options.output = options.output or Path("eval") / default_version
-    options.database = options.database or Path("runtime") / default_version / "corpus.sqlite"
+    options.database = options.database or Path("runtime") / default_version / "corpus.postgres"
     encoder = load_encoder(threads=2)
     if options.consensus_negatives:
         manifest = prepare_consensus_negatives(

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: paper_lens
+      POSTGRES_USER: paper_lens
+      POSTGRES_PASSWORD: paper_lens
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paper_lens -d paper_lens"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - paper-lens-postgres:/var/lib/postgresql/data
+
+volumes:
+  paper-lens-postgres:

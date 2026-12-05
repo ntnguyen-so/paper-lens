@@ -16,7 +16,6 @@ import logging
 import os
 import queue
 import secrets
-import sqlite3
 import threading
 import time
 from collections import defaultdict, deque
@@ -30,12 +29,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+import psycopg
 from fastapi import HTTPException
 from starlette.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 request_id_context: ContextVar[str | None] = ContextVar("paper_lens_request_id", default=None)
 COOKIE = "__Host-paper_lens_session"
+OPERATIONS_SCHEMA = "paper_lens_operations"
 MAX_BODY = 32_768
 SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
@@ -110,7 +111,11 @@ class Settings:
     body_timeout: float = 10
     session_seconds: int = 3600
     max_sessions: int = 256
-    metrics_path: Path = Path("runtime", "operations.sqlite")
+    database_url: str = field(
+        default_factory=lambda: os.getenv("PAPER_LENS_DATABASE_URL") or "",
+        repr=False,
+    )
+    operations_schema: str = OPERATIONS_SCHEMA
     metrics_queue: int = 1024
     metrics_rows: int = 50_000
     openai_url: str = ""
@@ -119,6 +124,13 @@ class Settings:
     def __post_init__(self) -> None:
         if self.mode not in {"demo", "service"} or self.provider not in {"copilot", "openai"}:
             raise ValueError("Invalid Paper Lens mode or provider")
+        if not self.database_url:
+            raise ValueError("PAPER_LENS_DATABASE_URL is required")
+        if (
+            not self.operations_schema.replace("_", "a").isalnum()
+            or not self.operations_schema[0].isalpha()
+        ):
+            raise ValueError("PAPER_LENS_OPERATIONS_SCHEMA is invalid")
         for value in (
             self.concurrency,
             self.principal_pending,
@@ -200,8 +212,6 @@ class Settings:
                 values[name] = json.loads(raw)
                 if not isinstance(values[name], dict):
                     raise ValueError("PAPER_LENS_TOKENS must be a principal-to-token JSON object")
-            elif name == "metrics_path":
-                values[name] = Path(raw)
             elif name in {"queue_timeout", "answer_timeout", "body_timeout"}:
                 values[name] = float(raw)
             elif name in {
@@ -260,12 +270,13 @@ class Admission:
 
 
 class Metrics:
-    """Drop rather than block the request path; SQLite is touched only by one thread."""
+    """Drop rather than block the request path; PostgreSQL is touched by one thread."""
 
     def __init__(self, config: Settings):
         self.config = config
         self.items: queue.Queue[tuple | None] = queue.Queue(config.metrics_queue)
         self._counter_lock = threading.Lock()
+        self._initialize_lock = threading.Lock()
         self._baseline_dropped = 0
         self._baseline_storage_failures = 0
         self._baseline_storage_unavailable = 0
@@ -329,8 +340,12 @@ class Metrics:
                 self._baseline_storage_unavailable + self._local_storage_unavailable,
             )
 
-    def _load_counter_baseline(self, connection: sqlite3.Connection) -> None:
-        rows = dict(connection.execute("SELECT name,value FROM operations_counters"))
+    def _load_counter_baseline(self, connection: psycopg.Connection) -> None:
+        rows: dict[str, int] = dict(
+            connection.execute(
+                f"SELECT name,value FROM {self.config.operations_schema}.operations_counters"
+            ).fetchall()
+        )
         with self._counter_lock:
             if not self._baseline_loaded:
                 self._baseline_dropped = rows.get("request_metrics_dropped", 0)
@@ -347,17 +362,20 @@ class Metrics:
                 if self._baseline_storage_failures or self._baseline_storage_unavailable:
                     self.failed = True
 
-    def _write_counters(self, connection: sqlite3.Connection) -> tuple[int, int, int]:
+    def _write_counters(self, connection: psycopg.Connection) -> tuple[int, int, int]:
         dropped, storage_failures, storage_unavailable = self._counter_totals()
-        connection.executemany(
-            "INSERT INTO operations_counters(name,value) VALUES(?,?) "
-            "ON CONFLICT(name) DO UPDATE SET value=MAX(value,excluded.value)",
-            (
-                ("request_metrics_dropped", dropped),
-                ("request_metrics_storage_write_failures", storage_failures),
-                ("request_metrics_storage_unavailable", storage_unavailable),
-            ),
-        )
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                f"INSERT INTO {self.config.operations_schema}.operations_counters(name,value) "
+                "VALUES(%s,%s) ON CONFLICT(name) DO UPDATE SET "
+                f"value=GREATEST({self.config.operations_schema}."
+                "operations_counters.value,excluded.value)",
+                (
+                    ("request_metrics_dropped", dropped),
+                    ("request_metrics_storage_write_failures", storage_failures),
+                    ("request_metrics_storage_unavailable", storage_unavailable),
+                ),
+            )
         return dropped, storage_failures, storage_unavailable
 
     def _mark_counters_persisted(self, totals: tuple[int, int, int]) -> None:
@@ -406,47 +424,46 @@ class Metrics:
         except queue.Full:
             self._note_dropped()
 
-    def _initialize(self) -> sqlite3.Connection:
-        deadline = time.monotonic() + 1
-        while True:
-            connection = sqlite3.connect(self.config.metrics_path, timeout=0.1)
-            try:
-                connection.execute("PRAGMA journal_mode=WAL")
-                connection.execute(
-                    "CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, "
-                    "at REAL, request_id TEXT, route TEXT, principal TEXT, status INTEGER, "
-                    "elapsed_ms REAL, input_tokens INTEGER, output_tokens INTEGER, "
-                    "unknown_usage_calls INTEGER)"
-                )
-                columns = {row[1] for row in connection.execute("PRAGMA table_info(requests)")}
-                if "unknown_usage_calls" not in columns:
-                    connection.execute(
-                        "ALTER TABLE requests ADD COLUMN unknown_usage_calls INTEGER"
-                    )
-                connection.execute(
-                    "CREATE TABLE IF NOT EXISTS operations_counters ("
-                    "name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value >= 0))"
-                )
-                connection.execute(
-                    "CREATE TABLE IF NOT EXISTS daily_asks (principal TEXT NOT NULL, "
-                    "day TEXT NOT NULL, used INTEGER NOT NULL CHECK(used >= 0), "
-                    "PRIMARY KEY(principal,day))"
-                )
-                self._load_counter_baseline(connection)
-                totals = self._write_counters(connection)
-                connection.commit()
-                self._mark_counters_persisted(totals)
-                self.initialized.set()
-                return connection
-            except sqlite3.Error as error:
-                connection.close()
-                busy = getattr(error, "sqlite_errorcode", 0) & 255
-                if busy not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
-                    raise
-                if time.monotonic() >= deadline:
-                    raise
-                # First quota reservations can race the one-time WAL/schema setup.
-                time.sleep(0.01)
+    def _initialize(self) -> psycopg.Connection:
+        connection = psycopg.connect(self.config.database_url)
+        try:
+            connection.execute("SET lock_timeout = '250ms'")
+            schema = self.config.operations_schema
+            connection.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+            connection.execute(
+                f"CREATE TABLE IF NOT EXISTS {schema}.requests ("
+                "id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
+                "at DOUBLE PRECISION NOT NULL,request_id TEXT,route TEXT,principal TEXT,"
+                "status INTEGER,elapsed_ms DOUBLE PRECISION,input_tokens BIGINT,"
+                "output_tokens BIGINT,unknown_usage_calls BIGINT)"
+            )
+            connection.execute(
+                f"CREATE TABLE IF NOT EXISTS {schema}.operations_counters ("
+                "name TEXT PRIMARY KEY,value BIGINT NOT NULL CHECK(value >= 0))"
+            )
+            connection.execute(
+                f"CREATE TABLE IF NOT EXISTS {schema}.daily_asks ("
+                "principal TEXT NOT NULL,day DATE NOT NULL,"
+                "used INTEGER NOT NULL CHECK(used >= 0),PRIMARY KEY(principal,day))"
+            )
+            self._load_counter_baseline(connection)
+            totals = self._write_counters(connection)
+            connection.commit()
+            self._mark_counters_persisted(totals)
+            self.initialized.set()
+            return connection
+        except psycopg.Error:
+            connection.close()
+            raise
+
+    def ensure_initialized(self) -> None:
+        if self.initialized.is_set():
+            return
+        with self._initialize_lock:
+            if self.initialized.is_set():
+                return
+            connection = self._initialize()
+            connection.close()
 
     def _discard_buffered(self) -> None:
         dropped = 0
@@ -461,7 +478,7 @@ class Metrics:
         if dropped:
             self._note_dropped(dropped)
 
-    def _persist_dirty_counters(self, connection: sqlite3.Connection) -> None:
+    def _persist_dirty_counters(self, connection: psycopg.Connection) -> None:
         if not self._counters_dirty():
             return
         totals = self._write_counters(connection)
@@ -469,7 +486,7 @@ class Metrics:
         self._mark_counters_persisted(totals)
 
     def _run(self) -> None:
-        connection: sqlite3.Connection | None = None
+        connection: psycopg.Connection | None = None
         unavailable_logged = False
         try:
             while True:
@@ -478,15 +495,14 @@ class Metrics:
                     if connection is not None:
                         try:
                             self._persist_dirty_counters(connection)
-                        except sqlite3.Error:
+                        except psycopg.Error:
                             self._set_storage_available(False)
                     return
                 if connection is None:
                     try:
-                        self.config.metrics_path.parent.mkdir(parents=True, exist_ok=True)
                         connection = self._initialize()
                         unavailable_logged = False
-                    except (OSError, sqlite3.Error):
+                    except (OSError, psycopg.Error):
                         if not unavailable_logged:
                             self._note_storage_unavailable()
                             logger.error('{"event":"metrics_unavailable"}')
@@ -500,7 +516,7 @@ class Metrics:
                 except queue.Empty:
                     try:
                         self._persist_dirty_counters(connection)
-                    except sqlite3.Error:
+                    except psycopg.Error:
                         connection.close()
                         connection = None
                         self._note_storage_unavailable()
@@ -512,23 +528,25 @@ class Metrics:
                         self._persist_dirty_counters(connection)
                         return
                     connection.execute(
-                        "INSERT INTO requests (at,request_id,route,principal,status,elapsed_ms,"
+                        f"INSERT INTO {self.config.operations_schema}.requests "
+                        "(at,request_id,route,principal,status,elapsed_ms,"
                         "input_tokens,output_tokens,unknown_usage_calls) "
-                        "VALUES (?,?,?,?,?,?,?,?,?)",
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                         item,
                     )
                     connection.execute(
-                        "DELETE FROM requests WHERE id <= "
-                        "(SELECT COALESCE(MAX(id),0) - ? FROM requests)",
+                        f"DELETE FROM {self.config.operations_schema}.requests WHERE id <= "
+                        f"(SELECT COALESCE(MAX(id),0) - %s "
+                        f"FROM {self.config.operations_schema}.requests)",
                         (self.config.metrics_rows,),
                     )
                     totals = self._write_counters(connection)
                     connection.commit()
                     self._mark_counters_persisted(totals)
-                except sqlite3.Error:
+                except psycopg.Error:
                     try:
                         connection.rollback()
-                    except sqlite3.Error:
+                    except psycopg.Error:
                         connection.close()
                         connection = None
                     self._note_storage_failure()
@@ -578,37 +596,19 @@ class Metrics:
             "groups": [],
         }
         try:
-            with closing(
-                sqlite3.connect(
-                    f"file:{self.config.metrics_path.resolve().as_posix()}?mode=ro",
-                    uri=True,
-                    timeout=0.1,
-                )
-            ) as connection:
-                tables = {
-                    row[0]
-                    for row in connection.execute(
-                        "SELECT name FROM sqlite_master WHERE type='table' "
-                        "AND name IN ('operations_counters','requests')"
-                    )
-                }
-                counter_rows = (
-                    dict(connection.execute("SELECT name,value FROM operations_counters"))
-                    if "operations_counters" in tables
-                    else {}
-                )
-                rows = []
-                if "requests" in tables:
-                    columns = {row[1] for row in connection.execute("PRAGMA table_info(requests)")}
-                    usage_columns = (
-                        "SUM(unknown_usage_calls),SUM(unknown_usage_calls IS NULL)"
-                        if "unknown_usage_calls" in columns
-                        else "NULL,COUNT(*)"
-                    )
-                    rows = connection.execute(
-                        "SELECT route,status,COUNT(*),SUM(input_tokens),SUM(output_tokens),"
-                        f"{usage_columns} FROM requests GROUP BY route,status"
+            with closing(psycopg.connect(self.config.database_url)) as connection:
+                counter_rows: dict[str, int] = dict(
+                    connection.execute(
+                        f"SELECT name,value FROM "
+                        f"{self.config.operations_schema}.operations_counters"
                     ).fetchall()
+                )
+                rows = connection.execute(
+                    f"SELECT route,status,COUNT(*),SUM(input_tokens),SUM(output_tokens),"
+                    "SUM(unknown_usage_calls),"
+                    "COUNT(*) FILTER (WHERE unknown_usage_calls IS NULL) "
+                    f"FROM {self.config.operations_schema}.requests GROUP BY route,status"
+                ).fetchall()
             result["dropped"] = max(
                 result["dropped"], counter_rows.get("request_metrics_dropped", 0)
             )
@@ -652,7 +652,7 @@ class Metrics:
                 )
                 for row in rows
             ]
-        except sqlite3.Error:
+        except psycopg.Error:
             result["storage_failed"] = True
             result["storage_available"] = False
         return result
@@ -666,26 +666,19 @@ class Operations:
         self.metrics = Metrics(config)
         self.sessions: dict[str, tuple[str, float, str]] = {}
         self.rates: dict[tuple[str, str], deque[float]] = {}
-        self.lock: sqlite3.Connection | None = None
+        self.lock: psycopg.Connection | None = None
 
-    def start(self, database: Path) -> None:
+    def start(self, database: Path | str) -> None:
         if self.config.mode == "service":
-            identity = hashlib.sha256(
-                os.path.normcase(str(database.resolve())).encode()
-            ).hexdigest()[:20]
-            path = self.config.metrics_path.with_name(
-                f"{self.config.metrics_path.name}.{identity}.service-lock"
-            )
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self.lock = sqlite3.connect(path, timeout=0, check_same_thread=False)
-            try:
-                self.lock.execute("BEGIN EXCLUSIVE")
-            except sqlite3.Error:
+            identity = hashlib.sha256(str(database).encode()).hexdigest()
+            self.lock = psycopg.connect(self.config.database_url, autocommit=True)
+            acquired = self.lock.execute(
+                "SELECT pg_try_advisory_lock(hashtextextended(%s,0))", (identity,)
+            ).fetchone()
+            if acquired is None or acquired[0] is not True:
                 self.lock.close()
                 self.lock = None
-                raise RuntimeError(
-                    "Only one Paper Lens service process may own this corpus"
-                ) from None
+                raise RuntimeError("Only one Paper Lens service process may own this corpus")
         self.metrics.start()
 
     async def close(self) -> None:
@@ -697,74 +690,50 @@ class Operations:
         """Durable UTC-day reservation. Call in a worker before constructing a provider.
 
         A committed reservation is never refunded, including cancellation, failed
-        generation, and retrieval-only abstention. SQLite failure must never grant
+        generation, and retrieval-only abstention. PostgreSQL failure must never grant
         an unaccounted request. Metrics buffering is deliberately independent.
         """
         try:
-            if self.metrics.thread is not None and not self.metrics.initialized.wait(1.5):
+            if self.metrics.thread is None:
+                self.metrics.ensure_initialized()
+            elif not self.metrics.initialized.wait(1.5):
                 raise TimeoutError("Operations storage did not initialize")
-            self.config.metrics_path.parent.mkdir(parents=True, exist_ok=True)
-            deadline = time.monotonic() + 1
-            while True:
-                try:
-                    with closing(
-                        sqlite3.connect(self.config.metrics_path, timeout=0.25)
-                    ) as connection:
-                        with connection:
-                            connection.execute("BEGIN IMMEDIATE")
-                            connection.execute(
-                                "CREATE TABLE IF NOT EXISTS daily_asks (principal TEXT NOT NULL, "
-                                "day TEXT NOT NULL, used INTEGER NOT NULL CHECK(used >= 0), "
-                                "PRIMARY KEY(principal,day))"
-                            )
-                            now = datetime.now(UTC)
-                            day = now.date().isoformat()
-                            identity = hashlib.sha256(principal.encode()).hexdigest()
-                            connection.execute(
-                                "INSERT INTO daily_asks(principal,day,used) VALUES(?,?,0) "
-                                "ON CONFLICT(principal,day) DO NOTHING",
-                                (identity, day),
-                            )
-                            updated = connection.execute(
-                                "UPDATE daily_asks SET used=used+1 "
-                                "WHERE principal=? AND day=? AND used<?",
-                                (identity, day, self.config.ask_per_day),
-                            )
-                            if updated.rowcount != 1:
-                                midnight = (now + timedelta(days=1)).replace(
-                                    hour=0,
-                                    minute=0,
-                                    second=0,
-                                    microsecond=0,
-                                )
-                                raise HTTPException(
-                                    429,
-                                    detail={
-                                        "code": "daily_quota_exceeded",
-                                        "message": (
-                                            "Daily allowance reached. Resets at UTC midnight."
-                                        ),
-                                    },
-                                    headers={
-                                        "Retry-After": str(
-                                            max(1, int((midnight - now).total_seconds()))
-                                        )
-                                    },
-                                )
-                            connection.execute(
-                                "DELETE FROM daily_asks WHERE day<?",
-                                ((now.date() - timedelta(days=7)).isoformat(),),
-                            )
-                    return
-                except sqlite3.Error as error:
-                    busy = getattr(error, "sqlite_errorcode", 0) & 255
-                    if (
-                        busy not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
-                        or time.monotonic() >= deadline
-                    ):
-                        raise
-                    time.sleep(0.01)
-        except (OSError, sqlite3.Error) as error:
+            now = datetime.now(UTC)
+            day = now.date()
+            identity = hashlib.sha256(principal.encode()).hexdigest()
+            with psycopg.connect(self.config.database_url) as connection:
+                connection.execute("SET LOCAL lock_timeout = '250ms'")
+                updated = connection.execute(
+                    f"INSERT INTO {self.config.operations_schema}.daily_asks"
+                    "(principal,day,used) "
+                    "VALUES(%s,%s,1) ON CONFLICT(principal,day) DO UPDATE SET "
+                    f"used={self.config.operations_schema}.daily_asks.used+1 "
+                    f"WHERE {self.config.operations_schema}.daily_asks.used < %s "
+                    "RETURNING used",
+                    (identity, day, self.config.ask_per_day),
+                ).fetchone()
+                if updated is None:
+                    midnight = (now + timedelta(days=1)).replace(
+                        hour=0,
+                        minute=0,
+                        second=0,
+                        microsecond=0,
+                    )
+                    raise HTTPException(
+                        429,
+                        detail={
+                            "code": "daily_quota_exceeded",
+                            "message": "Daily allowance reached. Resets at UTC midnight.",
+                        },
+                        headers={"Retry-After": str(max(1, int((midnight - now).total_seconds())))},
+                    )
+                connection.execute(
+                    f"DELETE FROM {self.config.operations_schema}.daily_asks WHERE day < %s",
+                    (day - timedelta(days=7),),
+                )
+        except HTTPException:
+            raise
+        except (OSError, psycopg.Error, TimeoutError) as error:
             logger.error(
                 json.dumps(
                     {

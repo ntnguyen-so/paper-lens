@@ -13,8 +13,8 @@ the official ten-paragraph distractor task.
 `manifest.json` records upstream hashes, sampling rules, exclusions and the
 evaluation protocol. `cases.jsonl` preserves reference alternatives and complete
 evidence groups from individual annotators. A prediction receives the best
-complete-annotation match. `corpus.jsonl` rebuilds the real SQLite FTS index for
-offline regression; section/paragraph locators describe dataset text.
+complete-annotation match. `corpus.jsonl` rebuilds the PostgreSQL lexical index
+for offline regression; section/paragraph locators describe dataset text.
 
 Live comparisons use the same answer and review contract, model configuration
 and eight-passage evidence budget. Flat retrieval is the control. Adaptive

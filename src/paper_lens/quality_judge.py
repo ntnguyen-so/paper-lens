@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any, Literal
@@ -19,7 +20,7 @@ from .grounding import canonical_source_quote
 from .inference.contracts import InferenceError, InferenceRequest, canonical, strict_json
 from .models import AnswerResult, Chunk
 from .quality import _verify_deployed_frozen_artifact
-from .retrieval import connect, corpus_signature, snapshot_path
+from .retrieval import DatabaseTarget, connect, corpus_signature
 
 CAVEAT = (
     "Fallible AI proxy grounded in original human references; NOT human expert review. "
@@ -91,11 +92,14 @@ def recorded_inputs(run: Path, cases_path: Path) -> tuple[dict, list[dict], dict
     if deployed := frozen.get("verified_deployed_release"):
         protocol = _verify_deployed_frozen_artifact(cases_path, frozen)
         database_value = manifest.get("database")
-        if not isinstance(database_value, str) or not database_value:
-            raise ValueError("Recorded deployed run lacks its verified database path")
-        database = Path(database_value)
-        release_manifest = database.with_name("manifest.json")
-        vectors = snapshot_path(database)
+        if not isinstance(database_value, dict) or database_value.get("engine") != "postgresql":
+            raise ValueError("Recorded deployed run lacks its PostgreSQL identity")
+        dsn = os.getenv("PAPER_LENS_DATABASE_URL")
+        if not dsn:
+            raise ValueError("PAPER_LENS_DATABASE_URL is required")
+        vectors = Path(database_value["vectors"])
+        database = DatabaseTarget(dsn, database_value["schema"], vectors)
+        release_manifest = vectors.with_name("manifest.json")
         expected_files = deployed["manifest"]["files"]
         identity = {
             key: deployed[key]
@@ -103,26 +107,22 @@ def recorded_inputs(run: Path, cases_path: Path) -> tuple[dict, list[dict], dict
                 "release_id",
                 "manifest_sha256",
                 "signature",
-                "database_sha256",
+                "database_schema",
                 "vectors_sha256",
                 "papers",
                 "chunks",
             )
         }
         if (
-            database.is_symlink()
-            or release_manifest.is_symlink()
+            release_manifest.is_symlink()
             or vectors.is_symlink()
-            or not database.is_file()
             or not release_manifest.is_file()
             or not vectors.is_file()
-            or sha256(database) != expected_files["corpus.sqlite"]["sha256"]
-            or database.stat().st_size != expected_files["corpus.sqlite"]["bytes"]
+            or database.schema != deployed["manifest"]["database"]["schema"]
             or sha256(release_manifest) != deployed["manifest_sha256"]
             or read_json(release_manifest) != deployed["manifest"]
             or sha256(vectors) != expected_files["corpus.vectors.npz"]["sha256"]
             or vectors.stat().st_size != expected_files["corpus.vectors.npz"]["bytes"]
-            or manifest.get("database_bytes") != expected_files["corpus.sqlite"]["bytes"]
             or manifest.get("corpus") != identity
             or protocol.get("corpus") != identity
             or protocol.get("case_ids") != declared

@@ -145,7 +145,7 @@ def test_production_freeze_is_disjoint_reproducible_and_loadable(production_sour
     outputs = []
     for name in ("first", "second"):
         output = tmp_path / name
-        database = tmp_path / f"{name}.sqlite"
+        database = tmp_path / f"{name}.postgres"
         manifest = prepare_production(
             source,
             [historic],
@@ -232,7 +232,7 @@ def test_fresh_v6_uses_both_archives_and_excludes_prior_families(production_sour
         source,
         [],
         prior,
-        tmp_path / "prior.sqlite",
+        tmp_path / "prior.postgres",
         dev_per_label=1,
         test_per_label=2,
         dev_pairs=1,
@@ -244,7 +244,7 @@ def test_fresh_v6_uses_both_archives_and_excludes_prior_families(production_sour
         source,
         [prior / "cases.jsonl", prior / "pairs.jsonl"],
         output,
-        tmp_path / "fresh.sqlite",
+        tmp_path / "fresh.postgres",
         dev_per_label=1,
         test_per_label=2,
         dev_pairs=1,
@@ -287,7 +287,7 @@ def test_pair_only_freeze_skips_main_quotas(production_source, tmp_path):
         source,
         [],
         output,
-        tmp_path / "pairs-only.sqlite",
+        tmp_path / "pairs-only.postgres",
         dev_per_label=0,
         test_per_label=0,
         dev_pairs=1,
@@ -335,7 +335,7 @@ def test_production_refuses_insufficient_unanimous_negative_families(production_
             source,
             [],
             output,
-            tmp_path / "insufficient.sqlite",
+            tmp_path / "insufficient.postgres",
             test_per_label=100,
             encoder=object(),
         )
@@ -363,7 +363,7 @@ def test_consensus_cohort_reuses_unobserved_positives_and_requires_distinct_nega
 ):
     source, _ = production_source
     previous = tmp_path / "previous"
-    previous_database = tmp_path / "previous.sqlite"
+    previous_database = tmp_path / "previous.postgres"
     prepare_production(
         source,
         [],
@@ -389,7 +389,7 @@ def test_consensus_cohort_reuses_unobserved_positives_and_requires_distinct_nega
         archive.addfile(member, io.BytesIO(payload))
 
     output = tmp_path / "consensus"
-    database = tmp_path / "consensus.sqlite"
+    database = tmp_path / "consensus.postgres"
     manifest = prepare_consensus_negatives(
         source,
         official_test,

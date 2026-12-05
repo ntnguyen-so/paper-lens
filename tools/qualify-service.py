@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import socket
 import ssl
@@ -100,7 +101,7 @@ def command(*args: str, timeout: int = 120, env: dict | None = None) -> str:
 
 
 def fixture(workspace: Path) -> dict:
-    database = workspace / "source.sqlite"
+    database = workspace / "source.postgres"
     initialize(database)
     paper = Paper(
         id="qualification-paper",
@@ -145,9 +146,25 @@ def main() -> int:
     parser.add_argument("--image", default="paper-lens:production-v3")
     parser.add_argument("--expected-image", help="Require this exact docker image ID")
     parser.add_argument(
+        "--database-url",
+        default=os.getenv("PAPER_LENS_DATABASE_URL"),
+        help="Host PostgreSQL URL used to build the fixture",
+    )
+    parser.add_argument(
+        "--container-database-url",
+        default=os.getenv("PAPER_LENS_CONTAINER_DATABASE_URL"),
+        help="PostgreSQL URL reachable from the qualification container",
+    )
+    parser.add_argument(
         "--output", type=Path, default=Path("eval", "results", "service-qualification-v3")
     )
     options = parser.parse_args()
+    if not options.database_url or not options.container_database_url:
+        parser.error(
+            "--database-url/PAPER_LENS_DATABASE_URL and "
+            "--container-database-url/PAPER_LENS_CONTAINER_DATABASE_URL are required"
+        )
+    os.environ["PAPER_LENS_DATABASE_URL"] = options.database_url
     run_id = uuid4().hex[:12]
     workspace = ROOT / "runtime" / f"service-qualification-{run_id}"
     output = (ROOT / options.output).resolve()
@@ -155,10 +172,10 @@ def main() -> int:
     output.mkdir(parents=True, exist_ok=True)
     container, volume = f"paper-lens-qualify-{run_id}", f"paper-lens-qualify-state-{run_id}"
     token, provider_key = f"synthetic-{uuid4().hex}", f"unusable-{uuid4().hex}"
-    secrets = [token, provider_key]
+    secrets = [token, provider_key, options.database_url, options.container_database_url]
     report: dict[str, Any] = {
         "kind": "transport-operations-only",
-        "fixture_retrieval_mode": "bm25",
+        "fixture_retrieval_mode": "lexical",
         "run_id": run_id,
         "started_at": datetime.now(UTC).isoformat(),
         "status": "failed",
@@ -212,8 +229,6 @@ def main() -> int:
         stage = "disposable_certificate"
         certificates = workspace / "tls"
         certificates.mkdir()
-        import os
-
         command(
             "pwsh",
             "-NoProfile",
@@ -237,7 +252,8 @@ def main() -> int:
             "PAPER_LENS_OPENAI_URL": "https://127.0.0.1:1/v1",
             "PAPER_LENS_OPENAI_KEY": provider_key,
             "PAPER_LENS_RELEASES": "/corpus",
-            "PAPER_LENS_METRICS_PATH": "/app/runtime/operations.sqlite",
+            "PAPER_LENS_DATABASE_URL": options.container_database_url,
+            "PAPER_LENS_OPERATIONS_SCHEMA": f"paper_lens_operations_{run_id}",
             "PAPER_LENS_ASK_PER_DAY": "1",
             "PAPER_LENS_ANSWER_TIMEOUT": "10",
             "PAPER_LENS_TLS_CERT": "/tls/server.pem",
@@ -267,6 +283,8 @@ def main() -> int:
             "/tmp:rw,noexec,nosuid,size=16m",
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
+            "--add-host",
+            "host.docker.internal:host-gateway",
             "--publish",
             f"127.0.0.1:{port}:8090",
             "--env-file",
@@ -354,11 +372,13 @@ def main() -> int:
                 and not health["generator"]["ready"]
                 and health["generator"]["last_observed"] is None,
             )
-            status(client, "GET", "/api/search?q=Adam&mode=bm25", 401)
+            status(client, "GET", "/api/search?q=Adam&mode=lexical", 401)
             auth = {"Authorization": f"Bearer {token}"}
             status(client, "GET", "/api/ready", 200, headers=auth)
-            hits = status(client, "GET", "/api/search?q=Adam&mode=bm25", 200, headers=auth).json()
-            check("actual_BM25_fixture_hit", hits[0]["chunk"]["id"] == "qualification-chunk")
+            hits = status(
+                client, "GET", "/api/search?q=Adam&mode=lexical", 200, headers=auth
+            ).json()
+            check("actual_lexical_fixture_hit", hits[0]["chunk"]["id"] == "qualification-chunk")
             status(client, "GET", "/api/chunks/qualification-chunk", 200, headers=auth)
             status(
                 client,
@@ -393,10 +413,10 @@ def main() -> int:
                     part in cookie for part in ("__Host-", "HttpOnly", "Secure", "SameSite=strict")
                 ),
             )
-            status(client, "GET", "/api/search?q=Adam&mode=bm25", 200)
+            status(client, "GET", "/api/search?q=Adam&mode=lexical", 200)
             question = {
                 "question": "What optimizer does the synthetic fixture study use?",
-                "mode": "bm25",
+                "mode": "lexical",
             }
             status(client, "POST", "/api/ask", 403, json=question, headers={"Origin": origin})
             status(
@@ -421,7 +441,7 @@ def main() -> int:
                     "X-CSRF-Token": csrf,
                 },
             )
-            status(client, "GET", "/api/search?q=Adam&mode=bm25", 401)
+            status(client, "GET", "/api/search?q=Adam&mode=lexical", 401)
             stage = "durable_budget_and_provider_failure"
             status(client, "POST", "/api/ask", 503, json=question, headers=auth)
             observed = status(client, "GET", "/api/health", 200).json()["generator"]
@@ -462,11 +482,13 @@ def main() -> int:
                     container,
                     "/app/.venv/bin/python",
                     "-c",
-                    "import sqlite3,json;"
-                    "c=sqlite3.connect('file:/app/runtime/operations.sqlite?mode=ro',uri=True);"
-                    "print(json.dumps({'daily_used':c.execute('SELECT SUM(used) FROM daily_asks')"
-                    ".fetchone()[0],'requests':c.execute('SELECT COUNT(*) FROM requests')"
-                    ".fetchone()[0]}));c.close()",
+                    "import json,os,psycopg;"
+                    "s=os.environ['PAPER_LENS_OPERATIONS_SCHEMA'];"
+                    "c=psycopg.connect(os.environ['PAPER_LENS_DATABASE_URL']);"
+                    "daily=c.execute(f'SELECT SUM(used) FROM {s}.daily_asks').fetchone()[0];"
+                    "requests=c.execute(f'SELECT COUNT(*) FROM {s}.requests')"
+                    ".fetchone()[0];"
+                    "print(json.dumps({'daily_used':daily,'requests':requests}));c.close()",
                 )
             )
             report["persisted_counters"] = counts

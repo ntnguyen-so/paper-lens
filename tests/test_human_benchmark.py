@@ -181,7 +181,7 @@ def test_derived_scientific_pairs_are_disjoint_and_honestly_labeled():
 def test_licensed_benchmark_corpus_rebuilds_real_fts_without_fictitious_pdf_pages(tmp_path):
     manifest = json.loads((ROOT / "corpus-manifest.json").read_text("utf-8"))
     assert sha256(ROOT / "corpus.jsonl") == manifest["sha256"]
-    database = tmp_path / "benchmark.sqlite"
+    database = tmp_path / "benchmark.postgres"
     import_corpus(ROOT / "corpus.jsonl", database)
     index = RetrievalIndex(database)
     try:
@@ -197,12 +197,12 @@ def test_licensed_benchmark_corpus_rebuilds_real_fts_without_fictitious_pdf_page
 
 @pytest.mark.parametrize("table", ["papers", "chunks", "chunks_fts"])
 def test_quality_rejects_database_drift_from_the_frozen_export(tmp_path, table):
-    database = tmp_path / "benchmark.sqlite"
+    database = tmp_path / "benchmark.postgres"
     import_corpus(ROOT / "corpus.jsonl", database)
     identity = verify_benchmark_corpus(database, ROOT / "cases.jsonl")
     assert identity["export_sha256"] == sha256(ROOT / "corpus.jsonl")
     with connect(database) as db:
-        db.execute(f"DELETE FROM {table} WHERE rowid=(SELECT min(rowid) FROM {table})")
+        db.execute(f"DELETE FROM {table} WHERE id=(SELECT min(id) FROM {table})")
     with pytest.raises(ValueError, match="differs from its frozen corpus"):
         verify_benchmark_corpus(database, ROOT / "cases.jsonl")
 
@@ -220,7 +220,7 @@ async def test_real_fts_development_quality_gate_replays_observed_gold_free_plan
         if case.dataset == config["dataset"]
     ]
     assert len(cases) == config["count"]
-    database = tmp_path / "quality-gate.sqlite"
+    database = tmp_path / "quality-gate.postgres"
     import_corpus(ROOT / "corpus.jsonl", database)
     index = RetrievalIndex(database)
     adaptive, control = [], []

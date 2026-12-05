@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import os
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -138,9 +139,7 @@ def run(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--database", type=Path, default=Path("runtime/human-benchmark/corpus.sqlite")
-    )
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--cases", type=Path, default=Path("eval/human-v1/cases.jsonl"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
@@ -154,6 +153,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--plans", type=Path, help="Replay observed DEVELOPMENT plans without inference"
     )
-    options = vars(parser.parse_args())
+    parsed = parser.parse_args()
+    if not parsed.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
+    options = vars(parsed)
     options["modes"] = options["modes"].split(",")
     print(json.dumps(run(**options), indent=2))

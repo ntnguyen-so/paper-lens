@@ -10,11 +10,21 @@ permissions:
 
 jobs:
   offline:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: paper_lens
+          POSTGRES_USER: paper_lens
+          POSTGRES_PASSWORD: paper_lens
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U paper_lens -d paper_lens"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -31,9 +41,36 @@ jobs:
       - run: uv run --no-sync pytest -m "not live" -q
         env:
           PAPER_LENS_TESSDATA: ${{ github.workspace }}/runtime/ocr/tessdata
+          PAPER_LENS_DATABASE_URL: postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens
+
+  windows-static:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src
 
   browser:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: paper_lens
+          POSTGRES_USER: paper_lens
+          POSTGRES_PASSWORD: paper_lens
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U paper_lens -d paper_lens"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -47,9 +84,25 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+        env:
+          PAPER_LENS_DATABASE_URL: postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens
 
   container:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: paper_lens
+          POSTGRES_USER: paper_lens
+          POSTGRES_PASSWORD: paper_lens
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U paper_lens -d paper_lens"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -58,6 +111,9 @@ jobs:
       - run: uv sync --locked --no-dev
       - run: docker build --tag paper-lens:ci .
       - run: uv run --no-sync python tools/qualify-service.py --image paper-lens:ci --output runtime/ci-service-qualification
+        env:
+          PAPER_LENS_DATABASE_URL: postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens
+          PAPER_LENS_CONTAINER_DATABASE_URL: postgresql://paper_lens:paper_lens@host.docker.internal:55432/paper_lens
       - uses: actions/upload-artifact@v4
         if: always()
         with:

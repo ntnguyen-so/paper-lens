@@ -7,12 +7,15 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+import psycopg
 
 from .answering import AnswerService, LazyCopilotProvider
 from .benchmarks import human_retrieval_metrics, load_human_cases, sha256
@@ -31,7 +34,16 @@ from .evaluation import (
 )
 from .inference import InferenceRequest
 from .models import Chunk, Paper
-from .retrieval import RetrievalIndex, connect, corpus_signature, initialize, snapshot_path
+from .retrieval import (
+    DatabaseTarget,
+    RetrievalIndex,
+    connect,
+    corpus_signature,
+    database_target,
+    initialize,
+    lexical_text,
+    snapshot_path,
+)
 
 
 def answer_tokens(text: str) -> list[str]:
@@ -60,7 +72,7 @@ def answer_score(prediction: str, references: list[str]) -> dict[str, float]:
     return max(scores, key=lambda score: score["answer_token_f1"])
 
 
-def export_corpus(database: Path, output: Path) -> dict:
+def export_corpus(database: str | Path | DatabaseTarget, output: Path) -> dict:
     with connect(database) as db, output.open("x", encoding="utf-8") as stream:
         papers = [
             Paper.model_validate_json(row[0])
@@ -79,11 +91,17 @@ def export_corpus(database: Path, output: Path) -> dict:
     return {"papers": len(papers), "chunks": count, "sha256": sha256(output)}
 
 
-def import_corpus(source: Path, database: Path) -> None:
-    if database.exists():
+def import_corpus(source: Path, database: str | Path | DatabaseTarget) -> None:
+    target = database_target(database)
+    with psycopg.connect(target.dsn) as connection:
+        exists = connection.execute(
+            "SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name=%s)",
+            (target.schema,),
+        ).fetchone()
+    if exists is None or exists[0]:
         raise FileExistsError("Import requires a new benchmark database")
-    initialize(database)
-    with connect(database) as db:
+    initialize(target)
+    with connect(target) as db:
         for line in source.read_text("utf-8").splitlines():
             item = json.loads(line)
             paper = Paper.model_validate(item["paper"])
@@ -100,7 +118,12 @@ def import_corpus(source: Path, database: Path) -> None:
                 )
                 db.execute(
                     "INSERT INTO chunks_fts(id,title,section,text) VALUES (?,?,?,?)",
-                    (chunk.id, chunk.title, chunk.section, chunk.text),
+                    (
+                        chunk.id,
+                        lexical_text(chunk.title),
+                        lexical_text(chunk.section),
+                        lexical_text(chunk.text),
+                    ),
                 )
 
 
@@ -176,7 +199,7 @@ def _bind_deployed_protocol(cases: Path, supplied: Path | None) -> Path:
     return adjacent
 
 
-def verify_benchmark_corpus(database: Path, cases: Path) -> dict:
+def verify_benchmark_corpus(database: str | Path | DatabaseTarget, cases: Path) -> dict:
     manifest = json.loads(cases.with_name("manifest.json").read_text("utf-8"))
     if deployed := manifest.get("verified_deployed_release"):
         protocol = _verify_deployed_frozen_artifact(cases, manifest)
@@ -187,21 +210,26 @@ def verify_benchmark_corpus(database: Path, cases: Path) -> dict:
             or protocol.get("candidate_config", {}).get("case_ids") != case_ids
         ):
             raise ValueError("Frozen deployed protocol case IDs differ from cases.jsonl")
-        release_manifest = database.with_name("manifest.json")
-        vectors = snapshot_path(database)
+        target = database_target(database)
+        release_manifest = target.vectors.with_name("manifest.json")
+        vectors = snapshot_path(target)
         expected_files = deployed["manifest"]["files"]
         if (
             not release_manifest.is_file()
             or sha256(release_manifest) != deployed["manifest_sha256"]
             or json.loads(release_manifest.read_text("utf-8")) != deployed["manifest"]
-            or sha256(database) != expected_files["corpus.sqlite"]["sha256"]
+            or target.schema != deployed["manifest"]["database"]["schema"]
             or not vectors.is_file()
             or sha256(vectors) != expected_files["corpus.vectors.npz"]["sha256"]
         ):
             raise ValueError("Database differs from the frozen verified deployed release")
         with connect(database) as db:
-            paper_count = db.execute("SELECT count(*) FROM papers").fetchone()[0]
-            chunk_count = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
+            paper_row = db.execute("SELECT count(*) FROM papers").fetchone()
+            chunk_row = db.execute("SELECT count(*) FROM chunks").fetchone()
+            if paper_row is None or chunk_row is None:
+                raise ValueError("PostgreSQL corpus counts are unavailable")
+            paper_count = paper_row[0]
+            chunk_count = chunk_row[0]
             chunks = {
                 key: Chunk.model_validate_json(payload)
                 for key, payload in db.execute("SELECT id,payload FROM chunks")
@@ -250,7 +278,7 @@ def verify_benchmark_corpus(database: Path, cases: Path) -> dict:
                 "release_id",
                 "manifest_sha256",
                 "signature",
-                "database_sha256",
+                "database_schema",
                 "vectors_sha256",
                 "papers",
                 "chunks",
@@ -847,9 +875,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv and argv[0] == "account":
         return account_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--database", type=Path, default=Path("runtime/human-benchmark/corpus.sqlite")
-    )
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--cases", type=Path, default=Path("eval/human-v1/cases.jsonl"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
@@ -858,7 +884,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--mode",
-        choices=("bm25", "dense", "hybrid", "rerank"),
+        choices=("lexical", "bm25", "dense", "hybrid", "rerank"),
         default=SHIPPED_DEFAULTS.mode,
     )
     parser.add_argument("--model", default=SHIPPED_DEFAULTS.model)

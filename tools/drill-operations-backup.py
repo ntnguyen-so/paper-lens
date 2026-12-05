@@ -1,9 +1,10 @@
-"""Back up and restore operations.sqlite, then verify every operational row exactly."""
+"""Back up and restore PostgreSQL operational ledgers, then verify every row exactly."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 from paper_lens.operational_gates import (
@@ -18,9 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", required=True, type=Path)
+    parser.add_argument(
+        "--database-url",
+        default=os.getenv("PAPER_LENS_DATABASE_URL"),
+        help="PostgreSQL connection URL (defaults to PAPER_LENS_DATABASE_URL)",
+    )
+    parser.add_argument(
+        "--source-schema",
+        default=os.getenv("PAPER_LENS_OPERATIONS_SCHEMA", "paper_lens_operations"),
+    )
     parser.add_argument("--backup", required=True, type=Path)
-    parser.add_argument("--restored", required=True, type=Path)
+    parser.add_argument("--restored-schema", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument(
         "--overwrite",
@@ -33,13 +42,10 @@ def main() -> int:
         help="Allow a dirty tree and mark the receipt ineligible for release",
     )
     options = parser.parse_args()
-    protected = {
-        options.database.resolve(),
-        options.backup.resolve(),
-        options.restored.resolve(),
-    }
-    if options.output.resolve() in protected:
-        parser.error("--output must be distinct from --database, --backup, and --restored")
+    if not options.database_url:
+        parser.error("--database-url or PAPER_LENS_DATABASE_URL is required")
+    if options.output.resolve() == options.backup.resolve():
+        parser.error("--output must be distinct from --backup")
     if options.output.exists() and not options.overwrite:
         parser.error("Receipt already exists; pass --overwrite to replace it")
     try:
@@ -51,9 +57,10 @@ def main() -> int:
     except SourceControlError as error:
         parser.error(str(error))
     receipt = run_restore_drill(
-        options.database,
+        options.database_url,
         options.backup,
-        options.restored,
+        options.restored_schema,
+        source_schema=options.source_schema,
         overwrite=options.overwrite,
     )
     receipt.update(provenance)

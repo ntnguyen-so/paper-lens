@@ -6,7 +6,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-RetrievalMode = Literal["bm25", "dense", "hybrid", "rerank"]
+RetrievalMode = Literal["lexical", "bm25", "dense", "hybrid", "rerank"]
 Pipeline = Literal["flat", "adaptive"]
 
 

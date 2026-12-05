@@ -85,6 +85,7 @@ def test_optional_pdf_dependency_failure_names_install_command(monkeypatch, caps
     ("configured", "explicit", "expected"),
     [
         (None, None, "dense"),
+        ("lexical", None, "lexical"),
         ("bm25", None, "bm25"),
         ("hybrid", None, "hybrid"),
         ("hybrid", "rerank", "rerank"),

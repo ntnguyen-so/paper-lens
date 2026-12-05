@@ -67,7 +67,6 @@ class FakeService:
 
 @pytest.fixture(autouse=True)
 def isolate_metrics(tmp_path, monkeypatch):
-    monkeypatch.setenv("PAPER_LENS_METRICS_PATH", str(tmp_path / "operations.sqlite"))
     monkeypatch.delenv("PAPER_LENS_RETRIEVAL_MODE", raising=False)
 
 
@@ -83,14 +82,14 @@ def client(service):
 
 
 def test_missing_index_starts_and_preserves_ui(tmp_path):
-    with TestClient(create_app(tmp_path / "missing.sqlite")) as client:
+    with TestClient(create_app(tmp_path / "missing.postgres")) as client:
         response = client.get("/api/health")
         assert response.status_code == 503
         assert response.json()["corpus"]["ready"] is False
         assert client.get("/").status_code == 200
         assert client.get("/api/search", params={"q": "retrieval"}).status_code == 503
         assert client.post("/api/ask", json={"question": "What?"}).status_code == 503
-        assert not (tmp_path / "missing.sqlite").exists()
+        assert not (tmp_path / "missing.postgres").exists()
 
 
 def test_health_search_papers_and_evidence(client):
@@ -127,7 +126,7 @@ def test_configured_release_manager_takes_precedence_and_archived_citations_rema
     monkeypatch,
 ):
     root = tmp_path / "releases"
-    mutable = tmp_path / "mutable.sqlite"
+    mutable = tmp_path / "mutable.postgres"
     mutable.write_bytes(b"must not be opened or initialized")
     managers, calls = [], []
     module = ModuleType("paper_lens.releases")
@@ -178,7 +177,7 @@ def test_invalid_configured_release_fails_closed_even_when_mutable_database_exis
     tmp_path,
     monkeypatch,
 ):
-    mutable = tmp_path / "mutable.sqlite"
+    mutable = tmp_path / "mutable.postgres"
     mutable.write_bytes(b"legacy database must remain untouched")
     module = ModuleType("paper_lens.releases")
     closed = []
@@ -205,14 +204,6 @@ def test_invalid_configured_release_fails_closed_even_when_mutable_database_exis
     assert mutable.read_bytes() == b"legacy database must remain untouched"
 
 
-def test_metrics_storage_cannot_write_into_immutable_release_store(tmp_path, monkeypatch):
-    root = tmp_path / "releases"
-    monkeypatch.setenv("PAPER_LENS_RELEASES", str(root))
-    with pytest.raises(ValueError, match="outside"):
-        create_app(settings=Settings(metrics_path=root / "release-1" / "corpus.sqlite"))
-    assert not root.exists()
-
-
 def test_brand_icon_is_linked_served_and_available_at_legacy_url(client):
     home = client.get("/")
     icon_link = re.search(r'<link\s+rel="icon"\s+href="([^"]+)"', home.text)
@@ -237,15 +228,15 @@ def test_answer_request_passes_selected_mode_and_rejects_unknown_mode():
 
     service = Service()
     with TestClient(create_app(index=FakeIndex(), service=service)) as client:
-        for mode in ("bm25", "dense", "hybrid", "rerank"):
+        for mode in ("lexical", "bm25", "dense", "hybrid", "rerank"):
             assert (
                 client.post("/api/ask", json={"question": "What?", "mode": mode}).status_code == 200
             )
         assert client.post("/api/ask", json={"question": "What?", "mode": "bad"}).status_code == 422
-    assert service.modes == ["bm25", "dense", "hybrid", "rerank"]
+    assert service.modes == ["lexical", "bm25", "dense", "hybrid", "rerank"]
 
 
-@pytest.mark.parametrize("mode", [None, "bm25", "dense", "hybrid", "rerank"])
+@pytest.mark.parametrize("mode", [None, "lexical", "bm25", "dense", "hybrid", "rerank"])
 def test_search_default_and_explicit_modes_reach_index(client, monkeypatch, mode):
     calls = []
 
@@ -606,7 +597,7 @@ async def test_busy_rejects_without_queuing_and_releases_slot(tmp_path):
     app = create_app(
         index=FakeIndex(),
         service=SlowService(),
-        settings=Settings(queue_size=0, metrics_path=tmp_path / "operations.sqlite"),
+        settings=Settings(queue_size=0),
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://localhost"

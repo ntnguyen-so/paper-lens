@@ -1,14 +1,15 @@
 """Deterministic tests for production-service operational gates."""
 
 import asyncio
+import hashlib
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 import httpx
+import psycopg
 import pytest
 from test_app import RESULT, FakeIndex
 
@@ -24,12 +25,22 @@ from paper_lens.operational_gates import (
     run_restore_drill,
     run_self_contained_load_fixture,
 )
-from paper_lens.operations import Settings
+from paper_lens.operations import Operations, Settings
 
 ORIGIN = "https://papers.example.org"
 ALICE = "a" * 40
 BOB = "b" * 40
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def operations_settings(tmp_path: Path, **overrides) -> Settings:
+    schema = f"paper_lens_operations_{hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]}"
+    values = {
+        "database_url": os.environ["PAPER_LENS_DATABASE_URL"],
+        "operations_schema": schema,
+        **overrides,
+    }
+    return Settings(**values)
 
 
 def git(repository: Path, *arguments: str) -> str:
@@ -93,8 +104,8 @@ async def test_load_gate_applies_two_x_pressure_and_reconciles_exactly(tmp_path)
             await asyncio.sleep(0.05)
             return RESULT
 
-    metrics_path = tmp_path / "operations.sqlite"
-    settings = Settings(
+    settings = operations_settings(
+        tmp_path,
         mode="service",
         provider="openai",
         origin=ORIGIN,
@@ -107,7 +118,6 @@ async def test_load_gate_applies_two_x_pressure_and_reconciles_exactly(tmp_path)
         queue_timeout=1,
         openai_url="https://owned-provider.example/v1",
         openai_key="fake-key",
-        metrics_path=metrics_path,
     )
     app = create_app(index=FakeIndex(), service=SlowService(), settings=settings)
     config = LoadGateConfig(
@@ -126,12 +136,13 @@ async def test_load_gate_applies_two_x_pressure_and_reconciles_exactly(tmp_path)
         ) as client:
             receipt = await run_load_gate(
                 client,
-                metrics_path,
+                settings.database_url,
                 [
                     PrincipalCredential("alice", ALICE),
                     PrincipalCredential("bob", BOB),
                 ],
                 config,
+                operations_schema=settings.operations_schema,
             )
 
     assert receipt["status"] == "passed"
@@ -211,8 +222,8 @@ async def test_load_duration_cancels_hanging_provider_work(tmp_path):
             provider_started.set()
             await asyncio.Event().wait()
 
-    metrics_path = tmp_path / "operations.sqlite"
-    settings = Settings(
+    settings = operations_settings(
+        tmp_path,
         mode="service",
         provider="openai",
         origin=ORIGIN,
@@ -225,13 +236,12 @@ async def test_load_duration_cancels_hanging_provider_work(tmp_path):
         answer_timeout=600,
         openai_url="https://owned-provider.example/v1",
         openai_key="fake-key",
-        metrics_path=metrics_path,
     )
     app = create_app(index=FakeIndex(), service=HangingService(), settings=settings)
     config = LoadGateConfig(
         concurrency=1,
         queue_size=0,
-        duration_seconds=0.05,
+        duration_seconds=0.5,
         max_requests=2,
         request_timeout_seconds=2,
         metrics_wait_seconds=1,
@@ -244,12 +254,13 @@ async def test_load_duration_cancels_hanging_provider_work(tmp_path):
         ) as client:
             receipt = await run_load_gate(
                 client,
-                metrics_path,
+                settings.database_url,
                 [
                     PrincipalCredential("alice", ALICE),
                     PrincipalCredential("bob", BOB),
                 ],
                 config,
+                operations_schema=settings.operations_schema,
             )
 
     assert provider_started.is_set()
@@ -266,38 +277,38 @@ async def test_load_duration_cancels_hanging_provider_work(tmp_path):
 
 
 def test_operations_backup_restore_drill_recovers_all_ledgers_exactly(tmp_path):
-    source = tmp_path / "operations.sqlite"
-    backup = tmp_path / "operations.backup.sqlite"
-    restored = tmp_path / "operations.restored.sqlite"
-    with sqlite3.connect(source) as connection:
-        connection.execute("PRAGMA journal_mode=WAL")
+    settings = operations_settings(tmp_path)
+    backup = tmp_path / "operations.backup.json"
+    restored_schema = f"{settings.operations_schema}_restored"
+    initialized = Operations(settings).metrics._initialize()
+    initialized.close()
+    with psycopg.connect(settings.database_url) as connection:
         connection.execute(
-            "CREATE TABLE daily_asks (principal TEXT NOT NULL, day TEXT NOT NULL, "
-            "used INTEGER NOT NULL CHECK(used >= 0), PRIMARY KEY(principal,day))"
+            f"INSERT INTO {settings.operations_schema}.daily_asks "
+            "VALUES('principal-hash','2026-12-05',7)"
         )
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                f"INSERT INTO {settings.operations_schema}.operations_counters VALUES(%s,%s) "
+                "ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+                [
+                    ("request_metrics_dropped", 2),
+                    ("request_metrics_storage_write_failures", 1),
+                    ("request_metrics_storage_unavailable", 3),
+                ],
+            )
         connection.execute(
-            "CREATE TABLE operations_counters ("
-            "name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value >= 0))"
+            f"INSERT INTO {settings.operations_schema}.requests "
+            "(id,at,request_id,route,principal,status,elapsed_ms,input_tokens,output_tokens,"
+            "unknown_usage_calls) OVERRIDING SYSTEM VALUE "
+            "VALUES(1,1.5,'request-1','/api/ask','principal',503,42.5,10,5,0)"
         )
-        connection.execute(
-            "CREATE TABLE requests (id INTEGER PRIMARY KEY, at REAL, request_id TEXT, "
-            "route TEXT, principal TEXT, status INTEGER, elapsed_ms REAL, "
-            "input_tokens INTEGER, output_tokens INTEGER, unknown_usage_calls INTEGER)"
-        )
-        connection.execute("INSERT INTO daily_asks VALUES('principal-hash','2026-12-05',7)")
-        connection.executemany(
-            "INSERT INTO operations_counters VALUES(?,?)",
-            [
-                ("request_metrics_dropped", 2),
-                ("request_metrics_storage_write_failures", 1),
-                ("request_metrics_storage_unavailable", 3),
-            ],
-        )
-        connection.execute(
-            "INSERT INTO requests VALUES(1,1.5,'request-1','/api/ask','principal',503,42.5,10,5,0)"
-        )
-        connection.commit()
-        receipt = run_restore_drill(source, backup, restored)
+    receipt = run_restore_drill(
+        settings.database_url,
+        backup,
+        restored_schema,
+        source_schema=settings.operations_schema,
+    )
 
     assert receipt["status"] == "passed"
     assert receipt["state"]["row_counts"] == {
@@ -305,19 +316,23 @@ def test_operations_backup_restore_drill_recovers_all_ledgers_exactly(tmp_path):
         "operations_counters": 3,
         "requests": 1,
     }
-    assert capture_operations_state(source) == capture_operations_state(restored)
+    assert capture_operations_state(
+        settings.database_url, schema=settings.operations_schema
+    ) == capture_operations_state(settings.database_url, schema=restored_schema)
     receipt_path = tmp_path / "receipt.json"
     receipt_path.write_text("replace-me", encoding="utf-8")
     command = subprocess.run(
         [
             sys.executable,
             str(ROOT / "tools" / "drill-operations-backup.py"),
-            "--database",
-            str(source),
+            "--database-url",
+            settings.database_url,
+            "--source-schema",
+            settings.operations_schema,
             "--backup",
             str(backup),
-            "--restored",
-            str(restored),
+            "--restored-schema",
+            restored_schema,
             "--output",
             str(receipt_path),
             "--overwrite",
@@ -338,32 +353,27 @@ def test_operations_backup_restore_drill_recovers_all_ledgers_exactly(tmp_path):
 
 
 def test_restore_drill_rejects_receipt_path_collisions_and_existing_receipt(tmp_path):
-    database = tmp_path / "operations.sqlite"
-    backup = tmp_path / "backup.sqlite"
-    restored = tmp_path / "restored.sqlite"
-    database.write_bytes(b"database-must-not-be-overwritten")
+    backup = tmp_path / "backup.json"
     base_command = [
         sys.executable,
         str(ROOT / "tools" / "drill-operations-backup.py"),
-        "--database",
-        str(database),
+        "--database-url",
+        os.environ["PAPER_LENS_DATABASE_URL"],
         "--backup",
         str(backup),
-        "--restored",
-        str(restored),
+        "--restored-schema",
+        "paper_lens_operations_restored_collision",
     ]
-    for protected in (database, backup, restored):
-        collision = subprocess.run(
-            [*base_command, "--output", str(protected), "--overwrite"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert collision.returncode == 2
-        assert "--output must be distinct" in collision.stderr
-        assert database.read_bytes() == b"database-must-not-be-overwritten"
-        assert not backup.exists() and not restored.exists()
+    collision = subprocess.run(
+        [*base_command, "--output", str(backup), "--overwrite"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert collision.returncode == 2
+    assert "--output must be distinct" in collision.stderr
+    assert not backup.exists()
 
     receipt = tmp_path / "receipt.json"
     receipt.write_text("existing-receipt", encoding="utf-8")
@@ -378,4 +388,4 @@ def test_restore_drill_rejects_receipt_path_collisions_and_existing_receipt(tmp_
     assert existing.returncode == 2
     assert "Receipt already exists" in existing.stderr
     assert receipt.read_text(encoding="utf-8") == "existing-receipt"
-    assert not backup.exists() and not restored.exists()
+    assert not backup.exists()

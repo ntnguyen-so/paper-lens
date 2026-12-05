@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal, cast
 
+import psycopg
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -31,6 +32,7 @@ from paper_lens.operations import (
     unknown_usage_calls,
     usage_totals,
 )
+from paper_lens.retrieval import DatabaseTarget, IndexUnavailable
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 PaperID = Annotated[str, StringConstraints(min_length=1, max_length=100)]
@@ -83,7 +85,7 @@ class LoginRequest(BaseModel):
 
 
 def create_app(
-    database: Path | str | None = None,
+    database: Path | str | DatabaseTarget | None = None,
     *,
     index: Any = None,
     service: Any = None,
@@ -91,27 +93,22 @@ def create_app(
 ) -> FastAPI:
     config = settings or Settings.from_env()
     configured_mode = os.getenv("PAPER_LENS_RETRIEVAL_MODE", DEFAULT_MODE)
-    if configured_mode not in {"bm25", "dense", "hybrid", "rerank"}:
+    if configured_mode not in {"lexical", "bm25", "dense", "hybrid", "rerank"}:
         raise ValueError("Invalid PAPER_LENS_RETRIEVAL_MODE")
     default_mode = cast(Mode, configured_mode)
     operations = Operations(config)
     if database is None:
-        database = os.getenv("PAPER_LENS_DATABASE") or Path("data", "index", "corpus.sqlite")
-    database_path = Path(database)
+        database = config.database_url
     releases = os.getenv("PAPER_LENS_RELEASES") if index is None else None
     releases_root = Path(releases).resolve() if releases else None
-    if config.metrics_path.resolve() == database_path.resolve():
-        raise ValueError("Metrics storage must be separate from the corpus database")
-    if releases_root is not None and config.metrics_path.resolve().is_relative_to(releases_root):
-        raise ValueError("Metrics storage must remain outside the release store")
     owned_index = index is None
     owned_service = service is None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # A stable root-level lock also covers workers straddling a pointer switch.
-        operations.start(releases_root / ".paper-lens" if releases_root else database_path)
-        if app.state.index is None and (releases_root is not None or database_path.is_file()):
+        operations.start(releases_root / ".paper-lens" if releases_root else str(database))
+        if app.state.index is None:
             candidate: Any = None
             try:
                 if releases_root is not None:
@@ -122,7 +119,7 @@ def create_app(
                 else:
                     from paper_lens.retrieval import RetrievalIndex
 
-                    candidate = RetrievalIndex(database_path)
+                    candidate = RetrievalIndex(database)
                 app.state.index = candidate
             except Exception as error:
                 # Missing or incomplete corpus must not hide the UI or prevent diagnostics.
@@ -349,7 +346,7 @@ def create_app(
             raise fail(
                 503,
                 "search_unavailable",
-                "Search is unavailable. Try BM25 search or rebuild index.",
+                "Search is unavailable. Try lexical search or rebuild the index.",
             ) from None
 
     @app.get("/api/chunks/{chunk_id}")
@@ -496,6 +493,13 @@ def create_app(
                     503,
                     "generator_unavailable",
                     "The configured provider is unavailable.",
+                ) from None
+            except (IndexUnavailable, psycopg.Error) as error:
+                log_failure("evidence_unavailable", error, request, audit)
+                raise fail(
+                    503,
+                    "evidence_unavailable",
+                    "The corpus is unavailable or changed during retrieval.",
                 ) from None
             except InferenceError as error:
                 if error.code == "timeout":

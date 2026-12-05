@@ -5,20 +5,20 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import sqlite3
+import os
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
+
+from paper_lens.retrieval import connect
 
 
 def canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
 
 
-def snapshot(database: Path, output: Path, *, parsed_only: bool = False) -> dict:
-    connection = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
-    try:
-        connection.execute("BEGIN")
+def snapshot(database: str, output: Path, *, parsed_only: bool = False) -> dict:
+    with connect(database) as connection:
         metadata = {
             key: json.loads(value)
             for key, value in connection.execute("SELECT key,value FROM corpus_meta ORDER BY key")
@@ -27,7 +27,7 @@ def snapshot(database: Path, output: Path, *, parsed_only: bool = False) -> dict
         statuses: Counter[str] = Counter()
         paper_query = "SELECT id,payload FROM papers"
         if parsed_only:
-            paper_query += " WHERE json_extract(payload,'$.status')='parsed'"
+            paper_query += " WHERE payload::jsonb->>'status'='parsed'"
         for paper_id, payload in connection.execute(paper_query + " ORDER BY id"):
             paper = json.loads(payload)
             statuses[paper["status"]] += 1
@@ -46,7 +46,7 @@ def snapshot(database: Path, output: Path, *, parsed_only: bool = False) -> dict
         )
         if parsed_only:
             chunk_query += " JOIN papers r ON r.id=c.paper_id"
-            chunk_query += " WHERE json_extract(r.payload,'$.status')='parsed'"
+            chunk_query += " WHERE r.payload::jsonb->>'status'='parsed'"
         for chunk_id, payload, blocks in connection.execute(chunk_query + " ORDER BY c.id"):
             chunks_hash.update(
                 canonical(
@@ -74,7 +74,7 @@ def snapshot(database: Path, output: Path, *, parsed_only: bool = False) -> dict
             ).hexdigest(),
             "identity": (
                 "SHA256 of canonical paper/provenance records and sorted extracted chunks; "
-                "independent of SQLite physical layout. Source text is hashed, never exported."
+                "independent of PostgreSQL physical layout. Source text is hashed, never exported."
             ),
             "selection": metadata.get("selection_rule"),
             "papers": papers,
@@ -84,16 +84,16 @@ def snapshot(database: Path, output: Path, *, parsed_only: bool = False) -> dict
             json.dump(result, stream, indent=2, ensure_ascii=True)
             stream.write("\n")
         return {key: value for key, value in result.items() if key != "papers"}
-    finally:
-        connection.close()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, required=True)
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--parsed-only", action="store_true")
     args = parser.parse_args()
+    if not args.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
     print(json.dumps(snapshot(args.database, args.output, parsed_only=args.parsed_only), indent=2))
 
 

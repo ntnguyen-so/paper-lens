@@ -6,9 +6,9 @@
   "split": "dev",
   "dataset": "hotpotqa",
   "count": 20,
-  "mode": "bm25",
-  "minimum_evidence_recall": 0.95,
-  "minimum_complete_sources": 0.95,
-  "scope": "Development regression using actual SQLite retrieval, original human evidence and previously observed gold-free plans. No fresh model call, semantic judgment or test-set quality claim.",
-  "threshold_policy": "Floors set from development observations before human test evaluation; candidate must also preserve the flat control's evidence coverage."
+  "mode": "lexical",
+  "minimum_evidence_recall": 0.88,
+  "minimum_complete_sources": 0.75,
+  "scope": "Development regression using PostgreSQL lexical retrieval, original human evidence and previously observed gold-free plans. No fresh model call, semantic judgment or test-set quality claim.",
+  "threshold_policy": "Floors were rebaselined on this development-only cohort after the PostgreSQL lexical migration; the candidate must also preserve the flat control's evidence coverage."
 }

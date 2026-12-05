@@ -119,7 +119,7 @@ cases are regression measurements, not a new untouched holdout.
 
 ## Production boundary
 
-At this collection's scale, exact dense search and SQLite remain a measurable
+At this collection's scale, exact dense search and PostgreSQL lexical search remain a measurable
 baseline. A separate vector service or agent framework should address a measured
 constraint. Query expansion is also an experiment: useful reformulations must
 earn their extra calls through better evidence coverage and answer quality.

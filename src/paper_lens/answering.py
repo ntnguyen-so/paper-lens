@@ -293,7 +293,7 @@ class AnswerService:
         audit: dict | None = None,
     ) -> AnswerResult:
         retrieval_mode = self.mode if mode is None else mode
-        if retrieval_mode not in {"bm25", "dense", "hybrid", "rerank"}:
+        if retrieval_mode not in {"lexical", "bm25", "dense", "hybrid", "rerank"}:
             raise ValueError(f"Unknown retrieval mode: {retrieval_mode}")
         if not isinstance(question, str) or not question.strip() or len(question) > 4000:
             raise ValueError("Question must contain 1-4000 characters")

@@ -6,13 +6,12 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import random
 import re
-import sqlite3
 import sys
 import time
 import unicodedata
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +20,7 @@ from pydantic import BaseModel, ConfigDict
 from paper_lens.evaluation import EvalCase, error_record, normalize
 from paper_lens.inference.contracts import InferenceRequest, strict_json
 from paper_lens.models import Chunk
+from paper_lens.retrieval import connect, database_target
 
 KINDS = {
     "single": 60,
@@ -142,8 +142,7 @@ def eligible(chunk: Chunk) -> bool:
 
 
 def read_chunks(database: str | Path) -> list[Chunk]:
-    uri = Path(database).resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
+    with connect(database) as connection:
         chunks = [
             Chunk.model_validate_json(row[0])
             for row in connection.execute("SELECT payload FROM chunks ORDER BY id")
@@ -396,7 +395,7 @@ async def build_benchmark(
     receipts_path = output.with_suffix(".authorship.jsonl")
     manifest = {
         "version": 1,
-        "database": str(Path(database).resolve()),
+        "database_schema": database_target(database).schema,
         "count": count,
         "model": model,
         "seed": seed,
@@ -552,7 +551,7 @@ async def build_benchmark(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", default=r"data\index\corpus.sqlite")
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--output", default=r"eval\cases\papers.jsonl")
     parser.add_argument("--count", type=int, default=160)
     parser.add_argument("--model", default="gpt-6.1-sol")

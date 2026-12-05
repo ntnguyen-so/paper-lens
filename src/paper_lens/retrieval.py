@@ -1,4 +1,4 @@
-"""SQLite lexical retrieval and an explicitly versioned, exact cosine snapshot."""
+"""PostgreSQL lexical retrieval and an explicitly versioned, exact cosine snapshot."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import threading
 import time
 from collections.abc import Iterator
@@ -19,6 +18,8 @@ from uuid import uuid4
 from zipfile import BadZipFile
 
 import numpy as np
+import psycopg
+from psycopg import sql
 
 from paper_lens.models import Chunk, ExtractionQuality, Paper, RetrievalResult, SearchHit
 
@@ -100,33 +101,139 @@ class IndexUnavailable(RuntimeError):
     """The requested retrieval stage has no valid local artifact."""
 
 
+def lexical_text(value: str) -> str:
+    """Return PostgreSQL-safe derived search text without changing canonical payloads."""
+    return value.replace("\x00", " ")
+
+
+@dataclass(frozen=True)
+class DatabaseTarget:
+    dsn: str
+    schema: str
+    vectors: Path
+
+
+def _schema(value: str) -> str:
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", value):
+        raise ValueError("PostgreSQL schema must be a lowercase SQL identifier")
+    return value
+
+
+def database_target(database: str | Path | DatabaseTarget) -> DatabaseTarget:
+    if isinstance(database, DatabaseTarget):
+        return database
+    value = str(database)
+    if value.startswith(("postgresql://", "postgres://")) or "=" in value:
+        dsn = value
+        schema = _schema(os.getenv("PAPER_LENS_SCHEMA") or "paper_lens")
+        vectors = Path(os.getenv("PAPER_LENS_VECTORS", "data/index/corpus.vectors.npz"))
+        return DatabaseTarget(dsn, schema, vectors)
+    environment_dsn = os.getenv("PAPER_LENS_DATABASE_URL")
+    if not environment_dsn:
+        raise ValueError("PAPER_LENS_DATABASE_URL is required")
+    path = Path(database).resolve()
+    digest = hashlib.sha256(str(path).encode()).hexdigest()[:20]
+    return DatabaseTarget(environment_dsn, f"paper_lens_{digest}", path.with_suffix(".vectors.npz"))
+
+
+class Connection:
+    def __init__(self, raw: psycopg.Connection):
+        self.raw = raw
+        self.dirty = False
+
+    @staticmethod
+    def _query(statement: str) -> str:
+        return statement.replace("?", "%s")
+
+    def execute(self, statement: str, parameters: Any = ()) -> psycopg.Cursor:
+        if statement.lstrip().split(None, 1)[0].upper() in {
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "TRUNCATE",
+            "ALTER",
+            "CREATE",
+            "DROP",
+        }:
+            self.dirty = True
+        query = self._query(statement)
+        if not parameters:
+            return self.raw.execute(query)
+        return self.raw.execute(query, parameters)
+
+    def executemany(self, statement: str, parameters: Any) -> None:
+        self.dirty = True
+        with self.raw.cursor() as cursor:
+            cursor.executemany(self._query(statement), parameters)
+
+    def commit(self) -> None:
+        self.raw.commit()
+
+    def rollback(self) -> None:
+        self.raw.rollback()
+
+    def close(self) -> None:
+        self.raw.close()
+
+
 @contextmanager
-def connect(database: str | Path) -> Iterator[sqlite3.Connection]:
-    connection = sqlite3.connect(str(database), timeout=30)
-    connection.row_factory = sqlite3.Row
+def connect(database: str | Path | DatabaseTarget) -> Iterator[Connection]:
+    target = database_target(database)
+    raw = psycopg.connect(target.dsn)
     try:
-        with connection:
-            yield connection
+        raw.execute(
+            sql.SQL("SET LOCAL search_path TO {}, public").format(sql.Identifier(target.schema))
+        )
+        wrapper = Connection(raw)
+        yield wrapper
+        if wrapper.dirty:
+            raw.execute("UPDATE corpus_generation SET generation=generation+1 WHERE singleton")
+        raw.commit()
+    except Exception:
+        raw.rollback()
+        raise
     finally:
-        connection.close()
+        raw.close()
 
 
-def initialize(database: str | Path) -> None:
-    Path(database).parent.mkdir(parents=True, exist_ok=True)
-    with connect(database) as db:
-        db.executescript("""
-            PRAGMA journal_mode=WAL;
+def initialize(database: str | Path | DatabaseTarget) -> None:
+    target = database_target(database)
+    with psycopg.connect(target.dsn) as connection:
+        connection.execute(
+            sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(target.schema))
+        )
+        connection.execute(
+            sql.SQL("SET LOCAL search_path TO {}, public").format(sql.Identifier(target.schema))
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS papers (
                 id TEXT PRIMARY KEY, payload TEXT NOT NULL, parse_key TEXT);
             CREATE TABLE IF NOT EXISTS chunks (
                 id TEXT PRIMARY KEY, paper_id TEXT NOT NULL, payload TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS chunks_paper ON chunks(paper_id);
-            CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts
-                USING fts5(id UNINDEXED, title, section, text, tokenize='unicode61');
+            CREATE TABLE IF NOT EXISTS chunks_fts (
+                id TEXT PRIMARY KEY REFERENCES chunks(id) ON UPDATE CASCADE ON DELETE CASCADE,
+                title TEXT NOT NULL,
+                section TEXT NOT NULL,
+                text TEXT NOT NULL,
+                search_document TSVECTOR GENERATED ALWAYS AS (
+                    setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
+                    setweight(to_tsvector('simple', coalesce(section, '')), 'B') ||
+                    setweight(to_tsvector('simple', coalesce(text, '')), 'C')
+                ) STORED);
+            CREATE INDEX IF NOT EXISTS chunks_fts_search
+                ON chunks_fts USING GIN(search_document);
             CREATE TABLE IF NOT EXISTS provenance (
                 chunk_id TEXT PRIMARY KEY, blocks TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS corpus_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        """)
+            CREATE TABLE IF NOT EXISTS corpus_generation (
+                singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(singleton),
+                generation BIGINT NOT NULL DEFAULT 1);
+            INSERT INTO corpus_generation(singleton,generation) VALUES(TRUE,1)
+            ON CONFLICT(singleton) DO NOTHING;
+            """
+        )
 
 
 def embedding_text(chunk: Chunk) -> str:
@@ -138,11 +245,11 @@ def corpus_signature(chunks: list[Chunk]) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def snapshot_path(database: str | Path) -> Path:
-    return Path(database).with_suffix(".vectors.npz")
+def snapshot_path(database: str | Path | DatabaseTarget) -> Path:
+    return database_target(database).vectors
 
 
-def _chunks(database: str | Path) -> list[Chunk]:
+def _chunks(database: str | Path | DatabaseTarget) -> list[Chunk]:
     with connect(database) as db:
         return [
             Chunk.model_validate_json(row[0])
@@ -473,12 +580,12 @@ def _expand_scoped_dense_context(
 
 
 def build_embeddings(
-    database: str | Path,
+    database: str | Path | DatabaseTarget,
     *,
     model: str = MODEL,
     encoder: Any = None,
     force: bool = False,
-    previous_database: str | Path | None = None,
+    previous_database: str | Path | DatabaseTarget | None = None,
 ) -> dict:
     """Publish one atomic NPZ containing vectors, ordered IDs and corpus fingerprint."""
     chunks = _chunks(database)
@@ -588,7 +695,7 @@ def build_embeddings(
 class RetrievalIndex:
     def __init__(
         self,
-        database: str | Path,
+        database: str | Path | DatabaseTarget,
         *,
         model: str = MODEL,
         encoder: Any = None,
@@ -598,7 +705,7 @@ class RetrievalIndex:
     ):
         if not 1 <= candidate_limit <= 200:
             raise ValueError("Candidate limit must be between 1 and 200")
-        self.database = Path(database)
+        self.database = database_target(database)
         self.model = model
         self._encoder = encoder
         self._reranker = reranker
@@ -611,14 +718,9 @@ class RetrievalIndex:
         self._stamp: tuple | None = None
         self._encoder_identity: dict | None = None
         self._cache: _CorpusCache | None = None
-        self._cache_db: sqlite3.Connection | None = None
-        self._db_epoch = 0
 
     def close(self) -> None:
         with self._lock:
-            if self._cache_db is not None:
-                self._cache_db.close()
-                self._cache_db = None
             self._cache = None
             self._vectors = None
             self._manifest = {}
@@ -629,64 +731,62 @@ class RetrievalIndex:
             self._reranker_identity = None
 
     def _generation(self) -> tuple[int, int, int]:
-        # This one index-owned connection is accessed only while holding self._lock.
-        if self._cache_db is None:
-            self._cache_db = sqlite3.connect(
-                str(self.database),
-                timeout=30,
-                check_same_thread=False,
-                isolation_level=None,
-            )
-            self._db_epoch += 1
-        version = self._cache_db.execute("PRAGMA data_version").fetchone()[0]
-        return self._db_epoch, version, self._cache_db.total_changes
+        with connect(self.database) as db:
+            generation = db.execute(
+                "SELECT generation FROM corpus_generation WHERE singleton"
+            ).fetchone()
+            papers = db.execute("SELECT COUNT(*) FROM papers").fetchone()
+            chunks = db.execute("SELECT COUNT(*) FROM chunks").fetchone()
+        if generation is None or papers is None or chunks is None:
+            raise IndexUnavailable("PostgreSQL corpus metadata is unavailable")
+        return int(generation[0]), int(papers[0]), int(chunks[0])
 
     def _corpus(self) -> _CorpusCache:
         with self._lock:
             generation = self._generation()
             if self._cache is None or self._cache.generation != generation:
-                assert self._cache_db is not None
-                chunks = [
-                    Chunk.model_validate_json(row[0])
-                    for row in self._cache_db.execute("SELECT payload FROM chunks ORDER BY id")
-                ]
-                extraction = {}
-                for key, payload in self._cache_db.execute(
-                    "SELECT key,value FROM corpus_meta WHERE key LIKE 'parse:%'"
-                ):
-                    try:
-                        report = json.loads(payload)
-                        if not isinstance(report, dict):
-                            raise ValueError("Extraction report must be an object")
-                        if report.get("qualification") is not None:
-                            extraction[key.removeprefix("parse:")] = ExtractionQuality(
-                                parser=report["parser"],
-                                paper_qualification=report["qualification"],
-                                warnings=report.get("extraction_flags", []),
-                            )
-                    except (ValueError, KeyError, TypeError) as error:
-                        raise IndexUnavailable("Invalid source extraction qualification") from error
-                locator_keys: dict[str, tuple[int, float, int]] = {}
-                for chunk_id, payload in self._cache_db.execute(
-                    "SELECT chunk_id,blocks FROM provenance"
-                ):
-                    try:
-                        blocks = json.loads(payload)
-                        first = blocks[0] if isinstance(blocks, list) and blocks else None
-                        if isinstance(first, dict):
-                            page, block = first.get("page"), first.get("block")
-                            if isinstance(page, int) and isinstance(block, int):
-                                bbox = first.get("bbox")
-                                top = (
-                                    float(bbox[1])
-                                    if isinstance(bbox, list)
-                                    and len(bbox) == 4
-                                    and isinstance(bbox[1], int | float)
-                                    else float(block)
+                with connect(self.database) as db:
+                    chunks = [
+                        Chunk.model_validate_json(row[0])
+                        for row in db.execute("SELECT payload FROM chunks ORDER BY id")
+                    ]
+                    extraction = {}
+                    for key, payload in db.execute(
+                        "SELECT key,value FROM corpus_meta WHERE key LIKE 'parse:%'"
+                    ):
+                        try:
+                            report = json.loads(payload)
+                            if not isinstance(report, dict):
+                                raise ValueError("Extraction report must be an object")
+                            if report.get("qualification") is not None:
+                                extraction[key.removeprefix("parse:")] = ExtractionQuality(
+                                    parser=report["parser"],
+                                    paper_qualification=report["qualification"],
+                                    warnings=report.get("extraction_flags", []),
                                 )
-                                locator_keys[chunk_id] = (page, top, block)
-                    except (TypeError, ValueError):
-                        continue
+                        except (ValueError, KeyError, TypeError) as error:
+                            raise IndexUnavailable(
+                                "Invalid source extraction qualification"
+                            ) from error
+                    locator_keys: dict[str, tuple[int, float, int]] = {}
+                    for chunk_id, payload in db.execute("SELECT chunk_id,blocks FROM provenance"):
+                        try:
+                            blocks = json.loads(payload)
+                            first = blocks[0] if isinstance(blocks, list) and blocks else None
+                            if isinstance(first, dict):
+                                page, block = first.get("page"), first.get("block")
+                                if isinstance(page, int) and isinstance(block, int):
+                                    bbox = first.get("bbox")
+                                    top = (
+                                        float(bbox[1])
+                                        if isinstance(bbox, list)
+                                        and len(bbox) == 4
+                                        and isinstance(bbox[1], int | float)
+                                        else float(block)
+                                    )
+                                    locator_keys[chunk_id] = (page, top, block)
+                        except (TypeError, ValueError):
+                            continue
                 reading_order: dict[str, int] = {}
                 chunks_by_paper: dict[str, list[Chunk]] = {}
                 for chunk in chunks:
@@ -753,7 +853,8 @@ class RetrievalIndex:
             rows = db.execute(
                 "SELECT payload FROM chunks"
                 + clause
-                + " ORDER BY paper_id,json_extract(payload,'$.page_start'),id LIMIT ? OFFSET ?",
+                + " ORDER BY paper_id,(payload::jsonb->>'page_start')::INTEGER "
+                "NULLS LAST,id LIMIT ? OFFSET ?",
                 [*params, max(0, min(limit, 1000)), max(0, offset)],
             )
             return [Chunk.model_validate_json(row[0]) for row in rows]
@@ -761,13 +862,17 @@ class RetrievalIndex:
     def stats(self) -> dict:
         corpus = self._corpus()
         with connect(self.database) as db:
-            count = db.execute("SELECT count(*) FROM chunks").fetchone()[0]
-            indexed = db.execute("SELECT count(DISTINCT paper_id) FROM chunks").fetchone()[0]
+            count_row = db.execute("SELECT count(*) FROM chunks").fetchone()
+            indexed_row = db.execute("SELECT count(DISTINCT paper_id) FROM chunks").fetchone()
+            if count_row is None or indexed_row is None:
+                raise IndexUnavailable("PostgreSQL corpus counts are unavailable")
+            count = count_row[0]
+            indexed = indexed_row[0]
             papers = [
                 Paper.model_validate_json(row[0])
                 for row in db.execute("SELECT payload FROM papers")
             ]
-            extra = dict(db.execute("SELECT key,value FROM corpus_meta"))
+            extra: dict[str, str] = dict(db.execute("SELECT key,value FROM corpus_meta"))
         self._assert_generation(corpus)
         statuses: dict[str, int] = {}
         topics: dict[str, int] = {}
@@ -793,7 +898,7 @@ class RetrievalIndex:
             "encoder_identity": deepcopy(self._manifest.get("encoder_identity"))
             if dense == "ready"
             else None,
-            "database": str(self.database),
+            "database": "postgresql",
             "vectors": str(snapshot_path(self.database)),
             "metadata": {
                 "table": "corpus_meta",
@@ -875,6 +980,35 @@ class RetrievalIndex:
     ) -> list[SearchHit]:
         return self.retrieve(query, mode=mode, limit=limit, paper_ids=paper_ids).hits
 
+    def _lexical_candidates(
+        self,
+        query: str,
+        *,
+        allowed: set[str] | None,
+        limit: int,
+    ) -> list[tuple[str, float]]:
+        # Quote each alphanumeric token, never pass user FTS operators or punctuation.
+        tokens = re.findall(r"[^\W_]+", query, flags=re.UNICODE)[:64]
+        if not tokens or allowed == set():
+            return []
+        expression = " | ".join(tokens)
+        clause, params = "", [expression]
+        parameters: list[Any] = params
+        if allowed is not None:
+            clause = " AND c.paper_id = ANY(?)"
+            parameters.append(sorted(allowed))
+        with connect(self.database) as db:
+            rows = db.execute(
+                "WITH query AS (SELECT to_tsquery('simple', ?) AS value) "
+                "SELECT f.id,ts_rank_cd(f.search_document,query.value,32) AS rank "
+                "FROM chunks_fts f JOIN chunks c ON c.id=f.id CROSS JOIN query "
+                "WHERE f.search_document @@ query.value"
+                + clause
+                + " ORDER BY rank DESC,f.id LIMIT ?",
+                [*parameters, limit],
+            )
+            return [(row[0], float(row[1])) for row in rows]
+
     def retrieve(
         self,
         query: str,
@@ -905,29 +1039,7 @@ class RetrievalIndex:
         dense_scores: dict[str, float] = {}
         if mode != "dense":
             before = time.perf_counter()
-            # Quote each alphanumeric token, never pass user FTS operators or punctuation.
-            tokens = re.findall(r"[^\W_]+", query, flags=re.UNICODE)[:64]
-            expression = " OR ".join(f'"{token}"' for token in tokens)
-            lexical = []
-            if expression:
-                clause, params = "", [expression]
-                if allowed is not None:
-                    clause = " AND c.paper_id IN (SELECT value FROM json_each(?))"
-                    params.append(json.dumps(sorted(allowed)))
-                with connect(self.database) as db:
-                    ranker = (
-                        "bm25(chunks_fts,0.0,0.0,1.0,1.0)"
-                        if allowed is not None
-                        else "bm25(chunks_fts)"
-                    )
-                    rows = db.execute(
-                        "SELECT f.id," + ranker + " AS rank FROM chunks_fts f "
-                        "JOIN chunks c ON c.id=f.id WHERE chunks_fts MATCH ?"
-                        + clause
-                        + " ORDER BY rank,f.id LIMIT ?",
-                        [*params, candidates],
-                    )
-                    lexical = [(row[0], -float(row[1])) for row in rows]
+            lexical = self._lexical_candidates(query, allowed=allowed, limit=candidates)
             self._assert_generation(corpus)
             lists.append(("bm25", lexical))
             timings["bm25_seconds"] = time.perf_counter() - before

@@ -87,14 +87,14 @@ $env:PAPER_LENS_TESSDATA = (Resolve-Path runtime\ocr\tessdata).Path
 
 # Prepare a separate database; keep the serving release unchanged.
 uv run --no-sync paper-lens corpus parse `
-  --database data\index\corpus-next.sqlite --data data `
+  --database data\index\corpus-next.postgres --data data `
   --ocr auto --allow-partial --limit 1000
 uv run --no-sync paper-lens corpus index `
-  --database data\index\corpus-next.sqlite `
-  --previous-database data\index\corpus.sqlite
+  --database data\index\corpus-next.postgres `
+  --previous-database data\index\corpus.postgres
 
 uv run --no-sync paper-lens release publish `
-  --root data\releases --database data\index\corpus-next.sqlite `
+  --root data\releases --database data\index\corpus-next.postgres `
   --release-id corpus-next
 uv run --no-sync paper-lens release verify `
   --root data\releases --release-id corpus-next
@@ -124,10 +124,10 @@ the generated raster-only OCR smoke test fail explicitly. `--verify-only`
 performs the same complete verification and smoke test without network access,
 and fails if any pinned file or the manifest is missing.
 
-The staging database needs the discovered paper records and download metadata.
-Create it with SQLite's online backup API from the previous mutable ingestion
-database, or run discovery/download against that database first. Keep published
-release files immutable.
+The staging PostgreSQL schema needs the discovered paper records and download
+metadata. Populate it from a verified logical export or run discovery/download
+against that schema first. Keep published release files and release schemas
+immutable.
 
 Parsing resumes from per-paper keys containing the PDF checksum, parser and OCR
 configuration. Each paper commits atomically. Native tables preserve rows,
@@ -182,7 +182,8 @@ PAPER_LENS_REVIEW_MODEL=REPLACE_WITH_PROVIDER_REVIEW_MODEL_ID
 PAPER_LENS_TOKENS={"reader":"REPLACE_WITH_A_RANDOM_TOKEN_OF_AT_LEAST_32_CHARACTERS"}
 PAPER_LENS_ORIGIN=https://localhost:8443
 PAPER_LENS_RELEASES=/corpus
-PAPER_LENS_METRICS_PATH=/app/runtime/operations.sqlite
+PAPER_LENS_DATABASE_URL=postgresql://paper_lens:REPLACE@postgres:5432/paper_lens
+PAPER_LENS_OPERATIONS_SCHEMA=paper_lens_operations
 PAPER_LENS_ASK_PER_DAY=100
 PAPER_LENS_TLS_CERT=/tls/server.pem
 PAPER_LENS_TLS_KEY=/tls/server.key
@@ -192,7 +193,8 @@ UVICORN_WORKERS=1
 
 Dense is the application/browser/CLI default. `PAPER_LENS_RETRIEVAL_MODE`
 overrides the API and CLI default; an explicit request mode or CLI `--mode`
-takes precedence. BM25 remains available for lexical-only diagnostics.
+takes precedence. `lexical` selects PostgreSQL full-text ranking; the legacy
+`bm25` identifier is only a compatibility alias.
 
 Build the pinned image and run one instance. Mount releases and TLS files
 read-only, and pre-populate the model cache at `/app/data/index/models` before
@@ -208,10 +210,10 @@ Admission control bounds active requests, queued requests, queue waiting and
 per-principal pending work. Daily per-principal UTC-day quotas reserve atomically
 after admission and before provider creation. Reservations survive restarts and
 are retained after dispatched failures, cancellation or retrieval-only abstention.
-The metrics worker initializes WAL plus quota/telemetry schemas at startup;
-an immediate first ask waits for that initialization, and quota reservations
-retry SQLite busy/locked contention for a bounded interval. Persistent or
-unavailable quota storage still rejects asks with 503, never an in-memory fallback.
+The metrics worker initializes the PostgreSQL quota/telemetry schema at startup;
+an immediate first ask waits for that initialization, and quota reservations use
+bounded PostgreSQL lock waits. Persistent contention or unavailable storage
+rejects asks with 503, never an in-memory fallback.
 Reads, search and metrics do not spend the daily answer allowance. Provider-side
 spending limits complement these request quotas; request ceilings are not dollar
 cost estimates.
@@ -222,7 +224,7 @@ provider outcome, without fresh provider probes or inference. Plain HTTP allows
 public UI/health access only and ignores credentials there.
 
 Metrics store request IDs, outcomes, latency, observed usage and explicit
-accounting gaps in SQLite. Buffered request telemetry is best-effort and may be
+accounting gaps in PostgreSQL. Buffered request telemetry is best-effort and may be
 dropped when saturated; durable daily quota reservations are never buffered.
 Metrics snapshots report the current worker liveness separately from storage
 availability. Re-entering the application lifespan clears prior shutdown
@@ -252,7 +254,7 @@ uv run --no-sync python tools\qualify-service.py `
 
 The harness uses disposable certificates with explicit client-side CA trust,
 synthetic credentials and an intentionally unreachable local provider. It
-explicitly requests BM25 for its synthetic lexical-only fixture; it does not
+explicitly requests PostgreSQL lexical search for its synthetic fixture; it does not
 qualify dense models or embedding quality. It
 checks actual HTTPS, access control, browser sessions, read-only corpus access,
 non-root execution, persisted quota and metrics across a container restart.
@@ -266,12 +268,12 @@ quality gate. Live answer observations are retained under `eval\results`.
 
 The 61-check fixture proves container transport and restart behavior. Run the
 separate load gate on the intended service host to prove bounded admission under
-2x pressure and to reconcile every test request against `operations.sqlite`.
-Use dedicated principals and an isolated operations database. Configure
+2x pressure and to reconcile every test request against an isolated PostgreSQL
+operations schema. Use dedicated principals and configure
 `PAPER_LENS_ASK_PER_MINUTE` and `PAPER_LENS_ASK_PER_DAY` above `--max-requests`.
 
 The default reproducible path is self-contained and no-cost. It creates a
-synthetic BM25 corpus, disposable CA and localhost certificate, a loopback-only
+synthetic PostgreSQL lexical corpus, disposable CA and localhost certificate, a loopback-only
 HTTPS OpenAI transport fixture, and a loopback-only HTTPS Paper Lens service.
 The provider reads each request, waits for the configured delay, and closes the
 TLS connection without a response. The production provider adapter therefore
@@ -320,10 +322,9 @@ response, status/route/principal identity, and unchanged healthy telemetry-loss
 counters. Its receipt includes per-request and percentile latency, local runner
 resources, supplied target-hardware metadata and all test limits.
 
-`--metrics-path` must be the same writable database used by the service and
-visible to the harness. For a container qualification, use an isolated bind
-mount rather than an opaque named volume. Do not share the dedicated test
-principals with other traffic during the run.
+`--database-url` and `--operations-schema` must identify the same operations
+ledger used by the service and be reachable by the harness. Do not share the
+dedicated test principals or schema with other traffic during the run.
 
 External-service example:
 
@@ -333,7 +334,8 @@ uv run --no-sync python tools\qualify-service-load.py `
   --ca-file runtime\qualification-ca.pem `
   --principal "load-a=PAPER_LENS_LOAD_TOKEN_A" `
   --principal "load-b=PAPER_LENS_LOAD_TOKEN_B" `
-  --metrics-path runtime\target-service\operations.sqlite `
+  --database-url $env:PAPER_LENS_DATABASE_URL `
+  --operations-schema paper_lens_operations_load_gate `
   --concurrency 2 --queue-size 2 `
   --duration 5 --max-requests 32 --metrics-rows 50000 `
   --target "production-shape-linux-host" `
@@ -349,31 +351,29 @@ provider capacity or public routing.
 
 ## Drill operations database backup and restore
 
-Daily quota, durable telemetry counters and request metrics all live in
-`operations.sqlite`; losing it resets budgets and operational evidence. The
-restore drill uses SQLite's online backup API for a consistent source snapshot,
-restores into an isolated destination, runs integrity checks, and compares the
-schema and every row of all three ledgers by a canonical SHA-256 digest.
+Daily quota, durable telemetry counters and request metrics all live in the
+configured PostgreSQL operations schema; losing it resets budgets and operational
+evidence. The restore drill writes a canonical logical JSON backup, restores it
+into an isolated schema and compares every row of all three ledgers by SHA-256.
 
-The source may remain online for the backup. The isolated restored path and
-backup must not be the active service path. Existing artifact paths are refused
-unless `--overwrite` is explicit. The receipt path must be distinct from the
-source, backup and restored database paths; an existing receipt is also refused
+The source may remain online for the backup. The restored schema must be isolated
+from the active service schema. Existing backup and receipt paths are refused
 unless `--overwrite` is explicit. The same clean-tree release rule applies; use
 `--allow-dirty-non-release` only for explicitly non-release drills.
 
 ```powershell
 uv run --no-sync python tools\drill-operations-backup.py `
-  --database runtime\target-service\operations.sqlite `
-  --backup runtime\operations-drill\operations.backup.sqlite `
-  --restored runtime\operations-drill\operations.restored.sqlite `
+  --database-url $env:PAPER_LENS_DATABASE_URL `
+  --source-schema paper_lens_operations `
+  --backup runtime\operations-drill\operations.backup.json `
+  --restored-schema paper_lens_operations_restore_drill `
   --output runtime\operations-drill\receipt.json
 ```
 
 Retain the JSON receipt and protected backup according to the service recovery
 policy. For a real recovery, stop the single service process, preserve the
-damaged database, restore the verified backup to the configured path, and start
-the service. The drill intentionally restores to a separate file so routine
+damaged schema, restore the verified backup into the configured schema, and start
+the service. The drill intentionally restores to a separate schema so routine
 qualification cannot overwrite production state.
 
 ## Qualify one live provider call

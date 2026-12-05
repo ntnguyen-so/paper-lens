@@ -156,11 +156,11 @@ $env:HF_HUB_OFFLINE = "1"
 $env:OMP_NUM_THREADS = "2"
 uv run python tools\prepare-production-benchmark.py `
   --output runtime\production-v4-reproduction `
-  --database runtime\production-v4-reproduction\corpus.sqlite --embeddings
+  --database runtime\production-v4-reproduction\corpus.postgres --embeddings
 ```
 
-Default frozen files are in `eval\production-v4`; the runtime SQLite corpus and
-pinned embedding snapshot are in `runtime\production-v4`. Both case filenames
+Default frozen files are in `eval\production-v4`; the runtime PostgreSQL schema
+and pinned embedding snapshot are prepared from `runtime\production-v4`. Both case filenames
 work with the existing quality evaluator using that same database.
 `family-disjointness.json` enumerates family partitions and zero intersections;
 the manifest pins cases, corpus, source archive, historical exclusion inputs,
@@ -337,15 +337,15 @@ questions are assembled programmatically and retain that distinction.
 Rebuild a benchmark database from its licensed export before measuring it:
 
 ```powershell
-uv run python -c "from pathlib import Path; from paper_lens.quality import import_corpus; import_corpus(Path('eval')/'human-v1'/'corpus.jsonl', Path('runtime')/'human-benchmark'/'corpus.sqlite')"
-uv run python -c "from pathlib import Path; from paper_lens.retrieval import build_embeddings; print(build_embeddings(Path('runtime')/'human-benchmark'/'corpus.sqlite'))"
+uv run python -c "from pathlib import Path; from paper_lens.quality import import_corpus; import_corpus(Path('eval')/'human-v1'/'corpus.jsonl', Path('runtime')/'human-benchmark'/'corpus.postgres')"
+uv run python -c "from pathlib import Path; from paper_lens.retrieval import build_embeddings; print(build_embeddings(Path('runtime')/'human-benchmark'/'corpus.postgres'))"
 uv run python tools\evaluate-human-retrieval.py --split dev --output runtime\eval\human-retrieval-dev-001
 uv run paper-lens quality --pipeline adaptive --mode dense --split dev --review-model claude-haiku-5.5 --enable-live --output runtime\eval\human-answers-dev-001
 ```
 
 Import requires a new database; it never replaces existing observations or data.
 For the scientific cohort, substitute its export/case paths and pass
-`--database runtime\human-cross\corpus.sqlite` to both evaluators.
+`--database runtime\human-cross\corpus.postgres` to both evaluators.
 
 Before each current run, the evaluator verifies the frozen corpus export and
 the database's actual papers, passages and FTS rows. Manifests record the
@@ -380,10 +380,11 @@ cover the fixed sampled cases; provider variance and expert semantic judgments
 remain outside this comparison.
 
 `replay-dev-v1.json` is a deterministic offline regression gate over 20 real
-HotpotQA development cases. It rebuilds SQLite FTS and replays previously observed
-gold-free plans. Its 95% evidence and complete-source floors detect regressions
-without model calls. Cached-plan results measure retrieval behavior, while live
-runs additionally measure planning, generation, review and transport failures.
+HotpotQA development cases. It rebuilds PostgreSQL lexical retrieval and replays
+previously observed gold-free plans. Its PostgreSQL development floors are 88%
+evidence recall and 75% complete-source coverage; the flat control must not
+outperform the candidate. Cached-plan results measure retrieval behavior, while
+live runs additionally measure planning, generation, review and transport failures.
 
 ## Historical AI-authored benchmark
 
@@ -422,7 +423,7 @@ and 2 for invalid configuration/startup outside the runner.
 The source-based draft builder is a separate, explicitly enabled operation:
 
 ```powershell
-.venv\Scripts\python tools\build-benchmark.py --database data\index\corpus.sqlite --output eval\cases\papers.jsonl --count 160 --model gpt-6.1-sol --enable-live
+.venv\Scripts\python tools\build-benchmark.py --database $env:PAPER_LENS_DATABASE_URL --output eval\cases\papers.jsonl --count 160 --model gpt-6.1-sol --enable-live
 ```
 
 Wait for the parent-authorized corpus freeze before running it. For a small pilot

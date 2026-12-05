@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import inspect
 import json
+import os
 import platform
 import time
 from pathlib import Path
@@ -28,7 +29,7 @@ def distribution(seconds: list[float]) -> dict[str, float]:
 
 def measure(
     *,
-    database: Path,
+    database: str | Path,
     cases_path: Path,
     output: Path,
     modes: list[str],
@@ -137,13 +138,15 @@ def measure(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, required=True)
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--cases", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--modes", default="bm25,dense,hybrid,rerank")
     parser.add_argument("--warmups", type=int, default=5)
     parser.add_argument("--requests", type=int, default=100)
     args = parser.parse_args()
+    if not args.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
     result = measure(
         database=args.database,
         cases_path=args.cases,

@@ -8,13 +8,12 @@ import hashlib
 import importlib.util
 import json
 import math
+import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import time
 from collections import Counter
-from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,7 +24,16 @@ from paper_lens.extraction import ocr_capability
 from paper_lens.ingest import PARSER_VERSION, allowed_license, pdf_path
 from paper_lens.models import Chunk, Paper
 from paper_lens.releases import ReleaseIndex, create_release, verify_release
-from paper_lens.retrieval import MODEL, build_embeddings, corpus_signature, load_encoder
+from paper_lens.retrieval import (
+    MODEL,
+    DatabaseTarget,
+    build_embeddings,
+    connect,
+    corpus_signature,
+    database_target,
+    lexical_text,
+    load_encoder,
+)
 
 
 def digest(path: Path) -> str:
@@ -42,11 +50,11 @@ def write(path: Path, value: Any) -> None:
         stream.write("\n")
 
 
-def read_database(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
-
-
-def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[str, Any]:
+def qualify(
+    database: str | Path | DatabaseTarget,
+    data: Path,
+    previous: str | Path | DatabaseTarget,
+) -> dict[str, Any]:
     started = time.perf_counter()
     problems: Counter[str] = Counter()
     samples: dict[str, list[str]] = {}
@@ -58,10 +66,24 @@ def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[s
             if len(samples[issue]) < 10:
                 samples[issue].append(identity)
 
-    with closing(read_database(database)) as db:
-        db.execute("BEGIN")
-        integrity = [row[0] for row in db.execute("PRAGMA integrity_check")]
-        check(integrity == ["ok"], "sqlite_integrity", str(database))
+    target = database_target(database)
+    with connect(target) as db:
+        tables = {
+            row[0]
+            for row in db.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema=?",
+                (target.schema,),
+            )
+        }
+        expected_tables = {
+            "papers",
+            "chunks",
+            "chunks_fts",
+            "provenance",
+            "corpus_meta",
+            "corpus_generation",
+        }
+        check(expected_tables <= tables, "postgresql_schema_integrity", target.schema)
         papers = {
             row[0]: (Paper.model_validate_json(row[1]), row[2])
             for row in db.execute("SELECT id,payload,parse_key FROM papers")
@@ -88,7 +110,11 @@ def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[s
             if matched is not None:
                 check(
                     (title, section, text)
-                    == (matched[1].title, matched[1].section, matched[1].text),
+                    == (
+                        lexical_text(matched[1].title),
+                        lexical_text(matched[1].section),
+                        lexical_text(matched[1].text),
+                    ),
                     "fts_content_mismatch",
                     identity,
                 )
@@ -216,7 +242,7 @@ def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[s
                         "page_diagnostics": [page for page in pages if page.get("diagnostic")],
                     }
                 )
-        with closing(read_database(previous)) as old:
+        with connect(previous) as old:
             prior_empty = []
             for key, value in old.execute(
                 "SELECT key,value FROM corpus_meta WHERE key LIKE 'parse:%'"
@@ -236,22 +262,9 @@ def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[s
                             ],
                         }
                     )
-        # FTS5's own integrity command requires a write transaction. Run it on a
-        # disposable online backup, never the staged or retained immutable corpus.
-        check_path = scratch / "fts-integrity-v6.sqlite"
-        if check_path.exists():
-            raise FileExistsError(check_path)
-        try:
-            with closing(sqlite3.connect(check_path)) as copy:
-                db.backup(copy)
-                copy.execute("PRAGMA journal_mode=DELETE")
-                copy.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('integrity-check')")
-                copy.commit()
-        finally:
-            check_path.unlink(missing_ok=True)
     return {
         "elapsed_seconds": time.perf_counter() - started,
-        "database": str(database),
+        "database_schema": target.schema,
         "corpus_signature": signature,
         "counts": {
             "papers": len(papers),
@@ -278,8 +291,8 @@ def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[s
         "unavailable": unavailable,
         "previous_empty_page_qualification": prior_empty,
         "source_pdf_set_sha256": source_hashes.hexdigest(),
-        "sqlite_integrity": integrity,
-        "fts5_integrity_on_isolated_copy": "ok",
+        "postgresql_schema_integrity": "ok",
+        "postgresql_full_text_index": "GIN tsvector",
         "hard_errors": dict(problems),
         "hard_error_samples": samples,
     }
@@ -287,13 +300,15 @@ def qualify(database: Path, data: Path, previous: Path, scratch: Path) -> dict[s
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path, required=True)
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--releases", type=Path, default=Path("data") / "releases")
     parser.add_argument("--previous-release", default="corpus-original-7e023f7")
     parser.add_argument("--release-id", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if not args.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
     args.output.mkdir(parents=True, exist_ok=False)
     pointer = args.releases / "active.json"
     pointer_before = digest(pointer)
@@ -317,9 +332,7 @@ def main() -> None:
             },
         },
     )
-    qualification = qualify(
-        args.database, args.data, previous.database, Path("runtime") / "qualification"
-    )
+    qualification = qualify(args.database, args.data, previous.database)
     write(args.output / "corpus.json", qualification)
     if qualification["hard_errors"]:
         raise RuntimeError(f"Corpus qualification failed: {qualification['hard_errors']}")

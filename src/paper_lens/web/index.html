@@ -36,7 +36,7 @@
           <textarea id="question" name="question" rows="3" maxlength="4000" required placeholder="Ask about a method, a trade-off, or a reported result…"></textarea>
           <div class="toolbar">
             <label class="mode-label" for="mode">Search method
-              <select id="mode"><option value="bm25">BM25</option><option value="dense" selected>Dense</option><option value="hybrid">Hybrid</option><option value="rerank">Hybrid + rerank</option></select>
+              <select id="mode"><option value="lexical">PostgreSQL lexical</option><option value="dense" selected>Dense</option><option value="hybrid">Hybrid</option><option value="rerank">Hybrid + rerank</option></select>
             </label>
             <div class="actions"><button type="button" class="secondary" id="search">Search papers</button><button type="submit" id="send">Ask with evidence <span aria-hidden="true">↗</span></button></div>
           </div>

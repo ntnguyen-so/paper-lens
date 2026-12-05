@@ -2,7 +2,6 @@ import hashlib
 import json
 import os
 import shutil
-import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +12,7 @@ import pytest
 
 from paper_lens.ingest import save_paper
 from paper_lens.models import Chunk, Paper, SearchHit
+from paper_lens.releases import _clone_database
 from paper_lens.retrieval import (
     QUERY_PREFIX,
     IndexUnavailable,
@@ -20,6 +20,7 @@ from paper_lens.retrieval import (
     _expand_scoped_dense_context,
     build_embeddings,
     connect,
+    database_target,
     embedding_text,
     initialize,
     snapshot_path,
@@ -56,7 +57,7 @@ class Encoder:
 def corpus(monkeypatch):
     root = Path(__file__).resolve().parents[1] / "data" / "index" / f"test-{uuid4().hex}"
     root.mkdir(parents=True)
-    database = root / "corpus.sqlite"
+    database = root / "corpus.postgres"
     indices = []
     original_init = RetrievalIndex.__init__
 
@@ -222,14 +223,13 @@ def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
 
 
 def _copy_snapshot(database, target):
-    with connect(database) as source, sqlite3.connect(target) as destination:
-        source.backup(destination)
+    _clone_database(database_target(database), database_target(target))
     shutil.copyfile(snapshot_path(database), snapshot_path(target))
 
 
 def test_incremental_embeddings_reuse_only_identical_inputs(corpus, tmp_path):
     build_embeddings(corpus, encoder=Encoder())
-    previous = tmp_path / "previous.sqlite"
+    previous = tmp_path / "previous.postgres"
     _copy_snapshot(corpus, previous)
     with connect(corpus) as db:
         value = Chunk.model_validate_json(
@@ -248,7 +248,7 @@ def test_incremental_embeddings_reuse_only_identical_inputs(corpus, tmp_path):
 
 def test_incremental_metadata_change_needs_no_new_inference(corpus, tmp_path):
     build_embeddings(corpus, encoder=Encoder())
-    previous = tmp_path / "previous.sqlite"
+    previous = tmp_path / "previous.postgres"
     _copy_snapshot(corpus, previous)
     with connect(corpus) as db:
         value = Chunk.model_validate_json(
@@ -268,7 +268,7 @@ def test_incremental_metadata_change_needs_no_new_inference(corpus, tmp_path):
 
 def test_incremental_embeddings_survive_content_locator_id_changes(corpus, tmp_path):
     build_embeddings(corpus, encoder=Encoder())
-    previous = tmp_path / "previous.sqlite"
+    previous = tmp_path / "previous.postgres"
     _copy_snapshot(corpus, previous)
     with connect(corpus) as db:
         rows = list(db.execute("SELECT id,payload FROM chunks"))
@@ -792,8 +792,7 @@ def test_rerank_pair_budget_windows_native_overflow_without_reconfiguring(corpus
     assert tokenizer.truncation == before_config
 
 
-@pytest.mark.parametrize("writer", ["own", "other"])
-def test_committed_database_changes_invalidate_cache_and_reject_stale_vectors(corpus, writer):
+def test_committed_database_changes_invalidate_cache_and_reject_stale_vectors(corpus):
     build_embeddings(corpus, encoder=Encoder())
     index = RetrievalIndex(corpus, encoder=Encoder())
     assert index.search("retrieval", mode="dense")
@@ -804,20 +803,13 @@ def test_committed_database_changes_invalidate_cache_and_reject_stale_vectors(co
         db.execute("UPDATE chunks SET payload=? WHERE id=?", (chunk.model_dump_json(), chunk.id))
         db.execute("UPDATE chunks_fts SET text=? WHERE id=?", (chunk.text, chunk.id))
 
-    if writer == "own":
-        with index._lock:
-            update(index._cache_db)
-    else:
-        with connect(corpus) as db:
-            update(db)
+    with connect(corpus) as db:
+        update(db)
     hits = index.search("freshterm", mode="bm25")
     assert hits[0].chunk.text == chunk.text
     assert index._cache is not previous
-    if writer == "own":
-        assert index._cache.generation[1] == previous.generation[1]
-        assert index._cache.generation[2] > previous.generation[2]
-    else:
-        assert index._cache.generation[1] != previous.generation[1]
+    assert index._cache.generation[0] > previous.generation[0]
+    assert index._cache.generation[1:] == previous.generation[1:]
     assert index.get_chunk("c1") == chunk
     assert index.stats()["chunks"] == 2
     assert "rebuild" in index.stats()["dense"]
@@ -895,10 +887,7 @@ def test_warm_concurrent_cache_hashes_once_and_returned_hits_are_isolated(corpus
     assert results[1][0].chunk.model_dump() == original
     assert again[0].scores["bm25"] > 0
     assert hashes == 1
-    connection = index._cache_db
     index.close()
     assert index._cache is None
     assert index._vectors is None
     assert index._manifest == {}
-    with pytest.raises(sqlite3.ProgrammingError, match="closed database"):
-        connection.execute("SELECT 1")

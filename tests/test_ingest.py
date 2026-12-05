@@ -28,7 +28,7 @@ from paper_lens.retrieval import RetrievalIndex, connect, initialize
 def workspace():
     root = Path(__file__).resolve().parents[1] / "data" / "index" / f"test-{uuid4().hex}"
     root.mkdir(parents=True)
-    database = root / "corpus.sqlite"
+    database = root / "corpus.postgres"
     initialize(database)
     try:
         yield root, database
@@ -518,7 +518,7 @@ def test_ingestion_cli_forwards_ocr_targets_and_incremental_snapshot(
             "paper_ids": ["one", "two"],
         },
     )
-    previous = root / "archived.sqlite"
+    previous = root / "archived.postgres"
     ingest.main(
         [
             "index",
@@ -569,7 +569,6 @@ def test_bulk_chunk_cleanup_is_bounded_atomic_and_keeps_other_papers(workspace, 
                     json.dumps([{"page": 1, "block": chunk.id}]),
                 ),
             )
-        # FTS rowids deliberately differ from chunks rowids.
         for chunk in reversed(chunks):
             db.execute(
                 "INSERT INTO chunks_fts VALUES (?,?,?,?)",
@@ -583,23 +582,18 @@ def test_bulk_chunk_cleanup_is_bounded_atomic_and_keeps_other_papers(workspace, 
         survivor_fts = [
             tuple(row)
             for row in db.execute(
-                "SELECT rowid,id,text FROM chunks_fts WHERE id IN "
-                "(SELECT id FROM chunks WHERE paper_id=?) ORDER BY rowid",
+                "SELECT id,text FROM chunks_fts WHERE id IN "
+                "(SELECT id FROM chunks WHERE paper_id=?) ORDER BY id",
                 (survivor.id,),
             )
         ]
-    traced = []
     try:
         with connect(database) as db:
-            db.set_trace_callback(traced.append)
             ingest._clear_chunks(db, target.id)
-            db.set_trace_callback(None)
             if rollback:
                 raise RuntimeError("Simulated replacement failure")
     except RuntimeError:
         assert rollback
-    deletes = [sql for sql in traced if sql.startswith("DELETE FROM chunks_fts WHERE")]
-    assert len(deletes) == 1
     with connect(database) as db:
         expected = 60 if rollback else 10
         assert db.execute("SELECT count(*) FROM chunks").fetchone()[0] == expected
@@ -608,19 +602,18 @@ def test_bulk_chunk_cleanup_is_bounded_atomic_and_keeps_other_papers(workspace, 
         assert [
             tuple(row)
             for row in db.execute(
-                "SELECT rowid,id,text FROM chunks_fts WHERE id IN "
-                "(SELECT id FROM chunks WHERE paper_id=?) ORDER BY rowid",
+                "SELECT id,text FROM chunks_fts WHERE id IN "
+                "(SELECT id FROM chunks WHERE paper_id=?) ORDER BY id",
                 (survivor.id,),
             )
         ] == survivor_fts
         keys = dict(db.execute("SELECT id,parse_key FROM papers"))
         assert keys == {"target": "retained" if rollback else None, "survivor": "retained"}
         if not rollback:
-            empty_trace = []
-            db.set_trace_callback(empty_trace.append)
             ingest._clear_chunks(db, target.id)
-            db.set_trace_callback(None)
-            assert not any(sql.startswith("DELETE FROM chunks_fts") for sql in empty_trace)
+            assert db.execute(
+                "SELECT count(*) FROM chunks WHERE paper_id=?", (target.id,)
+            ).fetchone() == (0,)
 
 
 def test_forced_reparse_replaces_searchable_text_and_provenance(workspace):

@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import itertools
 import json
+import os
 import re
 import tarfile
 from collections import Counter, defaultdict
@@ -17,7 +18,14 @@ from pydantic import Field
 
 from .evaluation import Annotation, EvalCase, Evidence, normalize, retrieval_metrics
 from .models import Chunk, Paper, SearchHit
-from .retrieval import connect, embedding_text, initialize, load_encoder, token_count
+from .retrieval import (
+    connect,
+    embedding_text,
+    initialize,
+    lexical_text,
+    load_encoder,
+    token_count,
+)
 
 SEED = "paper-lens-human-v1"
 LICENSES = {
@@ -321,7 +329,12 @@ def prepare(source: Path, output: Path, database: Path) -> dict:
                 )
                 db.execute(
                     "INSERT INTO chunks_fts(id,title,section,text) VALUES (?,?,?,?)",
-                    (chunk.id, chunk.title, chunk.section, chunk.text),
+                    (
+                        chunk.id,
+                        lexical_text(chunk.title),
+                        lexical_text(chunk.section),
+                        lexical_text(chunk.text),
+                    ),
                 )
     with (output / "cases.jsonl").open("x", encoding="utf-8") as stream:
         for case in cases:
@@ -1150,9 +1163,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path("runtime/human-benchmark"))
     parser.add_argument("--output", type=Path, default=Path("eval/human-v1"))
-    parser.add_argument(
-        "--database", type=Path, default=Path("runtime/human-benchmark/corpus.sqlite")
-    )
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     options = parser.parse_args(argv)
     print(json.dumps(prepare(options.source, options.output, options.database), indent=2))
     return 0

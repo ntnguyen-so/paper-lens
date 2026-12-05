@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -37,6 +38,7 @@ from paper_lens.retrieval import (
     connect,
     embedding_text,
     initialize,
+    lexical_text,
     token_count,
 )
 
@@ -99,7 +101,7 @@ def save_paper(database: str | Path, paper: Paper) -> None:
 
 def _clear_chunks(db: Any, paper_id: str) -> None:
     if db.execute("SELECT 1 FROM chunks WHERE paper_id=? LIMIT 1", (paper_id,)).fetchone():
-        # FTS id is UNINDEXED: one set-based scan, not one full scan per old passage.
+        # Delete old lexical rows in one set-based statement before replacing passages.
         db.execute(
             "DELETE FROM chunks_fts WHERE id IN (SELECT id FROM chunks WHERE paper_id=?)",
             (paper_id,),
@@ -288,7 +290,8 @@ def discover(
                 save_paper(database, paper)
                 with connect(database) as db:
                     db.execute(
-                        "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                        "INSERT INTO corpus_meta VALUES (?,?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                         (
                             f"paper:{paper.id}",
                             json.dumps(provenance),
@@ -306,7 +309,8 @@ def discover(
             client.close()
     with connect(database) as db:
         db.execute(
-            "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+            "INSERT INTO corpus_meta VALUES (?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (
                 "selection_rule",
                 json.dumps(
@@ -365,6 +369,8 @@ def download(
                     ).fetchone()
                 if row:
                     audit = json.loads(row[0])
+                    if fresh is None:
+                        raise RuntimeError("Paper metadata disappeared during download")
                     paper = Paper.model_validate_json(fresh[0])
                     previous_urls = (paper.source_url, paper.pdf_url)
                     version = _pin_version(paper, audit.get("content_disposition") or "")
@@ -405,7 +411,8 @@ def download(
                 with connect(database) as db:
                     _clear_chunks(db, paper.id)
                     db.execute(
-                        "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                        "INSERT INTO corpus_meta VALUES (?,?) "
+                        "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                         (
                             f"download:{paper.id}",
                             json.dumps(
@@ -824,7 +831,12 @@ def parse(
                     )
                     db.execute(
                         "INSERT INTO chunks_fts VALUES (?,?,?,?)",
-                        (chunk.id, chunk.title, chunk.section, chunk.text),
+                        (
+                            chunk.id,
+                            lexical_text(chunk.title),
+                            lexical_text(chunk.section),
+                            lexical_text(chunk.text),
+                        ),
                     )
                     db.execute(
                         "INSERT INTO provenance VALUES (?,?)",
@@ -835,7 +847,8 @@ def parse(
                     (paper.model_dump_json(), key, paper.id),
                 )
                 db.execute(
-                    "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                    "INSERT INTO corpus_meta VALUES (?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (f"parse:{paper.id}", json.dumps(provenance["report"])),
                 )
             counts["partial" if partial_extraction else "parsed"] += 1
@@ -854,17 +867,28 @@ def parse(
                     }
                 )
                 db.execute(
-                    "INSERT OR REPLACE INTO corpus_meta VALUES (?,?)",
+                    "INSERT INTO corpus_meta VALUES (?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (f"parse:{paper.id}", json.dumps(report)),
                 )
             counts["failed"] += 1
     return dict(counts)
 
 
+def _database_argument(value: str) -> str | Path:
+    if value.startswith(("postgresql://", "postgres://")) or "=" in value:
+        return value
+    return Path(value)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["discover", "download", "parse", "index", "stats"])
-    parser.add_argument("--database", type=Path, default=Path("data") / "index" / "corpus.sqlite")
+    parser.add_argument(
+        "--database",
+        type=_database_argument,
+        default=os.getenv("PAPER_LENS_DATABASE_URL"),
+    )
     parser.add_argument("--data", type=Path, default=Path("data"))
     parser.add_argument("--limit", type=int, default=50)
     parser.add_argument("--since", default="2025-01-01")
@@ -873,8 +897,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--ocr", choices=["auto", "off", "required"], default="auto")
     parser.add_argument("--allow-partial", action="store_true")
     parser.add_argument("--paper-id", action="append", dest="paper_ids")
-    parser.add_argument("--previous-database", type=Path)
+    parser.add_argument("--previous-database", type=_database_argument)
     args = parser.parse_args(argv)
+    if not args.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
     initialize(args.database)
     if args.command == "discover":
         result = discover(

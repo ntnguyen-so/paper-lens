@@ -10,11 +10,9 @@ import json
 import math
 import os
 import platform
-import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import closing
 from pathlib import Path
 from typing import Any, Literal
 
@@ -22,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from paper_lens.inference.contracts import InferenceError, InferenceRequest, strict_json
 from paper_lens.models import AnswerDraft, AnswerResult, Chunk, RetrievalResult, SearchHit
+from paper_lens.retrieval import DatabaseTarget, connect, database_target
 
 MODES = ("bm25", "dense", "hybrid", "rerank")
 GENERATION_MODES = (*MODES, "none", "oracle")
@@ -315,7 +314,9 @@ def aggregate(rows: list[dict]) -> dict:
     return summary
 
 
-def provenance(database: Path | None, cases_path: Path, config: dict) -> dict:
+def provenance(
+    database: str | Path | DatabaseTarget | None, cases_path: Path, config: dict
+) -> dict:
     def git(*args: str) -> str | None:
         try:
             return subprocess.check_output(
@@ -334,12 +335,18 @@ def provenance(database: Path | None, cases_path: Path, config: dict) -> dict:
         except importlib.metadata.PackageNotFoundError:
             packages[name] = None
     dirty = git("status", "--porcelain")
+    target = database_target(database) if database is not None else None
     return {
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "config": config,
-        "database": str(database.resolve()) if database is not None else None,
-        "database_bytes": (
-            database.stat().st_size if database is not None and database.is_file() else None
+        "database": (
+            {
+                "engine": "postgresql",
+                "schema": target.schema,
+                "vectors": str(target.vectors.resolve()),
+            }
+            if target is not None
+            else None
         ),
         "cases_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
         "git_commit": git("rev-parse", "HEAD"),
@@ -430,8 +437,7 @@ def error_record(error: Exception) -> dict:
 
 def oracle_hits(database: str | Path, case: EvalCase) -> list[SearchHit]:
     """Resolve gold passages to real indexed chunks, only inside this evaluator."""
-    uri = Path(database).resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
+    with connect(database) as connection:
         chunks = [
             Chunk.model_validate_json(row[0])
             for row in connection.execute("SELECT payload FROM chunks ORDER BY id")

@@ -8,6 +8,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from .answering import AnswerService, LazyCopilotProvider
 from .defaults import SHIPPED_DEFAULTS
@@ -55,8 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--database",
-        type=Path,
-        default=Path(os.getenv("PAPER_LENS_DATABASE", "data/index/corpus.sqlite")),
+        default=os.getenv("PAPER_LENS_DATABASE_URL"),
     )
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="Start the local browser application")
@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("query")
     search.add_argument(
         "--mode",
-        choices=["bm25", "dense", "hybrid", "rerank"],
+        choices=["lexical", "bm25", "dense", "hybrid", "rerank"],
         default=os.getenv("PAPER_LENS_RETRIEVAL_MODE", SHIPPED_DEFAULTS.mode),
     )
     search.add_argument("--limit", type=int, default=8, choices=range(1, 51), metavar="1..50")
@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     ask.add_argument("--model", default=os.environ.get("PAPER_LENS_MODEL", SHIPPED_DEFAULTS.model))
     ask.add_argument(
         "--mode",
-        choices=["bm25", "dense", "hybrid", "rerank"],
+        choices=["lexical", "bm25", "dense", "hybrid", "rerank"],
         default=os.getenv("PAPER_LENS_RETRIEVAL_MODE", SHIPPED_DEFAULTS.mode),
     )
     ask.add_argument("--pipeline", choices=["flat", "adaptive"], default=SHIPPED_DEFAULTS.pipeline)
@@ -88,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands.add_parser("stats", help="Show the actual indexed collection")
     options = parser.parse_args(argv)
+    if not options.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
     try:
         if options.command == "serve":
             import uvicorn
@@ -118,11 +120,13 @@ def main(argv: list[str] | None = None) -> int:
                 ssl_keyfile=str(options.ssl_keyfile) if options.ssl_keyfile else None,
             )
             return 0
+        from .operations import Settings
         from .releases import ReleaseIndex
         from .retrieval import RetrievalIndex
 
         root = os.getenv("PAPER_LENS_RELEASES")
-        index = ReleaseIndex(root) if root else RetrievalIndex(options.database)
+        Settings.from_env()
+        index: Any = ReleaseIndex(root) if root else RetrievalIndex(options.database)
         try:
             if options.command == "stats":
                 result: object = index.stats()
@@ -200,10 +204,12 @@ def _release(argv: list[str]) -> int:
     parser.add_argument(
         "--root", type=Path, default=Path(os.getenv("PAPER_LENS_RELEASES", "data/releases"))
     )
-    parser.add_argument("--database", type=Path, default=Path("data/index/corpus.sqlite"))
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
     parser.add_argument("--release-id")
     parser.add_argument("--activate", action="store_true")
     options = parser.parse_args(argv)
+    if options.command == "publish" and not options.database:
+        parser.error("publish requires --database or PAPER_LENS_DATABASE_URL")
     try:
         if options.command == "list":
             result: object = list_releases(options.root)

@@ -181,7 +181,7 @@ test("fixture insufficient evidence is explicit and all four search modes need n
   await expect(page.getByRole("link", { name: "Read source 1" })).toHaveCount(0);
 
   await page.getByRole("textbox", { name: "What are you investigating?" }).fill("rank fusion");
-  const modes = ["bm25", "dense", "hybrid", "rerank"];
+  const modes = ["lexical", "dense", "hybrid", "rerank"];
   for (const mode of modes) {
     await page.getByRole("combobox", { name: "Search method" }).selectOption(mode);
     await page.getByRole("button", { name: "Search papers" }).click();

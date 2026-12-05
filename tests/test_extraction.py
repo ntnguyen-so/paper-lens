@@ -374,7 +374,7 @@ def test_parse_persists_failed_page_diagnostics_and_requires_explicit_partial(
             "diagnostic": "Tesseract missing",
         },
     )
-    database = workspace / "corpus.sqlite"
+    database = workspace / "corpus.postgres"
     initialize(database)
     record = paper()
     path = pdf_path(workspace, record)
@@ -410,7 +410,7 @@ def test_parse_persists_failed_page_diagnostics_and_requires_explicit_partial(
 
 
 def test_invalid_ocr_configuration_never_changes_corpus(workspace):
-    database = workspace / "corpus.sqlite"
+    database = workspace / "corpus.postgres"
     initialize(database)
     save_paper(database, paper())
     with pytest.raises(ValueError, match="ocr must be"):

@@ -3,6 +3,7 @@
 import argparse
 import itertools
 import json
+import os
 import re
 from pathlib import Path
 
@@ -25,8 +26,8 @@ def topic(question):
 
 
 def prepare(source, exclude, output, database):
-    if output.exists() or database.exists():
-        raise FileExistsError("Use fresh scientific-pair output paths")
+    if output.exists():
+        raise FileExistsError("Use a fresh scientific-pair output path")
     excluded = {
         re.sub(r"v\d+$", "", paper_id.removeprefix("qasper:"))
         for line in exclude.read_text("utf-8").splitlines()
@@ -149,5 +150,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--exclude", type=Path, default=Path("eval/human-v1/cases.jsonl"))
     parser.add_argument("--output", type=Path, default=Path("eval/human-derived-cross-v1"))
-    parser.add_argument("--database", type=Path, default=Path("runtime/human-cross/corpus.sqlite"))
-    print(json.dumps(prepare(**vars(parser.parse_args())), indent=2))
+    parser.add_argument("--database", default=os.getenv("PAPER_LENS_DATABASE_URL"))
+    options = parser.parse_args()
+    if not options.database:
+        parser.error("--database or PAPER_LENS_DATABASE_URL is required")
+    print(json.dumps(prepare(**vars(options)), indent=2))

@@ -8,12 +8,11 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import threading
 import time
 from collections import OrderedDict
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -21,8 +20,20 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import psycopg
+from psycopg import sql
+
 from paper_lens.models import Chunk, Paper, RetrievalResult, SearchHit
-from paper_lens.retrieval import MODEL, IndexUnavailable, RetrievalIndex, snapshot_path
+from paper_lens.retrieval import (
+    MODEL,
+    DatabaseTarget,
+    IndexUnavailable,
+    RetrievalIndex,
+    connect,
+    database_target,
+    initialize,
+    snapshot_path,
+)
 
 
 class ReleaseError(IndexUnavailable):
@@ -32,7 +43,7 @@ class ReleaseError(IndexUnavailable):
 @dataclass(frozen=True)
 class ResolvedRelease:
     release_id: str
-    database: Path
+    database: DatabaseTarget
     vectors: Path
     manifest: dict[str, Any]
 
@@ -85,10 +96,11 @@ def _sync_directory(path: Path) -> None:
             os.close(fd)
 
 
-def _validate_artifacts(database: Path) -> dict[str, Any]:
-    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
-        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-            raise ReleaseError("Corpus SQLite integrity check failed")
+def _release_schema(release_id: str) -> str:
+    return f"paper_lens_release_{hashlib.sha256(_id(release_id).encode()).hexdigest()[:20]}"
+
+
+def _validate_artifacts(database: DatabaseTarget) -> dict[str, Any]:
     index = RetrievalIndex(database, model=MODEL)
     try:
         corpus = index._corpus()
@@ -100,8 +112,35 @@ def _validate_artifacts(database: Path) -> dict[str, Any]:
         index.close()
 
 
+def _database_digest(database: DatabaseTarget) -> str:
+    digest = hashlib.sha256()
+    tables = (
+        ("papers", ("id", "payload", "parse_key"), ("id",)),
+        ("chunks", ("id", "paper_id", "payload"), ("id",)),
+        ("chunks_fts", ("id", "title", "section", "text"), ("id",)),
+        ("provenance", ("chunk_id", "blocks"), ("chunk_id",)),
+        ("corpus_meta", ("key", "value"), ("key",)),
+        ("corpus_generation", ("singleton", "generation"), ("singleton",)),
+    )
+    with psycopg.connect(database.dsn) as connection:
+        for table, columns, order in tables:
+            statement = sql.SQL("SELECT {} FROM {}.{} ORDER BY {}").format(
+                sql.SQL(",").join(map(sql.Identifier, columns)),
+                sql.Identifier(database.schema),
+                sql.Identifier(table),
+                sql.SQL(",").join(map(sql.Identifier, order)),
+            )
+            digest.update(table.encode())
+            for row in connection.execute(statement):
+                digest.update(
+                    json.dumps(row, ensure_ascii=True, separators=(",", ":"), default=str).encode()
+                )
+                digest.update(b"\n")
+    return digest.hexdigest()
+
+
 def verify_release(root: str | Path, release_id: str) -> ResolvedRelease:
-    """Verify checksums, SQLite integrity and retrieval's existing snapshot contract."""
+    """Verify PostgreSQL release identity and the pinned vector snapshot."""
     try:
         directory = Path(root).resolve() / _id(release_id)
         if (
@@ -110,84 +149,158 @@ def verify_release(root: str | Path, release_id: str) -> ResolvedRelease:
             or directory.resolve().parent != Path(root).resolve()
         ):
             raise ReleaseError("Release directory missing or symlinked")
-        for name in ("manifest.json", "corpus.sqlite", "corpus.vectors.npz"):
+        for name in ("manifest.json", "corpus.vectors.npz"):
             if (directory / name).is_symlink():
                 raise ReleaseError("Release artifacts must not be symlinks")
         if {path.name for path in directory.iterdir()} != {
             "manifest.json",
-            "corpus.sqlite",
             "corpus.vectors.npz",
         }:
-            raise ReleaseError("Release contains unexpected artifacts or SQLite sidecars")
+            raise ReleaseError("Release contains unexpected artifacts")
         manifest = _json(directory / "manifest.json")
         if manifest.get("version") != 1 or manifest.get("release_id") != release_id:
             raise ReleaseError("Invalid release manifest version or identity")
-        database = directory / "corpus.sqlite"
-        vectors = snapshot_path(database)
-        files = {path.name: _digest(path) for path in (database, vectors)}
+        vectors = directory / "corpus.vectors.npz"
+        database = DatabaseTarget(
+            database_target(os.environ["PAPER_LENS_DATABASE_URL"]).dsn,
+            _release_schema(release_id),
+            vectors,
+        )
+        files = {vectors.name: _digest(vectors)}
         if manifest.get("files") != files:
+            raise ReleaseError("Release artifact checksum mismatch")
+        if manifest.get("database", {}).get("schema") != database.schema:
+            raise ReleaseError("Release manifest PostgreSQL schema mismatch")
+        if manifest.get("database", {}).get("sha256") != _database_digest(database):
             raise ReleaseError("Release artifact checksum mismatch")
         snapshot = _validate_artifacts(database)
         if (
             manifest.get("snapshot") != snapshot
             or manifest.get("corpus_signature") != snapshot["signature"]
-            or files != {path.name: _digest(path) for path in (database, vectors)}
+            or files != {vectors.name: _digest(vectors)}
         ):
             raise ReleaseError("Release manifest does not match corpus/vector identity")
         return ResolvedRelease(release_id, database, vectors, manifest)
     except ReleaseError:
         raise
-    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, IndexUnavailable) as error:
+    except (OSError, ValueError, TypeError, KeyError, psycopg.Error, IndexUnavailable) as error:
         raise ReleaseError(f"Invalid release {release_id!r}: {error}") from error
+
+
+def _clone_database(source: DatabaseTarget, destination: DatabaseTarget) -> None:
+    if source.dsn != destination.dsn:
+        raise ReleaseError("Source and release schemas must share one PostgreSQL database")
+    initialize(destination)
+    with psycopg.connect(source.dsn) as connection:
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        connection.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+            (f"paper-lens-release:{destination.schema}",),
+        )
+        source_schema = sql.Identifier(source.schema)
+        destination_schema = sql.Identifier(destination.schema)
+        for table in (
+            "provenance",
+            "chunks_fts",
+            "chunks",
+            "papers",
+            "corpus_meta",
+        ):
+            connection.execute(
+                sql.SQL("TRUNCATE {}.{} CASCADE").format(destination_schema, sql.Identifier(table))
+            )
+        connection.execute(
+            sql.SQL("INSERT INTO {}.papers SELECT * FROM {}.papers").format(
+                destination_schema, source_schema
+            )
+        )
+        connection.execute(
+            sql.SQL("INSERT INTO {}.chunks SELECT * FROM {}.chunks").format(
+                destination_schema, source_schema
+            )
+        )
+        connection.execute(
+            sql.SQL(
+                "INSERT INTO {}.chunks_fts(id,title,section,text) "
+                "SELECT id,title,section,text FROM {}.chunks_fts"
+            ).format(destination_schema, source_schema)
+        )
+        connection.execute(
+            sql.SQL("INSERT INTO {}.provenance SELECT * FROM {}.provenance").format(
+                destination_schema, source_schema
+            )
+        )
+        connection.execute(
+            sql.SQL("INSERT INTO {}.corpus_meta SELECT * FROM {}.corpus_meta").format(
+                destination_schema, source_schema
+            )
+        )
+        generation = connection.execute(
+            sql.SQL("SELECT generation FROM {}.corpus_generation WHERE singleton").format(
+                source_schema
+            )
+        ).fetchone()
+        connection.execute(
+            sql.SQL("UPDATE {}.corpus_generation SET generation=%s WHERE singleton").format(
+                destination_schema
+            ),
+            (generation[0] if generation else 1,),
+        )
 
 
 def create_release(
     root: str | Path,
-    database: str | Path,
+    database: str | Path | DatabaseTarget,
     *,
     release_id: str | None = None,
     vectors: str | Path | None = None,
     activate: bool = False,
 ) -> ResolvedRelease:
-    """Online-backup SQLite, copy its NPZ, validate, then publish without overwriting."""
+    """Clone a PostgreSQL corpus schema and publish its pinned vector snapshot."""
     root = Path(root).resolve()
-    source = Path(database).resolve()
+    source = database_target(database)
     source_vectors = Path(vectors).resolve() if vectors else snapshot_path(source)
     release_id = _id(release_id if release_id is not None else uuid4().hex)
-    if not source.is_file() or not source_vectors.is_file():
-        raise ReleaseError("Source database and vector snapshot must both exist")
+    if not source_vectors.is_file():
+        raise ReleaseError("Source vector snapshot must exist")
     root.mkdir(parents=True, exist_ok=True)
     target = root / release_id
     if target.exists():
         raise ReleaseError("Release already exists; artifacts are never overwritten")
     staging = root / f".building-{uuid4().hex}"
     staging.mkdir()
+    release_database = DatabaseTarget(
+        source.dsn,
+        _release_schema(release_id),
+        staging / "corpus.vectors.npz",
+    )
     try:
-        destination = staging / "corpus.sqlite"
-        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as src:
-            with closing(sqlite3.connect(destination)) as dst:
-                src.backup(dst)
-                dst.execute("PRAGMA journal_mode=DELETE")
-        shutil.copyfile(source_vectors, snapshot_path(destination))
-        snapshot = _validate_artifacts(destination)
+        source_snapshot = _validate_artifacts(source)
+        shutil.copyfile(source_vectors, release_database.vectors)
+        _clone_database(source, release_database)
+        snapshot = _validate_artifacts(release_database)
+        if snapshot != source_snapshot or _validate_artifacts(source) != source_snapshot:
+            raise ReleaseError("Source snapshot changed during release publication")
         manifest = {
             "version": 1,
             "release_id": release_id,
             "created_at": datetime.now(UTC).isoformat(),
             "corpus_signature": snapshot["signature"],
             "snapshot": snapshot,
-            "files": {
-                path.name: _digest(path) for path in (destination, snapshot_path(destination))
+            "database": {
+                "engine": "postgresql",
+                "schema": release_database.schema,
+                "sha256": _database_digest(release_database),
             },
+            "files": {release_database.vectors.name: _digest(release_database.vectors)},
         }
         _write(staging / "manifest.json", manifest)
-        for path in (destination, snapshot_path(destination)):
-            with path.open("r+b") as stream:
-                os.fsync(stream.fileno())
+        with release_database.vectors.open("r+b") as stream:
+            os.fsync(stream.fileno())
         _sync_directory(staging)
         staging.rename(target)
         _sync_directory(root)
-    except (OSError, ValueError, sqlite3.Error, IndexUnavailable) as error:
+    except (OSError, ValueError, psycopg.Error, IndexUnavailable) as error:
         raise ReleaseError(f"Release publication failed: {error}") from error
     finally:
         if staging.exists():
@@ -255,7 +368,8 @@ def resolve_active(root: str | Path) -> ResolvedRelease:
     root = Path(root).resolve()
     pointer = _read_pointer(root)
     result = verify_release(root, pointer["release_id"])
-    if _digest(result.database.parent / "manifest.json")["sha256"] != pointer["manifest_sha256"]:
+    manifest_path = root / result.release_id / "manifest.json"
+    if _digest(manifest_path)["sha256"] != pointer["manifest_sha256"]:
         raise ReleaseError("Active release manifest checksum mismatch")
     return result
 
@@ -270,7 +384,7 @@ def _activate(root: Path, release_id: str, previous: str | None) -> ResolvedRele
                 "version": 1,
                 "release_id": release_id,
                 "previous": previous,
-                "manifest_sha256": _digest(result.database.parent / "manifest.json")["sha256"],
+                "manifest_sha256": _digest(root / release_id / "manifest.json")["sha256"],
             },
         )
         os.replace(temporary, root / "active.json")
@@ -336,12 +450,23 @@ def _bundle_stamp(root: Path, release_id: str) -> tuple[tuple[int, ...], ...]:
     directory = root / _id(release_id)
     if directory.is_symlink() or directory.resolve().parent != root:
         raise ReleaseError("Release directory missing or symlinked")
-    names = ("manifest.json", "corpus.sqlite", "corpus.vectors.npz")
+    names = ("manifest.json", "corpus.vectors.npz")
     if {path.name for path in directory.iterdir()} != set(names):
-        raise ReleaseError("Release contains unexpected artifacts or SQLite sidecars")
+        raise ReleaseError("Release contains unexpected artifacts")
     if any((directory / name).is_symlink() for name in names):
         raise ReleaseError("Release artifacts must not be symlinks")
-    return tuple(_file_stamp(directory / name) for name in names)
+    target = DatabaseTarget(
+        database_target(os.environ["PAPER_LENS_DATABASE_URL"]).dsn,
+        _release_schema(release_id),
+        directory / "corpus.vectors.npz",
+    )
+    with connect(target) as connection:
+        row = connection.execute(
+            "SELECT generation FROM corpus_generation WHERE singleton"
+        ).fetchone()
+    if row is None:
+        raise ReleaseError("Release generation is unavailable")
+    return (*tuple(_file_stamp(directory / name) for name in names), (int(row[0]),))
 
 
 @dataclass
@@ -399,7 +524,7 @@ class ReleaseSnapshot(_IndexAPI):
             return deepcopy(self._entry.release.provenance)
 
     @property
-    def database(self) -> Path:
+    def database(self) -> DatabaseTarget:
         return self._entry.release.database
 
     @property
@@ -439,7 +564,7 @@ class ReleaseSnapshot(_IndexAPI):
 class ReleaseIndex(_IndexAPI):
     """Hot activation with cheap stat checks and at most two idle cached indexes.
 
-    Full hashing/SQLite/vector validation happens only on cache admission or artifact
+    Full PostgreSQL/vector validation happens only on cache admission or artifact
     changes. Borrowed snapshots never follow active.json and are never evicted.
     close() prevents new borrows, then drains existing borrows without interrupting them.
     """
@@ -471,7 +596,7 @@ class ReleaseIndex(_IndexAPI):
         entry = self._entries.get(release_id)
         if entry is None or entry.stamp != stamp:
             release = verify_release(self.root, release_id)
-            manifest_sha256 = _digest(release.database.parent / "manifest.json")["sha256"]
+            manifest_sha256 = _digest(self.root / release.release_id / "manifest.json")["sha256"]
             if _bundle_stamp(self.root, release_id) != stamp:
                 raise ReleaseError("Release artifacts changed during verification; retry")
             if entry is not None and entry.manifest_sha256 != manifest_sha256:
@@ -544,7 +669,7 @@ class ReleaseIndex(_IndexAPI):
             return pinned.get_chunk(chunk_id)
 
     @property
-    def database(self) -> Path:
+    def database(self) -> DatabaseTarget:
         with self.snapshot() as pinned:
             return pinned.database
 

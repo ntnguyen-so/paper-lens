@@ -866,12 +866,21 @@ async def gather_evidence(
     }
     if reason:
         catalog: dict[str, str] = {}
-        for hit in initial.hits[:30]:
+        for hit in initial.hits:
             catalog.setdefault(hit.chunk.paper_id, hit.chunk.title)
+        available_paper_ids = set(catalog)
         list_papers = getattr(index, "list_papers", None)
         if paper_ids and set(paper_ids) - catalog.keys() and callable(list_papers):
             for paper in await asyncio.to_thread(list_papers, limit=10000):
+                available_paper_ids.add(paper.id)
                 if paper.id in paper_ids:
+                    catalog.setdefault(paper.id, paper.title)
+        elif callable(list_papers):
+            normalized_question = re.sub(r"\W+", " ", question.casefold()).strip()
+            for paper in await asyncio.to_thread(list_papers, limit=10000):
+                available_paper_ids.add(paper.id)
+                normalized_title = re.sub(r"\W+", " ", paper.title.casefold()).strip()
+                if len(normalized_title) >= 4 and normalized_title in normalized_question:
                     catalog.setdefault(paper.id, paper.title)
         planned = await call(
             "plan",
@@ -923,7 +932,7 @@ async def gather_evidence(
             if not intent.query or (
                 intent.paper_id is not None
                 and (
-                    intent.paper_id not in catalog
+                    intent.paper_id not in available_paper_ids
                     or (paper_ids and intent.paper_id not in paper_ids)
                 )
             ):

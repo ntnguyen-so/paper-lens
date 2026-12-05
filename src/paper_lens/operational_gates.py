@@ -10,13 +10,11 @@ import os
 import platform
 import shutil
 import socket
-import sqlite3
 import ssl
 import subprocess
 import sys
 import time
 from collections.abc import Mapping, Sequence
-from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +22,8 @@ from typing import Any
 from uuid import uuid4
 
 import httpx
+import psycopg
+from psycopg import sql
 
 OPERATIONAL_GATE_TOOL_VERSION = "1.0"
 DISPOSABLE_CERTIFICATES = r"""
@@ -191,45 +191,53 @@ class LoadGateConfig:
         return 2 * self.capacity
 
 
-def _read_only_uri(path: Path) -> str:
-    return f"file:{path.resolve().as_posix()}?mode=ro"
+def _operations_schema(value: str) -> str:
+    if not value.replace("_", "a").isalnum() or not value[0].isalpha():
+        raise ValueError("Invalid PostgreSQL schema")
+    return value
 
 
-def _table_names(connection: sqlite3.Connection) -> set[str]:
-    return {
-        row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
-    }
-
-
-def capture_operations_state(path: Path) -> dict[str, Any]:
-    """Capture the exact logical state needed to prove an operations restore."""
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    with closing(sqlite3.connect(_read_only_uri(path), uri=True, timeout=1)) as connection:
-        names = _table_names(connection)
+def capture_operations_state(dsn: str, *, schema: str = "paper_lens_operations") -> dict[str, Any]:
+    """Capture the exact logical state needed to prove a PostgreSQL restore."""
+    schema = _operations_schema(schema)
+    with psycopg.connect(dsn) as connection:
+        names = {
+            row[0]
+            for row in connection.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema=%s",
+                (schema,),
+            )
+        }
         missing = sorted(set(OPERATIONS_TABLES) - names)
         if missing:
             raise ValueError(f"Operations database is missing tables: {', '.join(missing)}")
         tables: dict[str, Any] = {}
         for name in OPERATIONS_TABLES:
-            schema = connection.execute(
-                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (name,)
-            ).fetchone()
-            columns = [row[1] for row in connection.execute(f"PRAGMA table_info({name})")]
+            columns = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema=%s AND table_name=%s ORDER BY ordinal_position",
+                    (schema, name),
+                )
+            ]
             order = {
                 "daily_asks": "principal,day",
                 "operations_counters": "name",
                 "requests": "id",
             }[name]
             rows = [
-                list(row) for row in connection.execute(f"SELECT * FROM {name} ORDER BY {order}")
+                list(row)
+                for row in connection.execute(
+                    sql.SQL("SELECT * FROM {}.{} ORDER BY " + order).format(
+                        sql.Identifier(schema), sql.Identifier(name)
+                    )
+                )
             ]
-            tables[name] = {
-                "schema": schema[0] if schema else None,
-                "columns": columns,
-                "rows": rows,
-            }
-    canonical = json.dumps(tables, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+            tables[name] = {"columns": columns, "rows": rows}
+    canonical = json.dumps(
+        tables, sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str
+    )
     return {
         "sha256": hashlib.sha256(canonical.encode()).hexdigest(),
         "tables": tables,
@@ -237,68 +245,95 @@ def capture_operations_state(path: Path) -> dict[str, Any]:
     }
 
 
-def file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def _remove_sqlite_sidecars(path: Path) -> None:
-    for suffix in ("-wal", "-shm"):
-        sidecar = Path(f"{path}{suffix}")
-        try:
-            sidecar.unlink()
-        except FileNotFoundError:
-            pass
-
-
-def copy_sqlite_database(source: Path, destination: Path, *, overwrite: bool = False) -> None:
-    """Copy one consistent SQLite snapshot through the online backup API."""
-    if source.resolve() == destination.resolve():
-        raise ValueError("SQLite source and destination must be different")
-    if not source.is_file():
-        raise FileNotFoundError(source)
+def backup_operations(
+    dsn: str,
+    destination: Path,
+    *,
+    schema: str = "paper_lens_operations",
+    overwrite: bool = False,
+) -> dict[str, Any]:
     if destination.exists() and not overwrite:
         raise FileExistsError(destination)
+    state = capture_operations_state(dsn, schema=schema)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    staging = destination.with_name(f".{destination.name}.{uuid4().hex}.partial")
-    try:
-        with (
-            closing(sqlite3.connect(_read_only_uri(source), uri=True, timeout=5)) as source_db,
-            closing(sqlite3.connect(staging)) as destination_db,
-        ):
-            source_db.backup(destination_db)
-            integrity = destination_db.execute("PRAGMA integrity_check").fetchone()
-            if integrity != ("ok",):
-                raise RuntimeError(f"SQLite integrity check failed: {integrity!r}")
-        if destination.exists():
-            _remove_sqlite_sidecars(destination)
-        os.replace(staging, destination)
-    finally:
-        try:
-            staging.unlink()
-        except FileNotFoundError:
-            pass
+    temporary = destination.with_name(f".{destination.name}.{uuid4().hex}.partial")
+    temporary.write_text(
+        json.dumps(state, sort_keys=True, indent=2, default=str) + "\n", encoding="utf-8"
+    )
+    os.replace(temporary, destination)
+    return state
+
+
+def restore_operations(
+    dsn: str,
+    backup: Path,
+    *,
+    source_schema: str = "paper_lens_operations",
+    destination_schema: str,
+    overwrite: bool = False,
+) -> None:
+    source_schema = _operations_schema(source_schema)
+    destination_schema = _operations_schema(destination_schema)
+    state = json.loads(backup.read_text(encoding="utf-8"))
+    with psycopg.connect(dsn) as connection:
+        exists_row = connection.execute(
+            "SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name=%s)",
+            (destination_schema,),
+        ).fetchone()
+        if exists_row is None:
+            raise RuntimeError("PostgreSQL schema lookup failed")
+        exists = exists_row[0]
+        if exists and not overwrite:
+            raise ValueError(f"Destination schema already exists: {destination_schema}")
+        if exists:
+            connection.execute(
+                sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(destination_schema))
+            )
+        connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(destination_schema)))
+        for table in OPERATIONS_TABLES:
+            connection.execute(
+                sql.SQL("CREATE TABLE {}.{} (LIKE {}.{} INCLUDING ALL)").format(
+                    sql.Identifier(destination_schema),
+                    sql.Identifier(table),
+                    sql.Identifier(source_schema),
+                    sql.Identifier(table),
+                )
+            )
+            columns = state["tables"][table]["columns"]
+            rows = state["tables"][table]["rows"]
+            if not rows:
+                continue
+            column_sql = sql.SQL(",").join(map(sql.Identifier, columns))
+            placeholders = sql.SQL(",").join(sql.Placeholder() for _ in columns)
+            overriding = sql.SQL(" OVERRIDING SYSTEM VALUE") if table == "requests" else sql.SQL("")
+            statement = sql.SQL("INSERT INTO {}.{} ({}){} VALUES ({})").format(
+                sql.Identifier(destination_schema),
+                sql.Identifier(table),
+                column_sql,
+                overriding,
+                placeholders,
+            )
+            with connection.cursor() as cursor:
+                cursor.executemany(statement, rows)
 
 
 def run_restore_drill(
-    source: Path,
+    source: str,
     backup: Path,
-    restored: Path,
+    restored_schema: str,
     *,
+    source_schema: str = "paper_lens_operations",
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Back up and restore the complete operational ledger, then compare exactly."""
+    """Back up and restore the PostgreSQL operational ledger, then compare exactly."""
     started = datetime.now(UTC)
     receipt: dict[str, Any] = {
-        "kind": "operations-sqlite-backup-restore",
+        "kind": "operations-postgresql-backup-restore",
         "started_at": started.isoformat(),
         "status": "failed",
-        "source": str(source.resolve()),
+        "source": "postgresql",
         "backup": str(backup.resolve()),
-        "restored": str(restored.resolve()),
+        "restored_schema": restored_schema,
         "resources": resource_configuration(),
         "checks": [],
     }
@@ -309,57 +344,45 @@ def run_restore_drill(
             raise AssertionError(name)
 
     try:
-        if len({source.resolve(), backup.resolve(), restored.resolve()}) != 3:
-            raise ValueError("Source, backup, and restored paths must be distinct")
-        source_state = capture_operations_state(source)
+        source_state = capture_operations_state(source, schema=source_schema)
         check(
             "all_operational_ledgers_present",
             set(source_state["tables"]) == set(OPERATIONS_TABLES),
         )
-        copy_sqlite_database(source, backup, overwrite=overwrite)
-        backup_state = capture_operations_state(backup)
+        backup_state = backup_operations(
+            source,
+            backup,
+            schema=source_schema,
+            overwrite=overwrite,
+        )
         check(
             "backup_captures_all_operational_ledgers",
             set(backup_state["tables"]) == set(OPERATIONS_TABLES),
         )
-
-        if restored.exists() and not overwrite:
-            raise FileExistsError(restored)
-        restored.parent.mkdir(parents=True, exist_ok=True)
-        if restored.exists():
-            _remove_sqlite_sidecars(restored)
-            restored.unlink()
-        with closing(sqlite3.connect(restored)) as sentinel:
-            sentinel.execute("CREATE TABLE restore_drill_sentinel(value TEXT NOT NULL)")
-            sentinel.execute("INSERT INTO restore_drill_sentinel VALUES('must be replaced')")
-            sentinel.commit()
-        copy_sqlite_database(backup, restored, overwrite=True)
-        restored_state = capture_operations_state(restored)
+        restore_operations(
+            source,
+            backup,
+            source_schema=source_schema,
+            destination_schema=restored_schema,
+            overwrite=overwrite,
+        )
+        restored_state = capture_operations_state(source, schema=restored_schema)
         check(
             "restored_state_matches_backup_exactly",
             restored_state["sha256"] == backup_state["sha256"],
         )
-        with closing(sqlite3.connect(_read_only_uri(restored), uri=True)) as connection:
-            check(
-                "restore_replaced_destination",
-                "restore_drill_sentinel" not in _table_names(connection),
-            )
         receipt["state"] = {
             "logical_sha256": backup_state["sha256"],
             "row_counts": backup_state["row_counts"],
             "source_sample_sha256": source_state["sha256"],
             "source_stable_during_drill": source_state["sha256"] == backup_state["sha256"],
-            "backup_file_sha256": file_sha256(backup),
-            "restored_file_sha256": file_sha256(restored),
+            "backup_file_sha256": hashlib.sha256(backup.read_bytes()).hexdigest(),
         }
         receipt["status"] = "passed"
     except Exception as error:
         receipt["failure"] = {"type": type(error).__name__, "message": str(error)}
     receipt["completed_at"] = datetime.now(UTC).isoformat()
-    receipt["elapsed_seconds"] = round(
-        (datetime.now(UTC) - started).total_seconds(),
-        6,
-    )
+    receipt["elapsed_seconds"] = round((datetime.now(UTC) - started).total_seconds(), 6)
     return receipt
 
 
@@ -445,11 +468,11 @@ def _available_port() -> int:
         return int(available.getsockname()[1])
 
 
-def _fixture_database(path: Path) -> None:
+def _fixture_database(database_target: Any) -> None:
     from paper_lens.models import Chunk, Paper
-    from paper_lens.retrieval import connect, initialize
+    from paper_lens.retrieval import connect, initialize, lexical_text
 
-    initialize(path)
+    initialize(database_target)
     paper = Paper(
         id="load-fixture-paper",
         title="Synthetic operational load study",
@@ -468,7 +491,7 @@ def _fixture_database(path: Path) -> None:
         page_start=1,
         page_end=1,
     )
-    with connect(path) as database:
+    with connect(database_target) as database:
         database.execute(
             "INSERT INTO papers VALUES (?,?,NULL)", (paper.id, paper.model_dump_json())
         )
@@ -478,7 +501,7 @@ def _fixture_database(path: Path) -> None:
         )
         database.execute(
             "INSERT INTO chunks_fts VALUES (?,?,?,?)",
-            (chunk.id, chunk.title, "", chunk.text),
+            (chunk.id, lexical_text(chunk.title), "", lexical_text(chunk.text)),
         )
 
 
@@ -505,8 +528,18 @@ async def run_self_contained_load_fixture(
     run_id = uuid4().hex[:12]
     workspace = workspace_root.resolve() / f"service-load-fixture-{run_id}"
     certificates = workspace / "tls"
-    metrics_path = workspace / "operations.sqlite"
-    database_path = workspace / "corpus.sqlite"
+    database_url = os.environ.get("PAPER_LENS_DATABASE_URL")
+    if not database_url:
+        raise ValueError("PAPER_LENS_DATABASE_URL is required")
+    from paper_lens.retrieval import DatabaseTarget
+
+    corpus_schema = f"paper_lens_fixture_{run_id}"
+    operations_schema = f"paper_lens_operations_{run_id}"
+    corpus_target = DatabaseTarget(
+        database_url,
+        corpus_schema,
+        workspace / "corpus.vectors.npz",
+    )
     token_a = f"fixture-a-{uuid4().hex}"
     token_b = f"fixture-b-{uuid4().hex}"
     principals = [
@@ -565,7 +598,7 @@ async def run_self_contained_load_fixture(
         workspace.mkdir(parents=True, exist_ok=False)
         workspace_created = True
         generate_disposable_certificates(certificates)
-        _fixture_database(database_path)
+        _fixture_database(corpus_target)
         server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         server_context.load_cert_chain(
             str(certificates / "server.pem"),
@@ -591,7 +624,7 @@ async def run_self_contained_load_fixture(
         service_provider.__dict__["OpenAIServiceProvider"] = FixtureOpenAIServiceProvider
         os.environ.update(
             {
-                "PAPER_LENS_RETRIEVAL_MODE": "bm25",
+                "PAPER_LENS_RETRIEVAL_MODE": "lexical",
                 "WEB_CONCURRENCY": "1",
                 "UVICORN_WORKERS": "1",
             }
@@ -608,12 +641,13 @@ async def run_self_contained_load_fixture(
             ask_per_day=max(1000, config.max_requests * 2),
             queue_timeout=max(1, provider_delay_seconds * (config.queue_size + 1)),
             answer_timeout=max(2, provider_delay_seconds * 4),
-            metrics_path=metrics_path,
+            database_url=database_url,
+            operations_schema=operations_schema,
             metrics_rows=config.metrics_rows,
             openai_url=provider_origin,
             openai_key="disposable-fixture-key",
         )
-        application = create_app(database_path, settings=settings)
+        application = create_app(corpus_target, settings=settings)
         uvicorn_config = uvicorn.Config(
             application,
             host="127.0.0.1",
@@ -649,9 +683,10 @@ async def run_self_contained_load_fixture(
                 raise RuntimeError("Fixture service did not become ready within 10 seconds")
             receipt = await run_load_gate(
                 client,
-                metrics_path,
+                database_url,
                 principals,
                 config,
+                operations_schema=operations_schema,
                 resources=resources,
             )
         receipt["fixture"] = {
@@ -731,6 +766,20 @@ async def run_self_contained_load_fixture(
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+        try:
+            with psycopg.connect(database_url) as connection:
+                connection.execute(
+                    sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(
+                        sql.Identifier(corpus_schema)
+                    )
+                )
+                connection.execute(
+                    sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(
+                        sql.Identifier(operations_schema)
+                    )
+                )
+        except psycopg.Error as error:
+            cleanup_errors.append(type(error).__name__)
         if workspace_created:
             try:
                 shutil.rmtree(workspace)
@@ -771,56 +820,56 @@ def _percentile(values: Sequence[float], percentile: float) -> float | None:
 
 
 def _database_baseline(
-    path: Path, principals: Sequence[PrincipalCredential]
+    dsn: str,
+    principals: Sequence[PrincipalCredential],
+    schema: str,
 ) -> tuple[dict[str, int], dict[str, int]]:
     quota = {principal.name: 0 for principal in principals}
     counters: dict[str, int] = {}
-    if not path.exists():
-        return quota, counters
-    with closing(sqlite3.connect(_read_only_uri(path), uri=True, timeout=1)) as connection:
-        names = _table_names(connection)
-        if "daily_asks" in names:
-            day = datetime.now(UTC).date().isoformat()
-            for principal in principals:
-                identity = hashlib.sha256(principal.name.encode()).hexdigest()
-                row = connection.execute(
-                    "SELECT used FROM daily_asks WHERE principal=? AND day=?",
-                    (identity, day),
-                ).fetchone()
-                quota[principal.name] = int(row[0]) if row else 0
-        if "operations_counters" in names:
-            counters = {
-                str(name): int(value)
-                for name, value in connection.execute("SELECT name,value FROM operations_counters")
-            }
+    schema = _operations_schema(schema)
+    with psycopg.connect(dsn) as connection:
+        day = datetime.now(UTC).date()
+        for principal in principals:
+            identity = hashlib.sha256(principal.name.encode()).hexdigest()
+            row = connection.execute(
+                f"SELECT used FROM {schema}.daily_asks WHERE principal=%s AND day=%s",
+                (identity, day),
+            ).fetchone()
+            quota[principal.name] = int(row[0]) if row else 0
+        counters = {
+            str(name): int(value)
+            for name, value in connection.execute(
+                f"SELECT name,value FROM {schema}.operations_counters"
+            )
+        }
     return quota, counters
 
 
-def _quota_storage_accepts_writes(path: Path) -> bool:
+def _quota_storage_accepts_writes(dsn: str, schema: str) -> bool:
     try:
-        with closing(sqlite3.connect(path, timeout=0.1)) as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            connection.rollback()
+        with psycopg.connect(dsn) as connection:
+            connection.execute(f"LOCK TABLE {schema}.daily_asks IN ROW EXCLUSIVE MODE")
         return True
-    except sqlite3.Error:
+    except psycopg.Error:
         return False
 
 
 async def _wait_for_operations_baseline(
-    path: Path,
+    dsn: str,
     principals: Sequence[PrincipalCredential],
     timeout_seconds: float,
+    schema: str,
 ) -> tuple[dict[str, int], dict[str, int], float]:
     """Wait for the metrics worker schema before applying timed load."""
     started = time.monotonic()
     deadline = started + timeout_seconds
     while True:
         try:
-            quota, counters = await asyncio.to_thread(_database_baseline, path, principals)
-        except sqlite3.Error:
+            quota, counters = await asyncio.to_thread(_database_baseline, dsn, principals, schema)
+        except psycopg.Error:
             quota, counters = {}, {}
         if COUNTER_NAMES <= set(counters) and await asyncio.to_thread(
-            _quota_storage_accepts_writes, path
+            _quota_storage_accepts_writes, dsn, schema
         ):
             return quota, counters, time.monotonic() - started
         if time.monotonic() >= deadline:
@@ -848,20 +897,19 @@ def _expected_charge(status: int | None, code: str | None) -> int | None:
     return None
 
 
-def _request_metric_rows(path: Path, request_ids: Sequence[str]) -> dict[str, tuple[Any, ...]]:
-    if not request_ids or not path.exists():
+def _request_metric_rows(
+    dsn: str, request_ids: Sequence[str], schema: str
+) -> dict[str, tuple[Any, ...]]:
+    if not request_ids:
         return {}
     result: dict[str, tuple[Any, ...]] = {}
-    with closing(sqlite3.connect(_read_only_uri(path), uri=True, timeout=1)) as connection:
-        if "requests" not in _table_names(connection):
-            return {}
+    with psycopg.connect(dsn) as connection:
         for offset in range(0, len(request_ids), 500):
             batch = request_ids[offset : offset + 500]
-            placeholders = ",".join("?" for _ in batch)
             rows = connection.execute(
                 "SELECT request_id,route,principal,status,elapsed_ms,input_tokens,output_tokens,"
-                f"unknown_usage_calls FROM requests WHERE request_id IN ({placeholders})",
-                tuple(batch),
+                f"unknown_usage_calls FROM {schema}.requests WHERE request_id = ANY(%s)",
+                (list(batch),),
             )
             result.update({str(row[0]): tuple(row[1:]) for row in rows})
     return result
@@ -869,10 +917,11 @@ def _request_metric_rows(path: Path, request_ids: Sequence[str]) -> dict[str, tu
 
 async def run_load_gate(
     client: httpx.AsyncClient,
-    metrics_path: Path,
+    database_url: str,
     principals: Sequence[PrincipalCredential],
     config: LoadGateConfig,
     *,
+    operations_schema: str = "paper_lens_operations",
     resources: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Apply repeated 2x admission waves and reconcile quota and telemetry exactly."""
@@ -885,9 +934,10 @@ async def run_load_gate(
     started_at = datetime.now(UTC)
     started = time.monotonic()
     quota_before, counters_before, startup_wait = await _wait_for_operations_baseline(
-        metrics_path,
+        database_url,
         principals,
         config.metrics_wait_seconds,
+        operations_schema,
     )
     load_started = time.monotonic()
     load_deadline = load_started + config.duration_seconds
@@ -991,12 +1041,14 @@ async def run_load_gate(
     deadline = time.monotonic() + config.metrics_wait_seconds
     metric_rows: dict[str, tuple[Any, ...]] = {}
     while time.monotonic() < deadline:
-        metric_rows = await asyncio.to_thread(_request_metric_rows, metrics_path, request_ids)
+        metric_rows = await asyncio.to_thread(
+            _request_metric_rows, database_url, request_ids, operations_schema
+        )
         if len(metric_rows) == len(request_ids):
             break
         await asyncio.sleep(0.02)
     quota_after, counters_after = await asyncio.to_thread(
-        _database_baseline, metrics_path, principals
+        _database_baseline, database_url, principals, operations_schema
     )
 
     expected_quota = {principal.name: 0 for principal in principals}

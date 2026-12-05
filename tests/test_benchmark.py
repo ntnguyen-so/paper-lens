@@ -1,16 +1,16 @@
 import importlib.util
 import json
 import shutil
-import sqlite3
 import sys
 import uuid
-from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 
 from paper_lens.models import Chunk
+from paper_lens.retrieval import connect, initialize
 
 SPEC = importlib.util.spec_from_file_location(
     "paper_lens_benchmark_builder",
@@ -62,9 +62,9 @@ def source_chunks():
 
 
 def database_at(directory):
-    database = directory / "corpus.sqlite"
-    with closing(sqlite3.connect(database)) as connection, connection:
-        connection.execute("CREATE TABLE chunks(id TEXT PRIMARY KEY, paper_id TEXT, payload TEXT)")
+    database = directory / "corpus.postgres"
+    initialize(database)
+    with connect(database) as connection:
         connection.executemany(
             "INSERT INTO chunks VALUES (?,?,?)",
             [(chunk.id, chunk.paper_id, chunk.model_dump_json()) for chunk in source_chunks()],
@@ -372,11 +372,11 @@ async def test_failures_keep_provider_receipts_and_resume_rejects_modified_cases
 
 @pytest.mark.asyncio
 async def test_explicit_live_gate_and_missing_database_create_no_observations(paths):
-    database = paths / "missing.sqlite"
+    database = paths / "missing.postgres"
     output = paths / "cases.jsonl"
     with pytest.raises(ValueError, match="enable-live"):
         await builder.build_benchmark(database=database, output=output, provider=Provider())
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(psycopg.Error):
         await builder.build_benchmark(
             database=database,
             output=output,

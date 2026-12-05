@@ -1,9 +1,10 @@
 """Reproducible, offline service/load qualification: no real inference or ports."""
 
 import asyncio
+import hashlib
 import json
 import logging
-import sqlite3
+import os
 import sys
 import threading
 import time
@@ -12,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from types import ModuleType
 
 import httpx
+import psycopg
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -37,6 +39,7 @@ ORIGIN = "https://papers.example.org"
 
 
 def configuration(tmp_path, **overrides):
+    schema = f"paper_lens_operations_{hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]}"
     return replace(
         Settings(
             mode="service",
@@ -45,7 +48,8 @@ def configuration(tmp_path, **overrides):
             tokens={"alice": ALICE, "bob": BOB},
             openai_url="https://owned-provider.example/v1",
             openai_key="fake-key",
-            metrics_path=tmp_path / "operations.sqlite",
+            database_url=os.environ["PAPER_LENS_DATABASE_URL"],
+            operations_schema=schema,
         ),
         **overrides,
     )
@@ -53,6 +57,13 @@ def configuration(tmp_path, **overrides):
 
 def headers(token=ALICE):
     return {"Authorization": f"Bearer {token}"}
+
+
+def operation_rows(config, query, parameters=()):
+    with psycopg.connect(config.database_url) as connection:
+        return connection.execute(
+            query.format(schema=config.operations_schema), parameters
+        ).fetchall()
 
 
 @pytest.mark.parametrize(
@@ -81,11 +92,10 @@ def test_service_cannot_reuse_owner_copilot_or_multiple_workers(tmp_path, monkey
         Settings()
 
 
-def test_metrics_storage_cannot_modify_the_corpus(tmp_path):
-    database = tmp_path / "corpus.sqlite"
-    with pytest.raises(ValueError, match="separate"):
-        create_app(database, settings=configuration(tmp_path, metrics_path=database))
-    assert not database.exists()
+def test_operations_use_a_separate_postgres_schema(tmp_path):
+    config = configuration(tmp_path)
+    assert config.operations_schema.startswith("paper_lens_operations_")
+    assert config.operations_schema != "paper_lens"
 
 
 def test_explicit_service_account_is_selected_without_local_copilot(tmp_path, monkeypatch):
@@ -113,7 +123,7 @@ def test_explicit_service_account_is_selected_without_local_copilot(tmp_path, mo
     monkeypatch.setitem(sys.modules, "paper_lens.answering", module)
     monkeypatch.setattr(service_provider, "OpenAIServiceProvider", Provider)
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         settings=configuration(tmp_path),
     )
@@ -128,7 +138,7 @@ def test_explicit_service_account_is_selected_without_local_copilot(tmp_path, mo
 def test_service_authentication_session_csrf_logout_and_expiry(tmp_path):
     config = configuration(tmp_path)
     app = create_app(
-        tmp_path / "corpus.sqlite", index=FakeIndex(), service=FakeService(), settings=config
+        tmp_path / "corpus.postgres", index=FakeIndex(), service=FakeService(), settings=config
     )
     with TestClient(app, base_url=ORIGIN) as client:
         assert client.get("/").status_code == 200
@@ -203,7 +213,7 @@ def test_plaintext_service_ignores_credentials_for_liveness_and_rejects_authenti
 ):
     service = FakeService()
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=service,
         settings=configuration(tmp_path),
@@ -240,7 +250,7 @@ def test_plaintext_service_ignores_credentials_for_liveness_and_rejects_authenti
 
 def test_session_and_login_attempt_capacity_are_bounded(tmp_path):
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=FakeService(),
         settings=configuration(tmp_path, max_sessions=1),
@@ -271,7 +281,7 @@ def test_session_and_login_attempt_capacity_are_bounded(tmp_path):
 
 def test_principal_quotas_and_early_error_headers(tmp_path):
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=FakeService(),
         settings=configuration(tmp_path, ask_per_minute=1),
@@ -305,7 +315,7 @@ def test_daily_allowance_survives_restart_retains_failed_charge_and_precedes_pro
     config = configuration(tmp_path, ask_per_day=2)
     service = FakeService()
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=service,
         settings=config,
@@ -342,7 +352,7 @@ def test_daily_allowance_survives_restart_retains_failed_charge_and_precedes_pro
         pytest.fail("A depleted daily budget must reject before constructing a provider")
 
     monkeypatch.setattr(service_provider, "OpenAIServiceProvider", forbidden_provider)
-    restarted = create_app(tmp_path / "corpus.sqlite", index=FakeIndex(), settings=config)
+    restarted = create_app(tmp_path / "corpus.postgres", index=FakeIndex(), settings=config)
     with TestClient(restarted, base_url=ORIGIN) as client:
         response = client.post("/api/ask", json={"question": "after restart"}, headers=headers())
         assert response.status_code == 429
@@ -351,11 +361,10 @@ def test_daily_allowance_survives_restart_retains_failed_charge_and_precedes_pro
         assert restarted.state.service is None and restarted.state.provider is None
         assert constructed == []
         assert client.get("/api/metrics", headers=headers()).status_code == 200
-    with sqlite3.connect(config.metrics_path) as connection:
-        assert connection.execute("SELECT used FROM daily_asks ORDER BY used").fetchall() == [
-            (1,),
-            (2,),
-        ]
+    assert operation_rows(config, "SELECT used FROM {schema}.daily_asks ORDER BY used") == [
+        (1,),
+        (2,),
+    ]
 
 
 async def test_daily_allowance_is_atomic_for_concurrent_reservations(tmp_path):
@@ -389,7 +398,7 @@ async def test_immediate_first_ask_waits_for_operations_storage_startup(tmp_path
 
     monkeypatch.setattr(Metrics, "_initialize", delayed_initialize)
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=service,
         settings=config,
@@ -413,14 +422,13 @@ async def test_immediate_first_ask_waits_for_operations_storage_startup(tmp_path
 
     assert response.status_code == 200
     assert service.calls
-    with sqlite3.connect(config.metrics_path) as connection:
-        assert connection.execute("SELECT SUM(used) FROM daily_asks").fetchone() == (1,)
+    assert operation_rows(config, "SELECT SUM(used) FROM {schema}.daily_asks") == [(1,)]
 
 
 async def test_repeated_lifespan_resets_metrics_shutdown_and_reports_worker_death(tmp_path):
     config = configuration(tmp_path)
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=FakeService(),
         settings=config,
@@ -496,14 +504,19 @@ def test_locked_allowance_storage_fails_closed_and_can_recover(tmp_path):
     Operations(config).reserve_ask("alice")
     service = FakeService()
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=service,
         settings=config,
     )
     with TestClient(app, base_url=ORIGIN) as client:
-        with sqlite3.connect(config.metrics_path) as blocker:
-            blocker.execute("BEGIN IMMEDIATE")
+        identity = hashlib.sha256(b"alice").hexdigest()
+        with psycopg.connect(config.database_url) as blocker:
+            blocker.execute(
+                f"SELECT used FROM {config.operations_schema}.daily_asks "
+                "WHERE principal=%s FOR UPDATE",
+                (identity,),
+            )
             response = client.post("/api/ask", json={"question": "blocked"}, headers=headers())
             assert response.status_code == 503
             assert response.json()["detail"]["code"] == "quota_unavailable"
@@ -653,7 +666,7 @@ def test_persistent_bounded_metrics_and_structured_logs_do_not_capture_content(t
 
     service.answer = answer
     app = create_app(
-        tmp_path / "corpus.sqlite", index=FakeIndex(), service=service, settings=config
+        tmp_path / "corpus.postgres", index=FakeIndex(), service=service, settings=config
     )
     with caplog.at_level(logging.INFO, logger="paper_lens"):
         with TestClient(app, base_url=ORIGIN) as client:
@@ -680,9 +693,22 @@ def test_persistent_bounded_metrics_and_structured_logs_do_not_capture_content(t
                     data = json.loads(record.message)
                     assert "event" in data
                     assert secret not in record.message and ALICE not in record.message
-    with sqlite3.connect(config.metrics_path) as connection:
-        connection.row_factory = sqlite3.Row
-        rows = [dict(row) for row in connection.execute("SELECT * FROM requests")]
+    columns = [
+        "id",
+        "at",
+        "request_id",
+        "route",
+        "principal",
+        "status",
+        "elapsed_ms",
+        "input_tokens",
+        "output_tokens",
+        "unknown_usage_calls",
+    ]
+    rows = [
+        dict(zip(columns, row, strict=True))
+        for row in operation_rows(config, "SELECT * FROM {schema}.requests ORDER BY id")
+    ]
     assert len(rows) == 3
     assert [(row["input_tokens"], row["output_tokens"]) for row in rows] == [
         (12, 7),
@@ -717,7 +743,7 @@ def test_outer_timeout_preserves_prior_reported_usage_and_unknown_attempts(
 
     config = configuration(tmp_path, answer_timeout=0.02)
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=PreviouslyObserved(),
         settings=config,
@@ -729,11 +755,11 @@ def test_outer_timeout_preserves_prior_reported_usage_and_unknown_attempts(
                 == 504
             )
     assert audits[0] is not audits[1]
-    with sqlite3.connect(config.metrics_path) as connection:
-        rows = connection.execute(
-            "SELECT status,input_tokens,output_tokens,unknown_usage_calls FROM requests "
-            "WHERE route='/api/ask' ORDER BY id"
-        ).fetchall()
+    rows = operation_rows(
+        config,
+        "SELECT status,input_tokens,output_tokens,unknown_usage_calls "
+        "FROM {schema}.requests WHERE route='/api/ask' ORDER BY id",
+    )
     assert rows == [(504, 12, 3, unknown), (504, 12, 3, unknown)]
     assert "private-question" not in repr(rows)
 
@@ -755,7 +781,7 @@ def test_safe_transport_failures_keep_http_mapping_and_prior_usage(tmp_path, err
     config = configuration(tmp_path)
     with TestClient(
         create_app(
-            tmp_path / "corpus.sqlite",
+            tmp_path / "corpus.postgres",
             index=FakeIndex(),
             service=Failed(),
             settings=config,
@@ -766,11 +792,11 @@ def test_safe_transport_failures_keep_http_mapping_and_prior_usage(tmp_path, err
             client.post("/api/ask", json={"question": "q"}, headers=headers()).status_code
             == expected
         )
-    with sqlite3.connect(config.metrics_path) as connection:
-        assert connection.execute(
-            "SELECT input_tokens,output_tokens,unknown_usage_calls FROM requests "
-            "WHERE route='/api/ask'"
-        ).fetchone() == (10, 4, 1)
+    assert operation_rows(
+        config,
+        "SELECT input_tokens,output_tokens,unknown_usage_calls "
+        "FROM {schema}.requests WHERE route='/api/ask'",
+    ) == [(10, 4, 1)]
 
 
 async def test_caller_cancellation_propagates_and_records_prior_usage(tmp_path):
@@ -789,7 +815,7 @@ async def test_caller_cancellation_propagates_and_records_prior_usage(tmp_path):
 
     config = configuration(tmp_path)
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=Cancelled(),
         settings=config,
@@ -805,11 +831,11 @@ async def test_caller_cancellation_propagates_and_records_prior_usage(tmp_path):
             request.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await request
-    with sqlite3.connect(config.metrics_path) as connection:
-        assert connection.execute(
-            "SELECT status,input_tokens,output_tokens,unknown_usage_calls FROM requests "
-            "WHERE route='/api/ask'"
-        ).fetchone() == (499, 5, 2, 1)
+    assert operation_rows(
+        config,
+        "SELECT status,input_tokens,output_tokens,unknown_usage_calls "
+        "FROM {schema}.requests WHERE route='/api/ask'",
+    ) == [(499, 5, 2, 1)]
 
 
 @pytest.mark.parametrize(
@@ -858,18 +884,17 @@ def test_unknown_usage_excludes_only_explicitly_undispatched_attempts(call, expe
     assert unknown_usage_calls(ledger) == expected
 
 
-async def test_usage_metric_schema_migrates_existing_rows_without_inventing_call_ledgers(tmp_path):
+async def test_usage_metrics_preserve_existing_rows_without_inventing_call_ledgers(tmp_path):
     config = configuration(tmp_path)
-    with sqlite3.connect(config.metrics_path) as connection:
-        connection.execute(
-            "CREATE TABLE requests (id INTEGER PRIMARY KEY, at REAL, request_id TEXT, route TEXT, "
-            "principal TEXT, status INTEGER, elapsed_ms REAL,"
-            "input_tokens INTEGER,output_tokens INTEGER)"
-        )
-        connection.execute(
-            "INSERT INTO requests VALUES(1,0,'old-request','/api/ask','hashed',200,1,10,4)"
-        )
     metrics = Metrics(config)
+    connection = metrics._initialize()
+    connection.close()
+    with psycopg.connect(config.database_url) as connection:
+        connection.execute(
+            f"INSERT INTO {config.operations_schema}.requests "
+            "(at,request_id,route,principal,status,elapsed_ms,input_tokens,output_tokens,"
+            "unknown_usage_calls) VALUES(0,'old-request','/api/ask','hashed',200,1,10,4,NULL)"
+        )
     metrics.start()
     await metrics.close()
     group = metrics.snapshot()["groups"][0]
@@ -881,12 +906,14 @@ async def test_metrics_initialization_recovers_from_concurrent_quota_database_lo
     config = configuration(tmp_path)
     Operations(config).reserve_ask("fixture")
     metrics = Metrics(config)
-    with sqlite3.connect(config.metrics_path) as reservation:
-        reservation.execute("BEGIN IMMEDIATE")
+    with psycopg.connect(config.database_url) as reservation:
+        reservation.execute(
+            f"LOCK TABLE {config.operations_schema}.operations_counters IN ACCESS EXCLUSIVE MODE"
+        )
         metrics.start()
         metrics.record((0, "fixture", "/api/search", "hashed", 200, 1, None, None, 0))
         await asyncio.sleep(0.2)
-        reservation.rollback()
+        reservation.commit()
     await metrics.close()
     snapshot = metrics.snapshot()
     assert snapshot["storage_failed"] is False
@@ -897,13 +924,15 @@ async def test_metric_queue_drop_counter_is_durable_across_restart(tmp_path):
     config = configuration(tmp_path, metrics_queue=1)
     Operations(config).reserve_ask("fixture")
     metrics = Metrics(config)
-    with sqlite3.connect(config.metrics_path) as blocker:
-        blocker.execute("BEGIN EXCLUSIVE")
+    with psycopg.connect(config.database_url) as blocker:
+        blocker.execute(
+            f"LOCK TABLE {config.operations_schema}.operations_counters IN ACCESS EXCLUSIVE MODE"
+        )
         metrics.start()
         metrics.record((0, "kept", "/api/search", "hashed", 200, 1, None, None, 0))
         metrics.record((0, "dropped", "/api/search", "hashed", 200, 1, None, None, 0))
         assert metrics.dropped == 1
-        blocker.rollback()
+        blocker.commit()
     await metrics.close()
 
     restarted = Metrics(config).snapshot()
@@ -919,15 +948,15 @@ async def test_metric_storage_write_failure_is_durable_and_writer_recovers(tmp_p
     metrics.record((0, "before", "/api/search", "hashed", 200, 1, None, None, 0))
     await asyncio.to_thread(metrics.items.join)
 
-    with sqlite3.connect(config.metrics_path, timeout=1) as blocker:
-        blocker.execute("BEGIN IMMEDIATE")
+    with psycopg.connect(config.database_url) as blocker:
+        blocker.execute(f"LOCK TABLE {config.operations_schema}.requests IN ACCESS EXCLUSIVE MODE")
         metrics.record((0, "lost", "/api/search", "hashed", 500, 1, None, None, 0))
         for _ in range(100):
             if metrics.storage_write_failures:
                 break
             await asyncio.sleep(0.01)
         assert metrics.storage_write_failures == 1
-        blocker.rollback()
+        blocker.commit()
 
     for _ in range(100):
         if Metrics(config).snapshot()["storage_write_failures"] == 1:
@@ -948,18 +977,19 @@ async def test_metric_storage_write_failure_is_durable_and_writer_recovers(tmp_p
 
 def test_api_metrics_exposes_durable_loss_counters_during_worker_startup(tmp_path, monkeypatch):
     config = configuration(tmp_path)
-    with sqlite3.connect(config.metrics_path) as connection:
-        connection.execute(
-            "CREATE TABLE operations_counters ("
-            "name TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value >= 0))"
-        )
-        connection.executemany(
-            "INSERT INTO operations_counters(name,value) VALUES(?,?)",
-            (
-                ("request_metrics_dropped", 7),
-                ("request_metrics_storage_write_failures", 3),
-            ),
-        )
+    initialized = Metrics(config)
+    connection = initialized._initialize()
+    connection.close()
+    with psycopg.connect(config.database_url) as connection:
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                f"INSERT INTO {config.operations_schema}.operations_counters(name,value) "
+                "VALUES(%s,%s) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+                (
+                    ("request_metrics_dropped", 7),
+                    ("request_metrics_storage_write_failures", 3),
+                ),
+            )
     initialize = Metrics._initialize
     initializing = threading.Event()
     release = threading.Event()
@@ -971,7 +1001,7 @@ def test_api_metrics_exposes_durable_loss_counters_during_worker_startup(tmp_pat
 
     monkeypatch.setattr(Metrics, "_initialize", delayed_initialize)
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=FakeService(),
         settings=config,
@@ -992,7 +1022,7 @@ def test_api_metrics_exposes_durable_loss_counters_during_worker_startup(tmp_pat
 def test_health_preserves_last_observation_when_retrieval_abstains_without_provider(tmp_path):
     service = FakeService()
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=service,
         settings=configuration(tmp_path),
@@ -1025,13 +1055,12 @@ def test_metric_overflow_is_nonblocking_and_storage_errors_do_not_break_api(tmp_
     metrics.record(("first",))
     metrics.record(("second",))
     assert metrics.dropped == 1
-    inaccessible = tmp_path / "directory"
-    inaccessible.mkdir()
+    unavailable = "postgresql://paper_lens:paper_lens@127.0.0.1:1/missing?connect_timeout=1"
     app = create_app(
-        tmp_path / "corpus.sqlite",
+        tmp_path / "corpus.postgres",
         index=FakeIndex(),
         service=FakeService(),
-        settings=configuration(tmp_path, metrics_path=inaccessible),
+        settings=Settings(database_url=unavailable, metrics_queue=1),
     )
     with TestClient(app, base_url=ORIGIN) as client:
         assert client.get("/api/stats", headers=headers()).status_code == 200
@@ -1044,12 +1073,10 @@ def test_metric_overflow_is_nonblocking_and_storage_errors_do_not_break_api(tmp_
 
 def test_process_boundary_rejects_second_owner_and_releases_lock(tmp_path):
     config = configuration(tmp_path)
-    database = tmp_path / "corpus.sqlite"
+    database = tmp_path / "corpus.postgres"
     first = create_app(database, index=FakeIndex(), service=FakeService(), settings=config)
     second = create_app(database, index=FakeIndex(), service=FakeService(), settings=config)
     with TestClient(first):
-        assert not database.with_name(database.name + ".service-lock").exists()
-        assert list(tmp_path.glob("operations.sqlite.*.service-lock"))
         with pytest.raises(RuntimeError, match="one Paper Lens"):
             with TestClient(second):
                 pass
@@ -1074,11 +1101,10 @@ def test_release_store_service_lock_is_stable_across_mutable_database_arguments(
     monkeypatch.setitem(sys.modules, "paper_lens.releases", module)
     monkeypatch.setenv("PAPER_LENS_RELEASES", str(tmp_path / "releases"))
     config = configuration(tmp_path)
-    first = create_app(tmp_path / "a.sqlite", service=FakeService(), settings=config)
-    second = create_app(tmp_path / "b.sqlite", service=FakeService(), settings=config)
+    first = create_app(tmp_path / "a.postgres", service=FakeService(), settings=config)
+    second = create_app(tmp_path / "b.postgres", service=FakeService(), settings=config)
     with TestClient(first):
         assert not (tmp_path / "releases").exists()
-        assert list(tmp_path.glob("operations.sqlite.*.service-lock"))
         with pytest.raises(RuntimeError, match="one Paper Lens"):
             with TestClient(second):
                 pass

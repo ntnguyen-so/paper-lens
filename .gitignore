@@ -12,9 +12,6 @@ data/index/
 data/metadata/
 data/releases/
 runtime/
-*.sqlite
-*.sqlite3
-*.sqlite3-*
 *.npy
 *.npz
 *.pdf

@@ -89,7 +89,7 @@ retrieved paper evidence. Conversation history is context, not a cited source.
 | BEIR | Its evaluation implementation separates retrieval from qrels-based NDCG, recall, precision and MAP; custom metrics include MRR. | Evaluate retrieval independently from the answer model and retain ranked results. |
 | QASPER | The dataset contains 5,049 questions over 1,585 NLP papers, supporting evidence and unanswerable annotations. | Use its evidence-first annotation approach and a small separate sanity benchmark where licensing/alignment permit. |
 | Docling | Its document model preserves hierarchy, reading order, provenance and layout where available. | Pilot it on difficult PDFs and retain page/section provenance rather than flattening every paper into unstructured text. |
-| SQLite FTS5 | It provides full-text search and a built-in BM25 ranking function. | Use an embedded lexical index before introducing a search service. |
+| PostgreSQL full-text search | It provides `tsvector`, GIN indexes and ranked lexical retrieval in the same durable database used by corpus metadata. | Use PostgreSQL lexical retrieval before introducing a separate search service. |
 | arXiv API and bulk-access policies | Metadata access, full-text use, redistribution and rate limits have different rules. | Track individual licenses and versions; keep downloads conservative and serve original links. |
 
 These are references for decisions, not a requirement to install every referenced
@@ -187,7 +187,7 @@ to another paper are distinguishable from the current paper's own findings.
 ```mermaid
 flowchart LR
     A[arXiv metadata and permitted PDFs] --> B[Download and parse CLI]
-    B --> C[SQLite metadata, chunks and FTS5]
+    B --> C[PostgreSQL metadata, chunks and GIN full-text index]
     B --> D[Versioned embedding matrix]
     Q[Question and optional filters] --> E[Lexical and dense retrieval]
     C --> E
@@ -206,7 +206,7 @@ flowchart LR
 | --- | --- | --- |
 | Application | Python, FastAPI, Pydantic | One typed service for API and UI assets |
 | UI | Small HTML/CSS/JavaScript client | Source inspection and streaming without a second application stack |
-| Metadata and lexical retrieval | SQLite + FTS5 BM25 | Embedded, inspectable and sufficient for this scale |
+| Metadata and lexical retrieval | PostgreSQL `tsvector` + GIN + `ts_rank_cd` | Durable, inspectable and sufficient for this scale |
 | Dense retrieval | Sentence Transformers + normalized NumPy matrix | Exact-search baseline with no vector service |
 | Initial embedding candidate | BAAI/bge-small-en-v1.5 | Small English model; pin its revision and test it on this corpus |
 | Reranker candidate | Small Sentence Transformers cross-encoder | Bound the candidate count and measure CPU performance |
@@ -558,8 +558,8 @@ documentation inform this plan; they do not validate this application's quality.
    the card lists CC BY 4.0 and describes annotation limitations.
 7. [Docling document model](https://docling-project.github.io/docling/concepts/docling_document/):
    hierarchy, reading order and provenance.
-8. [SQLite FTS5](https://www.sqlite.org/fts5.html):
-   embedded lexical search and BM25 ranking.
+8. [PostgreSQL text search](https://www.postgresql.org/docs/current/textsearch.html):
+   `tsvector`, GIN indexing and ranked lexical retrieval.
 9. [Ragas metric documentation](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/):
    context precision/recall, faithfulness and factual-correctness scoring.
    LLM-based scores require additional calls and human calibration.
