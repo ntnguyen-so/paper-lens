@@ -966,16 +966,81 @@ async def test_repeated_invalid_review_fails_closed_after_one_repair(source):
     result = await AnswerService(Index(), Provider()).answer("What was the test accuracy?")
     assert result.answer.status == "insufficient_evidence"
     assert result.answer.short_answer == "unanswerable"
-    assert result.receipt["review"]["decision"] == "review_failed"
+    assert result.receipt["review"]["decision"] == "insufficient_evidence"
+    assert result.receipt["review"]["validation_status"] == "failed"
     assert result.receipt["review"]["error_code"] == "invalid_review"
     assert result.receipt["review"]["repair_attempted"] is True
+    assert result.receipt["review"]["call_budget"] == {
+        "used": 3,
+        "limit": 4,
+        "exhausted": False,
+    }
     assert result.receipt["grounding"]["quotes_checked"] == 0
-    assert result.receipt["citation_validation"] == "review_failed_no_answer_claims_emitted"
+    assert (
+        result.receipt["citation_validation"]
+        == "invalid_review_fail_closed_no_answer_claims_emitted"
+    )
     assert [item["phase"] for item in result.receipt["calls"]] == [
         "answer",
         "review",
         "review_repair",
     ]
+
+
+async def test_invalid_review_at_call_budget_is_an_accounted_abstention(source):
+    from paper_lens.quality import classify_quality_case
+
+    class Index:
+        def retrieve(self, *_args, **_kwargs):
+            return RetrievalResult(hits=[source])
+
+    class Provider:
+        async def generate(self, request):
+            payload = json.loads(request.user)
+            if request.system == REVIEW_SYSTEM:
+                value = draft(source.chunk.text, citation="other")
+                parsed = review_payload(value.model_dump())
+            elif "history" in payload:
+                parsed = {"query": "What was the test accuracy?"}
+            else:
+                parsed = generation(draft(source.chunk.text).model_dump())
+            return SimpleNamespace(parsed=parsed, receipt={})
+
+    result = await AnswerService(Index(), Provider()).answer(
+        "What was the test accuracy?",
+        history=[{"role": "user", "content": "Earlier context."}],
+    )
+
+    assert result.answer.status == "insufficient_evidence"
+    assert result.answer.short_answer == "unanswerable"
+    assert result.receipt["review"]["decision"] == "insufficient_evidence"
+    assert result.receipt["review"]["validation_status"] == "failed"
+    assert result.receipt["review"]["error_code"] == "invalid_review"
+    assert result.receipt["review"]["call_budget"] == {
+        "used": 4,
+        "limit": 4,
+        "exhausted": True,
+    }
+    assert result.receipt["review"]["sufficiency"]["accepted"] is False
+    assert [item["phase"] for item in result.receipt["calls"]] == [
+        "rewrite",
+        "answer",
+        "review",
+        "review_repair",
+    ]
+    assert (
+        classify_quality_case(
+            {
+                "error": None,
+                "metrics": {"answerable": True},
+                "result": {
+                    "answer": result.answer.model_dump(),
+                    "receipt": result.receipt,
+                },
+            }
+        )
+        == "false_answer_or_over_abstention"
+    )
 
 
 async def test_malformed_generation_has_one_recorded_repair_not_an_unbounded_retry(source):
