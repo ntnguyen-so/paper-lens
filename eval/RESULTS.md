@@ -43,13 +43,14 @@ family-disjoint cohort that was unavailable during development.
 
 ### Production-candidate development evidence
 
-Commit `8527372` is the first current candidate for which Windows, Ubuntu,
-browser and Docker service-qualification jobs all passed in one
-[CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
-The deterministic suite recorded **585 passing tests** and the browser suite
+Commit `8234d5b` is the current operational candidate. Windows, Ubuntu, browser
+and Docker service-qualification jobs all passed in one
+[CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317).
+The deterministic suite recorded **601 passing tests** and the browser suite
 recorded **14 passing scenarios**.
 
-A fresh-output development run on that commit used the shipped configuration:
+A fresh-output development run on answer-path commit `8527372` used the shipped
+configuration:
 adaptive dense retrieval, `gpt-6.1-sol` answers, `claude-haiku-5.5` review, the
 four-call ceiling and the 110-second budget. All **20/20** cases completed with
 zero runtime errors, zero review failures and complete accounting for all 50
@@ -101,8 +102,8 @@ provider failures, quota accounting and restart persistence. The service test
 uses a synthetic lexical fixture and an unreachable provider; it makes no
 answer-quality claim.
 
-[Independent Windows and Linux CI](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291)
-passed against `8527372`, including the browser suite and a fresh 61-check HTTPS
+[Independent Windows and Linux CI](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317)
+passed against `8234d5b`, including the browser suite and a fresh 61-check HTTPS
 container qualification. Historical retained CI and service artifacts remain
 under `eval/results`.
 

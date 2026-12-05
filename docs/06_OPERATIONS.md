@@ -33,11 +33,20 @@ These are operational signals, not estimates of ROI, adoption or time saved.
 
 ## Current production candidate
 
-Commit `8527372` passed Windows, Ubuntu, browser and Docker qualification jobs in
-one [CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
+Commit `8234d5b` passed Windows, Ubuntu, browser and Docker qualification jobs in
+one [CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317).
 The Docker job rebuilt the image and reran the 61-check HTTPS qualification.
 This is operational evidence for that commit and image build; it does not prove
 live provider connectivity or semantic answer quality.
+
+Release-eligible local receipts tied to the same clean commit also passed the
+self-contained load gate and operations backup/restore drill. The load gate
+sent eight requests at twice configured admission capacity, observed only the
+designed four `429` and four `503` outcomes, reconciled every quota and metrics
+row, recorded zero telemetry loss and cleaned up its disposable TLS/provider
+workspace. The restore drill reproduced two quota rows, three durable telemetry
+counters and two request rows exactly. These are fixture-backed operational
+checks; target-hardware and real-provider qualification remain separate.
 
 The shipped configuration also completed a 20-case development run with zero
 runtime errors, 17 supported-complete answers, two correct abstentions and one

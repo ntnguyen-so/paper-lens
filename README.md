@@ -122,14 +122,21 @@ Paper Lens is public, runnable and release-engineered around a verified
 corpus releases, atomic activation and rollback, authentication, bounded
 admission, persistent quotas, restart recovery and sanitized metrics.
 
-Commit `8527372` passes Windows and Ubuntu regression jobs, browser checks and
+Commit `8234d5b` passes Windows and Ubuntu regression jobs, browser checks and
 the Docker service qualification in one
-[GitHub Actions run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
+[GitHub Actions run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317).
 This establishes a reproducible production candidate, not a production-quality
 answering claim. Public service qualification still requires service-owned
 provider credentials and a load receipt from the target hardware. Paid/live
 inference remains a separate opt-in probe. Answer quality still requires a new
 sealed cohort and independent expert review.
+
+On the clean candidate commit, the self-contained HTTPS load gate passed at
+twice configured admission capacity with exact quota/metrics reconciliation,
+zero telemetry loss and complete fixture cleanup. The operations database
+backup/restore drill also reproduced quota, telemetry and request rows exactly.
+These fixture-backed checks establish operational behavior, not real-provider
+capacity or answer quality.
 
 ## Evaluation
 
