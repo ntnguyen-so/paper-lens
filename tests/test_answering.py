@@ -559,7 +559,9 @@ async def test_partial_requested_fact_certificate_fails_closed(hit):
     )
     assert result.answer.status == "insufficient_evidence"
     assert result.answer.short_answer == "unanswerable"
-    assert result.receipt["review"]["decision"] == "review_failed"
+    assert result.receipt["review"]["decision"] == "insufficient_evidence"
+    assert result.receipt["review"]["validation_status"] == "failed"
+    assert result.receipt["review"]["sufficiency"]["accepted"] is False
     assert [call["phase"] for call in result.receipt["calls"]] == [
         "answer",
         "review",

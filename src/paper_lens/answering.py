@@ -723,7 +723,8 @@ class AnswerService:
                 witnesses = validate_grounding(draft, selected)
                 repair_attempted = any(item.get("phase") == "review_repair" for item in calls)
                 audit["review"] = {
-                    "decision": "review_failed",
+                    "decision": "insufficient_evidence",
+                    "validation_status": "failed",
                     "issues": [],
                     "sufficiency": {
                         "accepted": False,
@@ -733,6 +734,11 @@ class AnswerService:
                     },
                     "error_code": error.code,
                     "repair_attempted": repair_attempted,
+                    "call_budget": {
+                        "used": len(calls),
+                        "limit": SHIPPED_DEFAULTS.max_inference_calls,
+                        "exhausted": len(calls) >= SHIPPED_DEFAULTS.max_inference_calls,
+                    },
                     "requested_model": self.review_model,
                     "independence": "Model review is fallible; original human benchmark labels "
                     "are independent of this reviewer.",
@@ -780,7 +786,7 @@ class AnswerService:
                 "citation_validation": (
                     "exact_source_witnesses_plus_model_review"
                     if review_completed
-                    else "review_failed_no_answer_claims_emitted"
+                    else "invalid_review_fail_closed_no_answer_claims_emitted"
                     if self.review
                     else "exact_source_witnesses_only"
                 ),
