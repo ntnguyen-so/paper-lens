@@ -18,7 +18,8 @@ from .evaluation import RunWriter, error_record, source_hashes
 from .grounding import canonical_source_quote
 from .inference.contracts import InferenceError, InferenceRequest, canonical, strict_json
 from .models import AnswerResult, Chunk
-from .retrieval import corpus_signature
+from .quality import _verify_deployed_frozen_artifact
+from .retrieval import connect, corpus_signature, snapshot_path
 
 CAVEAT = (
     "Fallible AI proxy grounded in original human references; NOT human expert review. "
@@ -85,22 +86,80 @@ def recorded_inputs(run: Path, cases_path: Path) -> tuple[dict, list[dict], dict
     rows = read_rows(run / "results.jsonl")
     if len(rows) != len(declared) or {row["case_id"] for row in rows} != set(declared):
         raise ValueError("Recorded run has missing, duplicate or fabricated cases")
-    corpus = cases_path.with_name("corpus.jsonl")
     frozen = read_json(cases_path.with_name("manifest.json"))
-    expected = frozen["files"].get("corpus.jsonl")
-    if expected is None:
-        expected = read_json(cases_path.with_name("corpus-manifest.json"))["sha256"]
-    if sha256(corpus) != expected or manifest["corpus"]["export_sha256"] != expected:
-        raise ValueError("Frozen corpus hash mismatch")
-    chunks = {}
-    for document in read_rows(corpus):
-        for value in document["chunks"]:
-            chunk = Chunk.model_validate(value)
-            if chunk.id in chunks:
-                raise ValueError("Duplicate frozen chunk ID")
-            chunks[chunk.id] = chunk
-    if manifest["corpus"]["signature"] != corpus_signature([chunks[key] for key in sorted(chunks)]):
-        raise ValueError("Recorded corpus signature mismatch")
+    chunks: dict[str, Chunk] = {}
+    if deployed := frozen.get("verified_deployed_release"):
+        protocol = _verify_deployed_frozen_artifact(cases_path, frozen)
+        database_value = manifest.get("database")
+        if not isinstance(database_value, str) or not database_value:
+            raise ValueError("Recorded deployed run lacks its verified database path")
+        database = Path(database_value)
+        release_manifest = database.with_name("manifest.json")
+        vectors = snapshot_path(database)
+        expected_files = deployed["manifest"]["files"]
+        identity = {
+            key: deployed[key]
+            for key in (
+                "release_id",
+                "manifest_sha256",
+                "signature",
+                "database_sha256",
+                "vectors_sha256",
+                "papers",
+                "chunks",
+            )
+        }
+        if (
+            database.is_symlink()
+            or release_manifest.is_symlink()
+            or vectors.is_symlink()
+            or not database.is_file()
+            or not release_manifest.is_file()
+            or not vectors.is_file()
+            or sha256(database) != expected_files["corpus.sqlite"]["sha256"]
+            or database.stat().st_size != expected_files["corpus.sqlite"]["bytes"]
+            or sha256(release_manifest) != deployed["manifest_sha256"]
+            or read_json(release_manifest) != deployed["manifest"]
+            or sha256(vectors) != expected_files["corpus.vectors.npz"]["sha256"]
+            or vectors.stat().st_size != expected_files["corpus.vectors.npz"]["bytes"]
+            or manifest.get("database_bytes") != expected_files["corpus.sqlite"]["bytes"]
+            or manifest.get("corpus") != identity
+            or protocol.get("corpus") != identity
+            or protocol.get("case_ids") != declared
+            or protocol.get("candidate_config", {}).get("case_ids") != declared
+            or manifest.get("protocol_sha256") != sha256(cases_path.with_name("protocol.json"))
+            or manifest.get("qualification_mode") != frozen.get("qualification_mode")
+            or manifest.get("release_eligible") is not frozen.get("release_eligible")
+            or manifest.get("annotation_receipt_sha256")
+            != sha256(cases_path.with_name("receipt.json"))
+        ):
+            raise ValueError("Recorded deployed corpus or protocol identity mismatch")
+        with connect(database) as database_connection:
+            chunks = {
+                key: Chunk.model_validate_json(payload)
+                for key, payload in database_connection.execute(
+                    "SELECT id,payload FROM chunks"
+                )
+            }
+        if len(chunks) != identity["chunks"]:
+            raise ValueError("Recorded deployed corpus chunk count mismatch")
+    else:
+        corpus = cases_path.with_name("corpus.jsonl")
+        expected = frozen["files"].get("corpus.jsonl")
+        if expected is None:
+            expected = read_json(cases_path.with_name("corpus-manifest.json"))["sha256"]
+        if sha256(corpus) != expected or manifest["corpus"]["export_sha256"] != expected:
+            raise ValueError("Frozen corpus hash mismatch")
+        for document in read_rows(corpus):
+            for value in document["chunks"]:
+                chunk = Chunk.model_validate(value)
+                if chunk.id in chunks:
+                    raise ValueError("Duplicate frozen chunk ID")
+                chunks[chunk.id] = chunk
+        if manifest["corpus"]["signature"] != corpus_signature(
+            [chunks[key] for key in sorted(chunks)]
+        ):
+            raise ValueError("Recorded corpus signature mismatch")
     calls = read_rows(run / "calls.jsonl")
     projected = [{key: value for key, value in call.items() if key != "parsed"} for call in calls]
     if projected != [call for row in rows for call in row["calls"]]:

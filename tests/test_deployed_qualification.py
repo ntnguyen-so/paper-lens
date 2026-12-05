@@ -18,6 +18,7 @@ from paper_lens.deployed_qualification import (
 )
 from paper_lens.models import AnswerResult, Chunk, Paper
 from paper_lens.quality import verify_benchmark_corpus
+from paper_lens.quality_judge import recorded_inputs
 
 
 def report(*, qualification="complete", flags=None, pages=2):
@@ -739,6 +740,11 @@ async def test_ai_rehearsal_is_explicit_non_release_and_runs_without_human_claim
     assert summary["metadata"]["qualification_mode"] == "ai_rehearsal"
     assert summary["metadata"]["release_eligible"] is False
     assert "AI-only" in summary["caveat"]
+    judged_manifest, judged_rows, judged_cases = recorded_inputs(
+        run_output, frozen / "cases.jsonl"
+    )
+    assert judged_manifest["corpus"] == protocol["corpus"]
+    assert len(judged_rows) == len(judged_cases) == 1
 
 
 def test_quality_accepts_only_the_exact_verified_deployed_release(tmp_path):
