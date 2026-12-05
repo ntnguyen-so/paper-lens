@@ -1,10 +1,13 @@
 import hashlib
 import json
+import shutil
 import sqlite3
+from pathlib import Path
 
 import pytest
 
 import paper_lens.deployed_qualification as deployed
+import paper_lens.qualification as qualification
 import paper_lens.quality as quality
 from paper_lens.deployed_qualification import (
     ReleaseSource,
@@ -13,7 +16,7 @@ from paper_lens.deployed_qualification import (
     validate_case,
     verify_checksums,
 )
-from paper_lens.models import Chunk, Paper
+from paper_lens.models import AnswerResult, Chunk, Paper
 from paper_lens.quality import verify_benchmark_corpus
 
 
@@ -147,6 +150,8 @@ def write_frozen_metadata(root, cases, identity, release, protocol_extra=None):
         json.dumps(
             {
                 "files": {"cases.jsonl": sha256(cases)},
+                "qualification_mode": "human_release",
+                "release_eligible": True,
                 "verified_deployed_release": {
                     **identity,
                     "manifest": release.manifest,
@@ -161,10 +166,25 @@ def write_frozen_metadata(root, cases, identity, release, protocol_extra=None):
         "case_ids": case_ids,
         "candidate_config": {"case_ids": case_ids},
         "corpus": identity,
+        "qualification_mode": "human_release",
+        "release_eligible": True,
     }
     protocol.update(protocol_extra or {})
     protocol_path.write_text(json.dumps(protocol), encoding="utf-8")
-    files = (cases, manifest_path, protocol_path)
+    receipt_path = root / "receipt.json"
+    receipt_path.write_text(
+        json.dumps(
+            {
+                "qualification_mode": protocol["qualification_mode"],
+                "release_eligible": protocol["release_eligible"],
+                "actor_type": (
+                    "human" if protocol["qualification_mode"] == "human_release" else "ai"
+                ),
+            }
+        ),
+        encoding="utf-8",
+    )
+    files = (cases, manifest_path, protocol_path, receipt_path)
     (root / "checksums.json").write_text(
         json.dumps(
             {
@@ -181,6 +201,27 @@ def write_frozen_metadata(root, cases, identity, release, protocol_extra=None):
         encoding="utf-8",
     )
     return protocol_path
+
+
+def rehearsal_settings():
+    return {
+        "judge_model": "judge-model",
+        "confidence": 0.95,
+        "criteria": {
+            "negative_false_answers_max": 0,
+            "negative_false_answer_upper_max": 1.0,
+            "supported_positive_count_min": 0,
+            "positive_supported_coverage_min": 0.0,
+            "positive_supported_coverage_lower_min": 0.0,
+            "judge_supported_complete_precision_min": 0.0,
+            "judge_supported_complete_precision_lower_min": 0.0,
+            "source_completeness_min": 0.0,
+            "cited_evidence_recall_min": 0.0,
+            "error_rate_max": 1.0,
+            "actual_calls_per_case_max": 4,
+            "p95_seconds_max": 120.0,
+        },
+    }
 
 
 def test_prepare_is_reproducible_disjoint_and_contains_exact_source_packets(tmp_path):
@@ -335,6 +376,7 @@ def test_freeze_requires_an_adjudicator_distinct_from_both_annotators(tmp_path, 
                     "packet_sha256": sha256(packet_path),
                     "annotator": {
                         "id": identity,
+                        "actor_type": "human",
                         "expertise": "fixture",
                         "identity_verified_by_tool": False,
                     },
@@ -357,6 +399,7 @@ def test_freeze_requires_an_adjudicator_distinct_from_both_annotators(tmp_path, 
         "packet_sha256": sha256(packet_path),
         "adjudicator": {
             "id": "annotator-a",
+            "actor_type": "human",
             "expertise": "fixture",
             "identity_verified_by_tool": False,
         },
@@ -402,6 +445,300 @@ def test_freeze_requires_an_adjudicator_distinct_from_both_annotators(tmp_path, 
             output=tmp_path / "frozen",
         )
     assert not (tmp_path / "frozen").exists()
+
+
+async def test_ai_rehearsal_is_explicit_non_release_and_runs_without_human_claims(
+    tmp_path, monkeypatch
+):
+    release = build_release(tmp_path)
+    public = tmp_path / "public"
+    public.mkdir()
+    packet_root = tmp_path / "packet"
+    packet_manifest = prepare(
+        release=release,
+        public_root=public,
+        output=packet_root,
+        seed="ai-rehearsal",
+        counts={"answerable": 1, "table_numeric": 0, "unanswerable": 0},
+    )
+    packet_record = packet_manifest["packets"][0]
+    packet_path = packet_root / packet_record["path"]
+    packet = json.loads(packet_path.read_text("utf-8"))
+    chunk = next(
+        value for value in packet["chunks"] if value["id"] in packet["safe_evidence_chunk_ids"]
+    )
+    quote = chunk["text"][:40]
+    case = {
+        "case_type": "answerable",
+        "question": "What exact evidence does this rehearsal source paragraph contain?",
+        "answerable": True,
+        "reference_answers": ["It contains exact scientific evidence."],
+        "expected_points": ["The paragraph contains exact scientific evidence."],
+        "evidence": [{"chunk_id": chunk["id"], "quote": quote}],
+        "scope_review": {
+            "reviewed_chunk_ids": [chunk["id"]],
+            "reviewed_pages": [chunk["page_start"]],
+            "dependency_pages": [chunk["page_start"]],
+            "omitted_content_dependency": False,
+            "omitted_content_rationale": "The rehearsal question is limited to this quote.",
+        },
+    }
+    annotations = tmp_path / "annotations"
+    adjudications = tmp_path / "adjudications"
+    annotations.mkdir()
+    adjudications.mkdir()
+    annotation_paths = []
+    for number, identity in enumerate(("ai:annotator-a", "ai:annotator-b"), 1):
+        path = annotations / f"{number}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "packet_id": packet["packet_id"],
+                    "packet_sha256": sha256(packet_path),
+                    "annotator": {
+                        "id": identity,
+                        "actor_type": "ai",
+                        "expertise": "AI rehearsal fixture",
+                        "identity_verified_by_tool": False,
+                    },
+                    "completed_at": "2026-12-05T10:00:00Z",
+                    "independent_of_other_primary_annotation": True,
+                    "attestation": {
+                        "paper_lens_answers_used": False,
+                        "answering_system_output_used": False,
+                        "only_packet_and_original_pdf_used": True,
+                    },
+                    "case": case,
+                }
+            ),
+            encoding="utf-8",
+        )
+        annotation_paths.append(path)
+    adjudication_path = adjudications / "one.json"
+    adjudication = {
+        "packet_id": packet["packet_id"],
+        "packet_sha256": sha256(packet_path),
+        "adjudicator": {
+            "id": "ai:adjudicator-c",
+            "actor_type": "ai",
+            "expertise": "AI rehearsal fixture",
+            "identity_verified_by_tool": False,
+        },
+        "completed_at": "2026-12-05T11:00:00Z",
+        "annotation_sha256": [sha256(path) for path in annotation_paths],
+        "decision": "resolved",
+        "rationale": "AI-only source-bound rehearsal resolution.",
+        "attestation": {
+            "paper_lens_answers_used": False,
+            "answering_system_output_used": False,
+            "source_packet_rechecked": True,
+            "independent_adjudication": True,
+        },
+        "final_case": case,
+    }
+    adjudication_path.write_text(json.dumps(adjudication), encoding="utf-8")
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps(rehearsal_settings()), encoding="utf-8")
+    monkeypatch.setattr(deployed, "_release_source", lambda *_: release)
+    monkeypatch.setattr(
+        deployed,
+        "_git_state",
+        lambda _: {"commit": "abc", "tree": "def", "clean": True, "status": []},
+    )
+    with pytest.raises(ValueError, match="all three actors.*human"):
+        deployed.freeze(
+            packet_root=packet_root,
+            annotations=annotations,
+            adjudications=adjudications,
+            protocol_settings=settings,
+            repository=tmp_path,
+            output=tmp_path / "production",
+        )
+    frozen = tmp_path / "ai-frozen"
+    manifest = deployed.freeze(
+        packet_root=packet_root,
+        annotations=annotations,
+        adjudications=adjudications,
+        protocol_settings=settings,
+        repository=tmp_path,
+        output=frozen,
+        allow_ai_non_release=True,
+    )
+    assert manifest["qualification_mode"] == "ai_rehearsal"
+    assert manifest["release_eligible"] is False
+    assert manifest["counts"] == {
+        "answerable": 1,
+        "unanswerable": 0,
+        "table_numeric": 0,
+    }
+    assert verify_checksums(frozen)["files"]["receipt.json"]["sha256"]
+    protocol = json.loads((frozen / "protocol.json").read_text("utf-8"))
+    receipt = json.loads((frozen / "receipt.json").read_text("utf-8"))
+    case_row = json.loads((frozen / "cases.jsonl").read_text("utf-8"))
+    assert protocol["qualification_mode"] == receipt["qualification_mode"] == "ai_rehearsal"
+    assert protocol["release_eligible"] is receipt["release_eligible"] is False
+    assert case_row["annotation"]["reviewed_by_human"] is False
+    assert case_row["dataset"] == "deployed_ai_rehearsal_v1"
+    assert {actor["actor_type"] for actor in case_row["provenance"]["actors"]} == {"ai"}
+    verified = deployed.verify_frozen_artifact(frozen)
+    assert verified["qualification_mode"] == "ai_rehearsal"
+    assert verified["release_eligible"] is False
+
+    run_path = tmp_path / "sentinel-run"
+    judge_path = tmp_path / "sentinel-judge"
+    run_path.mkdir()
+    judge_path.mkdir()
+    for directory, names in (
+        (run_path, ("manifest.json", "results.jsonl", "calls.jsonl", "summary.json")),
+        (judge_path, ("manifest.json", "results.jsonl", "summary.json")),
+    ):
+        for name in names:
+            (directory / name).write_text("sentinel: must not be accessed\n", encoding="utf-8")
+    accessed = []
+    sentinel_access = []
+    original_read_json = qualification.read_json
+    original_sha256 = qualification.sha256
+    original_is_file = Path.is_file
+    original_read_text = Path.read_text
+    original_open = Path.open
+
+    def is_sentinel(path):
+        resolved = path.resolve()
+        return resolved.is_relative_to(run_path) or resolved.is_relative_to(judge_path)
+
+    def tracked_read_json(path):
+        accessed.append(("read", Path(path).resolve()))
+        return original_read_json(path)
+
+    def tracked_sha256(path):
+        accessed.append(("hash", Path(path).resolve()))
+        return original_sha256(path)
+
+    def tracked_is_file(path):
+        if is_sentinel(path):
+            sentinel_access.append(("is_file", path.resolve()))
+        return original_is_file(path)
+
+    def tracked_read_text(path, *args, **kwargs):
+        if is_sentinel(path):
+            sentinel_access.append(("read_text", path.resolve()))
+        return original_read_text(path, *args, **kwargs)
+
+    def tracked_open(path, *args, **kwargs):
+        if is_sentinel(path):
+            sentinel_access.append(("open", path.resolve()))
+        return original_open(path, *args, **kwargs)
+
+    with monkeypatch.context() as access_patch:
+        access_patch.setattr(qualification, "read_json", tracked_read_json)
+        access_patch.setattr(qualification, "sha256", tracked_sha256)
+        access_patch.setattr(Path, "is_file", tracked_is_file)
+        access_patch.setattr(Path, "read_text", tracked_read_text)
+        access_patch.setattr(Path, "open", tracked_open)
+        access_patch.setattr(
+            qualification,
+            "recorded_inputs",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(
+                AssertionError("Non-release qualification must not read run artifacts")
+            ),
+        )
+        report = qualification.qualify(
+            run_path,
+            judge_path,
+            frozen / "cases.jsonl",
+            frozen / "protocol.json",
+        )
+    assert report["qualified"] is False
+    assert report["qualification_mode"] == "ai_rehearsal"
+    assert report["release_eligible"] is False
+    assert "never eligible" in report["criteria"][0]["reason"]
+    assert accessed
+    assert all(
+        not path.is_relative_to(run_path) and not path.is_relative_to(judge_path)
+        for _operation, path in accessed
+    )
+    assert sentinel_access == []
+    assert report["input_sha256"] == {
+        str(frozen / "protocol.json"): sha256(frozen / "protocol.json")
+    }
+    assert report["protocol_identity"]["qualification_mode"] == "ai_rehearsal"
+
+    relabeled = tmp_path / "relabeled-copy"
+    shutil.copytree(frozen, relabeled)
+    for name in ("manifest.json", "protocol.json", "receipt.json"):
+        path = relabeled / name
+        value = json.loads(path.read_text("utf-8"))
+        value["qualification_mode"] = "human_release"
+        value["release_eligible"] = True
+        if name == "manifest.json":
+            value["phase"] = "frozen_deployed_expert_cohort"
+        if name == "receipt.json":
+            value["actor_type"] = "human"
+        path.write_text(json.dumps(value), encoding="utf-8")
+    retained = [
+        relabeled / name
+        for name in ("cases.jsonl", "manifest.json", "protocol.json", "receipt.json")
+    ]
+    (relabeled / "checksums.json").write_text(
+        json.dumps(deployed._checksums(relabeled, retained)),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="case provenance contradicts"):
+        deployed.verify_frozen_artifact(relabeled)
+
+    class FakeIndex:
+        def __init__(self, _database):
+            pass
+
+        def get_chunk(self, _chunk_id):
+            return None
+
+        def close(self):
+            pass
+
+    class FakeProvider:
+        async def close(self):
+            pass
+
+    class FakeAnswerService:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        async def answer(self, question, paper_ids=None):
+            return AnswerResult.model_validate(
+                {
+                    "answer": {
+                        "status": "insufficient_evidence",
+                        "claims": [],
+                        "missing_evidence": "AI rehearsal fixture.",
+                        "short_answer": "",
+                    },
+                    "sources": [],
+                    "query": question,
+                    "resolved_query": question,
+                    "timings": {},
+                    "receipt": {"review": {"decision": "approved"}},
+                }
+            )
+
+    monkeypatch.setattr(quality, "RetrievalIndex", FakeIndex)
+    monkeypatch.setattr(quality, "LazyCopilotProvider", FakeProvider)
+    monkeypatch.setattr(quality, "AnswerService", FakeAnswerService)
+    run_output = tmp_path / "ai-run"
+    summary = await quality.run(
+        database=release.database,
+        cases_path=frozen / "cases.jsonl",
+        output=run_output,
+        pipeline="adaptive",
+        split="test",
+        model=quality.SHIPPED_DEFAULTS.model,
+        review_model=quality.SHIPPED_DEFAULTS.review_model,
+        enable_live=True,
+        protocol_path=frozen / "protocol.json",
+    )
+    assert summary["metadata"]["qualification_mode"] == "ai_rehearsal"
+    assert summary["metadata"]["release_eligible"] is False
+    assert "AI-only" in summary["caveat"]
 
 
 def test_quality_accepts_only_the_exact_verified_deployed_release(tmp_path):

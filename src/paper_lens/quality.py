@@ -111,6 +111,7 @@ def _verify_deployed_frozen_artifact(cases: Path, manifest: dict[str, Any]) -> d
         raise ValueError("Frozen deployed cases differ from manifest.json")
     checksums_path = root / "checksums.json"
     protocol_path = root / "protocol.json"
+    receipt_path = root / "receipt.json"
     if not checksums_path.is_file() or checksums_path.is_symlink():
         raise ValueError("Frozen deployed cohort checksums are absent or symlinked")
     checksums = json.loads(checksums_path.read_text("utf-8"))
@@ -126,6 +127,7 @@ def _verify_deployed_frozen_artifact(cases: Path, manifest: dict[str, Any]) -> d
         cases.name,
         "manifest.json",
         protocol_path.name,
+        receipt_path.name,
     }:
         raise ValueError("Frozen deployed cohort file set differs from checksums")
     for relative, record in expected.items():
@@ -138,8 +140,22 @@ def _verify_deployed_frozen_artifact(cases: Path, manifest: dict[str, Any]) -> d
         ):
             raise ValueError(f"Frozen deployed cohort checksum mismatch: {relative}")
     protocol = json.loads(protocol_path.read_text("utf-8"))
+    receipt = json.loads(receipt_path.read_text("utf-8"))
     if protocol.get("cases_sha256") != cases_digest:
         raise ValueError("Frozen deployed protocol does not bind cases.jsonl")
+    qualification_mode = manifest.get("qualification_mode", "human_release")
+    release_eligible = manifest.get("release_eligible", True)
+    if (
+        qualification_mode not in {"human_release", "ai_rehearsal"}
+        or type(release_eligible) is not bool
+        or release_eligible != (qualification_mode == "human_release")
+        or protocol.get("qualification_mode", "human_release") != qualification_mode
+        or protocol.get("release_eligible", True) is not release_eligible
+        or receipt.get("qualification_mode") != qualification_mode
+        or receipt.get("release_eligible") is not release_eligible
+        or receipt.get("actor_type") != ("human" if qualification_mode == "human_release" else "ai")
+    ):
+        raise ValueError("Frozen deployed qualification provenance is inconsistent")
     return protocol
 
 
@@ -707,8 +723,10 @@ async def run(
         cases = cases[:count]
     corpus = verify_benchmark_corpus(database, cases_path)
     frozen_manifest = json.loads(cases_path.with_name("manifest.json").read_text("utf-8"))
+    deployed_receipt = None
     if frozen_manifest.get("verified_deployed_release"):
         protocol_path = _bind_deployed_protocol(cases_path, protocol_path)
+        deployed_receipt = json.loads(cases_path.with_name("receipt.json").read_text("utf-8"))
     metadata = provenance(
         database,
         cases_path,
@@ -727,6 +745,10 @@ async def run(
     metadata["sources"] = source_hashes()
     metadata["protocol_sha256"] = sha256(protocol_path) if protocol_path else None
     metadata["corpus"] = corpus
+    if deployed_receipt is not None:
+        metadata["qualification_mode"] = deployed_receipt["qualification_mode"]
+        metadata["release_eligible"] = deployed_receipt["release_eligible"]
+        metadata["annotation_receipt_sha256"] = sha256(cases_path.with_name("receipt.json"))
     writer, rows = RunWriter(output, metadata), []
     index, owned = RetrievalIndex(database), LazyCopilotProvider()
     with (output / "calls.jsonl").open("x", encoding="utf-8") as call_stream:
@@ -803,7 +825,10 @@ async def run(
         },
         "metadata": metadata,
         "caveat": (
-            "The deployed_expert_v1 workflow records source-only annotation and independent "
+            "This is an AI-only deployed-corpus rehearsal with no human expert review and "
+            "is never release-eligible. "
+            if any(case.dataset == "deployed_ai_rehearsal_v1" for case in cases)
+            else "The deployed_expert_v1 workflow records source-only annotation and independent "
             "adjudication claims, but local identity strings are not authenticated. "
             if any(case.dataset == "deployed_expert_v1" for case in cases)
             else "Public human labels, not new expert review. Programmatically paired QASPER "

@@ -51,6 +51,8 @@ class Protocol(BaseModel):
     version: Literal[1]
     split: Literal["test"]
     cohort: Literal["main", "pairs"]
+    qualification_mode: Literal["human_release", "ai_rehearsal"] = "human_release"
+    release_eligible: bool = True
     frozen_utc: str
     implementation_commit: str = Field(min_length=1)
     cases_sha256: str = Field(min_length=64, max_length=64)
@@ -178,6 +180,8 @@ def _attempts(calls: list[dict], models: set[str]) -> dict:
 def _evaluate(
     run: Path, judge: Path, cases_path: Path, protocol: Protocol, protocol_digest: str
 ) -> dict:
+    if protocol.qualification_mode != "human_release" or not protocol.release_eligible:
+        raise ValueError("AI rehearsal protocols are never eligible for production qualification")
     manifest, rows, cases = recorded_inputs(run, cases_path)
     if manifest.get("protocol_sha256") != protocol_digest:
         raise ValueError("Candidate run did not pin this frozen protocol before execution")
@@ -445,9 +449,34 @@ def _evaluate(
 
 def qualify(run: Path, judge: Path, cases: Path, protocol_path: Path) -> dict:
     parity = check_production_parity(protocol_path)
+    protocol: Protocol | None = None
+    report: dict[str, Any]
     try:
         protocol = Protocol.model_validate(read_json(protocol_path))
-        report = _evaluate(run, judge, cases, protocol, sha256(protocol_path))
+        if protocol.qualification_mode != "human_release" or not protocol.release_eligible:
+            report = {
+                "qualified": False,
+                "criteria": [
+                    {
+                        "name": "integrity",
+                        "passed": False,
+                        "error": "NonReleaseProtocol",
+                        "reason": (
+                            "AI rehearsal protocols are never eligible for production qualification"
+                        ),
+                    }
+                ],
+            }
+            report["criteria"].extend(
+                {
+                    "name": name,
+                    "passed": False,
+                    "reason": "Not assessed: protocol is explicitly non-release",
+                }
+                for name in Criteria.model_fields
+            )
+        else:
+            report = _evaluate(run, judge, cases, protocol, sha256(protocol_path))
     except Exception as error:
         report = {
             "qualified": False,
@@ -464,6 +493,10 @@ def qualify(run: Path, judge: Path, cases: Path, protocol_path: Path) -> dict:
             {"name": name, "passed": False, "reason": "Not assessed: integrity failed"}
             for name in Criteria.model_fields
         )
+    report["qualification_mode"] = (
+        protocol.qualification_mode if protocol is not None else "invalid"
+    )
+    report["release_eligible"] = protocol.release_eligible if protocol is not None else False
     report["production_parity"] = parity
     report["criteria"].append(
         {
@@ -473,18 +506,36 @@ def qualify(run: Path, judge: Path, cases: Path, protocol_path: Path) -> dict:
         }
     )
     report["qualified"] = report["qualified"] and parity["matches"]
-    report["input_sha256"] = {
-        str(path): sha256(path)
-        for path in itertools.chain(
-            (protocol_path, cases),
-            (
-                run / name
-                for name in ("manifest.json", "results.jsonl", "calls.jsonl", "summary.json")
-            ),
-            (judge / name for name in ("manifest.json", "results.jsonl", "summary.json")),
+    if (
+        protocol is None
+        or not protocol.release_eligible
+        or (protocol.qualification_mode != "human_release")
+    ):
+        protocol_digest = (
+            sha256(protocol_path) if protocol is not None or protocol_path.is_file() else None
         )
-        if path.is_file()
-    }
+        report["input_sha256"] = (
+            {str(protocol_path): protocol_digest} if protocol_digest is not None else {}
+        )
+        report["protocol_identity"] = {
+            "path": str(protocol_path),
+            "sha256": protocol_digest,
+            "qualification_mode": report["qualification_mode"],
+            "release_eligible": report["release_eligible"],
+        }
+    else:
+        report["input_sha256"] = {
+            str(path): sha256(path)
+            for path in itertools.chain(
+                (protocol_path, cases),
+                (
+                    run / name
+                    for name in ("manifest.json", "results.jsonl", "calls.jsonl", "summary.json")
+                ),
+                (judge / name for name in ("manifest.json", "results.jsonl", "summary.json")),
+            )
+            if path.is_file()
+        }
     return report
 
 

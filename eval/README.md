@@ -56,7 +56,7 @@ uv run python tools\prepare-deployed-qualification.py prepare `
   --seed paper-lens-deployed-expert-v1 `
   --output C:\private\paper-lens-deployed-expert-v1
 
-# Auditable rehearsal only; it cannot freeze as a production cohort.
+# Small AI-only rehearsal packet.
 uv run python tools\prepare-deployed-qualification.py prepare `
   --releases data\releases --public-root eval `
   --seed paper-lens-deployed-expert-v1-rehearsal `
@@ -71,6 +71,9 @@ must bind both annotation hashes and adjudicate a final label. The tool records
 the supplied identities and expertise but does **not** authenticate them; this
 is explicit provenance, not fabricated expert sign-off. Paper Lens answers,
 review output and evaluation outcomes are forbidden authoring inputs.
+Every annotation and adjudication identity has an explicit `actor_type` of
+`human` or `ai`. Production freeze requires all three actors for every case to
+be `human`.
 
 After all 120 packets have two annotations and one adjudication, create a JSON
 settings file with `judge_model`, `confidence`, and every criterion required by
@@ -89,16 +92,43 @@ uv run python tools\prepare-deployed-qualification.py verify `
   --artifact C:\private\frozen-deployed-expert-v1
 ```
 
+For an AI-only rehearsal, set every actor to `"actor_type": "ai"` and use an
+identity beginning with `ai:`. Freeze the small packet only with the explicit
+non-release option:
+
+```powershell
+uv run python tools\prepare-deployed-qualification.py freeze `
+  --packet C:\private\paper-lens-deployed-expert-rehearsal `
+  --annotations C:\private\ai-annotations `
+  --adjudications C:\private\ai-adjudications `
+  --protocol-settings C:\private\protocol-settings.json `
+  --repository . --allow-ai-non-release `
+  --output C:\private\frozen-ai-rehearsal
+```
+
+AI rehearsal does not require the 120-case production size, but it requires all
+three actors to be explicitly AI. Its manifest, protocol and receipt record
+`qualification_mode: "ai_rehearsal"` and `release_eligible: false`; cases record
+`reviewed_by_human: false`. Production qualification rejects this protocol
+before reading run or judge artifacts, so rehearsal results cannot become a
+release pass through permissive thresholds or protocol substitution.
+Verification also derives eligibility from the cases and their three actor
+records, then cross-checks the manifest, protocol, receipt, hashes, datasets and
+case IDs. Rewriting a copied rehearsal's manifest and checksums cannot relabel
+its retained AI provenance as human release evidence.
+
 Freeze fails unless there are exactly 60 answerable cases (at least 20
 table/numeric) and 60 unanswerable cases, all source families are unique, public
 questions remain excluded, evidence is a literal substring of the named chunk,
 unanswerable reviewers covered every page and chunk, input hashes still match,
-the release is unchanged, and independent adjudication is complete. The frozen
-`cases.jsonl`, `manifest.json`, `protocol.json` and checksums are created only
-under the caller-specified output. The live evaluator verifies the exact
-release database/vector hashes rather than exporting or silently substituting a
-different corpus. Labels are never passed to `AnswerService`; only the frozen
-question and paper scope are used for a later candidate run.
+the release is unchanged, and independent adjudication is complete. These size
+and human-actor requirements apply to release-eligible production freeze. The
+frozen `cases.jsonl`, `manifest.json`, `protocol.json`, `receipt.json` and
+checksums are created only under the caller-specified output. The live evaluator
+verifies the exact release database/vector hashes rather than exporting or
+silently substituting a different corpus. Labels are never passed to
+`AnswerService`; only the frozen question and paper scope are used for a later
+candidate run.
 
 ## Fresh production-v4 cohort
 

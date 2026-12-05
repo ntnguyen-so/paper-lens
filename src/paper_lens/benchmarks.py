@@ -1106,12 +1106,22 @@ def load_human_cases(path: Path, split: str) -> list[HumanCase]:
     if len({case.id for case in cases}) != len(cases):
         raise ValueError("Duplicate human benchmark ID")
     derived = manifest_path.exists() and manifest.get("derived") is True
+    ai_rehearsal = (
+        manifest_path.exists()
+        and manifest.get("qualification_mode") == "ai_rehearsal"
+        and manifest.get("release_eligible") is False
+    )
     if any(
         not case.annotation.reviewed_by_human
         and not (
             derived
             and case.dataset == "qasper_pairs"
             and case.annotation.method == "programmatic_pairing_of_QASPER_human_answers"
+        )
+        and not (
+            ai_rehearsal
+            and case.dataset == "deployed_ai_rehearsal_v1"
+            and case.annotation.method == "ai_only_source_bound_rehearsal_with_ai_adjudication"
         )
         for case in cases
     ):

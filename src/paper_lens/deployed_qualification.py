@@ -391,6 +391,7 @@ def prepare(
         "packet_sha256": "<packet_sha256>",
         "annotator": {
             "id": "<stable local identity>",
+            "actor_type": "human",
             "expertise": "<relevant expertise>",
             "identity_verified_by_tool": False,
         },
@@ -422,6 +423,7 @@ def prepare(
         "packet_sha256": "<packet_sha256>",
         "adjudicator": {
             "id": "<identity distinct from both primary annotators>",
+            "actor_type": "human",
             "expertise": "<relevant expertise>",
             "identity_verified_by_tool": False,
         },
@@ -501,6 +503,183 @@ def verify_checksums(root: Path) -> dict[str, Any]:
     return checksums
 
 
+def verify_frozen_artifact(root: Path) -> dict[str, Any]:
+    root = root.resolve()
+    checksums = verify_checksums(root)
+    required = {"cases.jsonl", "manifest.json", "protocol.json", "receipt.json"}
+    if set(checksums["files"]) != required:
+        raise ValueError("Frozen cohort must contain cases, manifest, protocol and receipt")
+    manifest = _json(root / "manifest.json")
+    protocol = _json(root / "protocol.json")
+    receipt = _json(root / "receipt.json")
+    cases = [
+        json.loads(line) for line in (root / "cases.jsonl").read_text("utf-8").splitlines() if line
+    ]
+    mode = manifest.get("qualification_mode")
+    eligible = manifest.get("release_eligible")
+    if mode not in {"human_release", "ai_rehearsal"} or type(eligible) is not bool:
+        raise ValueError("Frozen cohort qualification mode is invalid")
+    expected_eligible = mode == "human_release"
+    expected_actor = "human" if expected_eligible else "ai"
+    expected_dataset = "deployed_expert_v1" if expected_eligible else "deployed_ai_rehearsal_v1"
+    expected_method = (
+        "two_independent_human_annotations_plus_human_adjudication"
+        if expected_eligible
+        else "ai_only_source_bound_rehearsal_with_ai_adjudication"
+    )
+    expected_phase = (
+        "frozen_deployed_expert_cohort" if expected_eligible else "frozen_deployed_ai_rehearsal"
+    )
+    if (
+        eligible is not expected_eligible
+        or manifest.get("phase") != expected_phase
+        or protocol.get("qualification_mode", "human_release") != mode
+        or protocol.get("release_eligible", True) is not eligible
+        or receipt.get("qualification_mode") != mode
+        or receipt.get("release_eligible") is not eligible
+        or receipt.get("actor_type") != expected_actor
+    ):
+        raise ValueError("Frozen cohort release eligibility provenance is inconsistent")
+    cases_path = root / "cases.jsonl"
+    cases_digest = sha256(cases_path)
+    case_ids = [case.get("id") for case in cases]
+    if (
+        not cases
+        or len(set(case_ids)) != len(case_ids)
+        or manifest.get("files", {}).get(cases_path.name) != cases_digest
+        or protocol.get("cases_sha256") != cases_digest
+        or protocol.get("case_ids") != case_ids
+        or protocol.get("candidate_config", {}).get("case_ids") != case_ids
+        or receipt.get("cases") != len(cases)
+    ):
+        raise ValueError("Frozen cohort cases are not consistently bound")
+    release = manifest.get("verified_deployed_release")
+    corpus = protocol.get("corpus")
+    if not isinstance(release, dict) or not isinstance(corpus, dict):
+        raise ValueError("Frozen cohort release identity is missing")
+    identity_keys = (
+        "release_id",
+        "manifest_sha256",
+        "signature",
+        "database_sha256",
+        "vectors_sha256",
+        "papers",
+        "chunks",
+    )
+    if (
+        {key: release.get(key) for key in identity_keys} != corpus
+        or release.get("manifest", {}).get("corpus_signature") != corpus.get("signature")
+        or release.get("manifest", {}).get("files", {}).get("corpus.sqlite", {}).get("sha256")
+        != corpus.get("database_sha256")
+        or release.get("manifest", {}).get("files", {}).get("corpus.vectors.npz", {}).get("sha256")
+        != corpus.get("vectors_sha256")
+    ):
+        raise ValueError("Frozen cohort release identity differs across artifacts")
+    actor_receipts = receipt.get("actors")
+    if not isinstance(actor_receipts, list):
+        raise ValueError("Frozen cohort actor receipt is missing")
+    receipt_by_packet = {
+        item.get("packet_id"): item.get("actors")
+        for item in actor_receipts
+        if isinstance(item, dict)
+    }
+    if len(receipt_by_packet) != len(actor_receipts):
+        raise ValueError("Frozen cohort actor receipt has duplicate packet IDs")
+    digest_pattern = re.compile(r"[a-f0-9]{64}")
+    answerable = 0
+    numeric = 0
+    families = []
+    for case in cases:
+        provenance = case.get("provenance")
+        annotation = case.get("annotation")
+        packet_id = case.get("original_id")
+        if (
+            not isinstance(provenance, dict)
+            or not isinstance(annotation, dict)
+            or case.get("id") != f"test-{packet_id}"
+            or case.get("dataset") != expected_dataset
+            or annotation.get("reviewed_by_human") is not expected_eligible
+            or annotation.get("method") != expected_method
+            or provenance.get("qualification_mode") != mode
+            or provenance.get("release_eligible") is not eligible
+            or provenance.get("identity_verified_by_tool") is not False
+            or provenance.get("paper_lens_answers_used") is not False
+        ):
+            raise ValueError("Frozen cohort case provenance contradicts qualification mode")
+        actors = provenance.get("actors")
+        if not isinstance(actors, list) or len(actors) != 3:
+            raise ValueError("Frozen cohort case must retain exactly three actors")
+        identities = [actor.get("id") for actor in actors if isinstance(actor, dict)]
+        roles = [actor.get("role") for actor in actors if isinstance(actor, dict)]
+        actor_types = [actor.get("actor_type") for actor in actors if isinstance(actor, dict)]
+        if (
+            len(identities) != 3
+            or len(set(identities)) != 3
+            or not all(isinstance(identity, str) and identity for identity in identities)
+            or roles.count("primary_annotator") != 2
+            or roles.count("adjudicator") != 1
+            or set(actor_types) != {expected_actor}
+            or any(
+                identity.casefold().startswith("ai:") != (expected_actor == "ai")
+                for identity in identities
+                if isinstance(identity, str)
+            )
+            or set(provenance.get("annotator_ids", []))
+            != {actor["id"] for actor in actors if actor.get("role") == "primary_annotator"}
+            or provenance.get("adjudicator_id")
+            != next(
+                (actor["id"] for actor in actors if actor.get("role") == "adjudicator"),
+                None,
+            )
+            or receipt_by_packet.get(packet_id) != actors
+        ):
+            raise ValueError("Frozen cohort actor identities or roles are inconsistent")
+        annotation_hashes = provenance.get("annotation_sha256")
+        if (
+            not digest_pattern.fullmatch(str(provenance.get("packet_sha256", "")))
+            or not isinstance(annotation_hashes, list)
+            or len(annotation_hashes) != 2
+            or not all(digest_pattern.fullmatch(str(value)) for value in annotation_hashes)
+            or not digest_pattern.fullmatch(str(provenance.get("adjudication_sha256", "")))
+        ):
+            raise ValueError("Frozen cohort annotation provenance hashes are invalid")
+        answerable += int(case.get("answerable") is True)
+        numeric += int(case.get("kind") == "numeric")
+        families.append(provenance.get("source_family"))
+    counts = {
+        "answerable": answerable,
+        "unanswerable": len(cases) - answerable,
+        "table_numeric": numeric,
+    }
+    if (
+        manifest.get("counts") != counts
+        or not all(isinstance(value, str) and value for value in families)
+        or len(set(families)) != len(families)
+        or manifest.get("family_disjoint") is not True
+        or manifest.get("public_family_overlap") != 0
+        or manifest.get("public_question_overlap") != 0
+    ):
+        raise ValueError("Frozen cohort manifest counts differ from cases")
+    if expected_eligible and (
+        counts != {"answerable": 60, "unanswerable": 60, "table_numeric": 20}
+    ):
+        raise ValueError("Release-eligible cohort does not satisfy production case quotas")
+    if receipt.get("input_sha256") != manifest.get("input_sha256") or not all(
+        digest_pattern.fullmatch(str(value))
+        for value in (receipt.get("input_sha256") or {}).values()
+    ):
+        raise ValueError("Frozen cohort input provenance hashes are inconsistent")
+    return {
+        "status": "verified",
+        "artifact": str(root),
+        "files": len(checksums["files"]),
+        "qualification_mode": mode,
+        "release_eligible": eligible,
+        "cases": len(cases),
+        "actor_type": expected_actor,
+    }
+
+
 def _time(value: Any) -> str:
     if not isinstance(value, str):
         raise ValueError("Completion time must be a timezone-qualified ISO-8601 string")
@@ -510,14 +689,22 @@ def _time(value: Any) -> str:
     return value
 
 
-def _identity(value: Any, role: str) -> str:
+def _actor(value: Any, role: str) -> tuple[str, str]:
     if not isinstance(value, dict) or not isinstance(value.get("id"), str):
         raise ValueError(f"{role} identity is missing")
-    if not value["id"].strip():
+    identity = value["id"].strip()
+    if not identity:
         raise ValueError(f"{role} identity is empty")
+    actor_type = value.get("actor_type")
+    if actor_type not in {"human", "ai"}:
+        raise ValueError(f"{role} actor_type must be human or ai")
+    if actor_type == "ai" and not identity.casefold().startswith("ai:"):
+        raise ValueError(f"{role} AI identity must use an explicit ai: prefix")
+    if actor_type == "human" and identity.casefold().startswith("ai:"):
+        raise ValueError(f"{role} human identity cannot use an ai: prefix")
     if value.get("identity_verified_by_tool") is not False:
-        raise ValueError("The workflow must not claim it authenticated human identities")
-    return value["id"].strip()
+        raise ValueError("The workflow must not claim it authenticated actor identities")
+    return identity, actor_type
 
 
 def _attestation(value: dict[str, Any], *, adjudication: bool = False) -> None:
@@ -682,6 +869,7 @@ def freeze(
     protocol_settings: Path,
     repository: Path,
     output: Path,
+    allow_ai_non_release: bool = False,
 ) -> dict[str, Any]:
     verify_checksums(packet_root)
     packet_manifest = _json(packet_root / "manifest.json")
@@ -696,6 +884,9 @@ def freeze(
     state = _git_state(repository.resolve())
     if not state["clean"]:
         raise RuntimeError("Final freeze requires a clean implementation tree")
+    qualification_mode = "ai_rehearsal" if allow_ai_non_release else "human_release"
+    release_eligible = not allow_ai_non_release
+    required_actor_type = "ai" if allow_ai_non_release else "human"
     packet_by_id = {
         record["packet_id"]: _json(packet_root / record["path"])
         for record in packet_manifest["packets"]
@@ -714,7 +905,7 @@ def freeze(
         if row.get("packet_sha256") != sha256(packet_path):
             raise ValueError("Annotation packet hash mismatch")
         _time(row.get("completed_at"))
-        _identity(row.get("annotator"), "Annotator")
+        _actor(row.get("annotator"), "Annotator")
         if row.get("independent_of_other_primary_annotation") is not True:
             raise ValueError("Primary annotation lacks independence attestation")
         _attestation(row.get("attestation", {}))
@@ -729,6 +920,7 @@ def freeze(
     if set(grouped) != set(packet_by_id) or set(adjudication_rows) != set(packet_by_id):
         raise ValueError("Every packet requires exactly two annotations and one adjudication")
     final_cases = []
+    actor_receipts = []
     input_hashes = {
         "packet_checksums": sha256(packet_root / "checksums.json"),
         "protocol_settings": sha256(protocol_settings),
@@ -737,7 +929,9 @@ def freeze(
         primary = grouped[packet_id]
         if len(primary) != 2:
             raise ValueError("Every packet requires exactly two primary annotations")
-        annotator_ids = [_identity(row["annotator"], "Annotator") for _, row in primary]
+        annotators = [_actor(row["annotator"], "Annotator") for _, row in primary]
+        annotator_ids = [identity for identity, _actor_type in annotators]
+        annotator_types = [actor_type for _identity, actor_type in annotators]
         if len(set(annotator_ids)) != 2:
             raise ValueError("Primary annotators must have distinct identities")
         annotation_hashes = {sha256(path) for path, _ in primary}
@@ -753,9 +947,14 @@ def freeze(
             or set(adjudication.get("annotation_sha256", [])) != annotation_hashes
         ):
             raise ValueError("Adjudication does not bind both exact primary submissions")
-        adjudicator_id = _identity(adjudication.get("adjudicator"), "Adjudicator")
+        adjudicator_id, adjudicator_type = _actor(adjudication.get("adjudicator"), "Adjudicator")
         if adjudicator_id in annotator_ids:
             raise ValueError("Adjudicator must be distinct from both primary annotators")
+        actor_types = [*annotator_types, adjudicator_type]
+        if set(actor_types) != {required_actor_type}:
+            if allow_ai_non_release:
+                raise ValueError("AI rehearsal requires all three actors to have actor_type ai")
+            raise ValueError("Production freeze requires all three actors to have actor_type human")
         _time(adjudication.get("completed_at"))
         _attestation(adjudication.get("attestation", {}), adjudication=True)
         if adjudication.get("decision") not in {
@@ -795,6 +994,17 @@ def freeze(
                 }
             )
         answerable = case["answerable"]
+        actor_records = [
+            {"role": "primary_annotator", "id": identity, "actor_type": actor_type}
+            for identity, actor_type in annotators
+        ] + [
+            {
+                "role": "adjudicator",
+                "id": adjudicator_id,
+                "actor_type": adjudicator_type,
+            }
+        ]
+        actor_receipts.append({"packet_id": packet_id, "actors": actor_records})
         final_cases.append(
             {
                 "id": f"test-{packet_id}",
@@ -813,10 +1023,16 @@ def freeze(
                 "expected_points": case["expected_points"],
                 "answerable": answerable,
                 "annotation": {
-                    "method": "two_independent_source_annotations_plus_distinct_adjudication",
-                    "reviewed_by_human": True,
+                    "method": (
+                        "two_independent_human_annotations_plus_human_adjudication"
+                        if release_eligible
+                        else "ai_only_source_bound_rehearsal_with_ai_adjudication"
+                    ),
+                    "reviewed_by_human": release_eligible,
                 },
-                "dataset": "deployed_expert_v1",
+                "dataset": (
+                    "deployed_expert_v1" if release_eligible else "deployed_ai_rehearsal_v1"
+                ),
                 "original_id": packet_id,
                 "original_split": "verified_deployed_release",
                 "answers": case["reference_answers"],
@@ -828,6 +1044,9 @@ def freeze(
                     "adjudication_sha256": sha256(adjudication_path),
                     "annotator_ids": annotator_ids,
                     "adjudicator_id": adjudicator_id,
+                    "actors": actor_records,
+                    "qualification_mode": qualification_mode,
+                    "release_eligible": release_eligible,
                     "identity_verified_by_tool": False,
                     "paper_lens_answers_used": False,
                     "scope_review": case["scope_review"],
@@ -841,11 +1060,14 @@ def freeze(
     kinds = Counter(case["kind"] for case in final_cases)
     if len(set(normalized)) != len(normalized) or len(set(families)) != len(families):
         raise ValueError("Final cohort has duplicate questions or source families")
-    if counts != Counter({True: 60, False: 60}) or kinds["numeric"] < 20:
-        raise ValueError(
-            "Production freeze requires 60 answerable, including at least 20 table/numeric, "
-            "and 60 unanswerable family-disjoint cases"
-        )
+    if release_eligible:
+        if counts != Counter({True: 60, False: 60}) or kinds["numeric"] < 20:
+            raise ValueError(
+                "Production freeze requires 60 answerable, including at least 20 table/numeric, "
+                "and 60 unanswerable family-disjoint cases"
+            )
+    elif not final_cases:
+        raise ValueError("AI rehearsal requires at least one adjudicated case")
     final_cases = sorted(final_cases, key=lambda case: case["id"])
     cases_digest = _jsonl_sha256(final_cases)
     release_identity = _release_identity(release)
@@ -883,6 +1105,8 @@ def freeze(
         "version": 1,
         "split": "test",
         "cohort": "main",
+        "qualification_mode": qualification_mode,
+        "release_eligible": release_eligible,
         "frozen_utc": frozen_utc,
         "implementation_commit": state["commit"],
         "cases_sha256": cases_digest,
@@ -909,8 +1133,12 @@ def freeze(
         raise ValueError("Generated protocol does not match shipped candidate defaults")
     manifest = {
         "version": 1,
-        "phase": "frozen_deployed_expert_cohort",
+        "phase": (
+            "frozen_deployed_expert_cohort" if release_eligible else "frozen_deployed_ai_rehearsal"
+        ),
         "created_at": frozen_utc,
+        "qualification_mode": qualification_mode,
+        "release_eligible": release_eligible,
         "files": {"cases.jsonl": cases_digest},
         "verified_deployed_release": {
             **release_identity,
@@ -927,11 +1155,32 @@ def freeze(
         "input_sha256": input_hashes,
         "repository": state,
         "provenance_limitations": [
-            "The tool validates distinct supplied identity strings but does not "
-            "authenticate people.",
-            "Human review and expertise are submission claims; no expert sign-off is fabricated.",
+            "The tool validates distinct supplied identity strings and actor types but does "
+            "not authenticate actors.",
+            (
+                "Human review and expertise are submission claims; no expert sign-off "
+                "is fabricated."
+                if release_eligible
+                else "All annotation and adjudication actors are explicitly AI; this artifact "
+                "is rehearsal-only and cannot support a release claim."
+            ),
             "Labels were source-authored and adjudicated before any candidate answer run.",
         ],
+    }
+    receipt = {
+        "version": 1,
+        "created_at": frozen_utc,
+        "qualification_mode": qualification_mode,
+        "release_eligible": release_eligible,
+        "actor_type": required_actor_type,
+        "cases": len(final_cases),
+        "actors": actor_receipts,
+        "input_sha256": input_hashes,
+        "provenance": (
+            "Human actor identities are supplied claims and are not authenticated by the tool."
+            if release_eligible
+            else "AI-only annotation/adjudication rehearsal; no human expert review occurred."
+        ),
     }
     output = _exclusive_directory(output)
     cases_path = output / "cases.jsonl"
@@ -942,9 +1191,11 @@ def freeze(
     _write_json(manifest_path, manifest)
     protocol_path = output / "protocol.json"
     _write_json(protocol_path, protocol)
+    receipt_path = output / "receipt.json"
+    _write_json(receipt_path, receipt)
     _write_json(
         output / "checksums.json",
-        _checksums(output, [cases_path, manifest_path, protocol_path]),
+        _checksums(output, [cases_path, manifest_path, protocol_path, receipt_path]),
     )
     return manifest
 
@@ -976,6 +1227,7 @@ def main(argv: list[str] | None = None) -> int:
     freeze_parser.add_argument("--protocol-settings", type=Path, required=True)
     freeze_parser.add_argument("--repository", type=Path, required=True)
     freeze_parser.add_argument("--output", type=Path, required=True)
+    freeze_parser.add_argument("--allow-ai-non-release", action="store_true")
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--artifact", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -1003,20 +1255,29 @@ def main(argv: list[str] | None = None) -> int:
             protocol_settings=args.protocol_settings,
             repository=args.repository,
             output=args.output,
+            allow_ai_non_release=args.allow_ai_non_release,
         )
         result = {
             "status": "cohort_frozen",
             "output": str(args.output.resolve()),
             "counts": manifest["counts"],
             "release_id": manifest["verified_deployed_release"]["release_id"],
+            "qualification_mode": manifest["qualification_mode"],
+            "release_eligible": manifest["release_eligible"],
         }
     else:
-        checksums = verify_checksums(args.artifact)
-        result = {
-            "status": "verified",
-            "artifact": str(args.artifact.resolve()),
-            "files": len(checksums["files"]),
-        }
+        result = (
+            verify_frozen_artifact(args.artifact)
+            if all(
+                (args.artifact / name).is_file()
+                for name in ("cases.jsonl", "protocol.json", "receipt.json")
+            )
+            else {
+                "status": "verified",
+                "artifact": str(args.artifact.resolve()),
+                "files": len(verify_checksums(args.artifact)["files"]),
+            }
+        )
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
 
