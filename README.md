@@ -120,6 +120,14 @@ Paper Lens is public, runnable and release-engineered around a verified
 corpus releases, atomic activation and rollback, authentication, bounded
 admission, persistent quotas, restart recovery and sanitized metrics.
 
+Commit `8527372` passes Windows and Ubuntu regression jobs, browser checks and
+the Docker service qualification in one
+[GitHub Actions run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
+This establishes a reproducible production candidate, not a production-quality
+answering claim. Public service qualification still requires service-owned
+provider credentials, and answer quality still requires a new sealed cohort and
+independent expert review.
+
 ## Evaluation
 
 The verified release contains **997 papers** and passed its deployment checks.
@@ -132,6 +140,14 @@ the meaning is straightforward: Paper Lens accelerates evidence review, while
 the original papers remain the basis for the final decision.
 [Full results](eval/RESULTS.md) retain the technical protocol and evaluation
 history.
+
+After the production-hardening changes, a separate 20-case development run
+using the shipped dense/adaptive configuration completed without errors. It
+answered 17 questions; the independent AI judge marked all 17
+supported-complete, two unanswerable questions were correctly refused and one
+answerable question was conservatively refused. This is encouraging development
+evidence, but it does not replace the failed frozen test result or qualify a
+production release.
 
 Every answering mode uses the same review rules and evidence limit. Failed
 requests remain visible. Search coverage, answer similarity, citation validity

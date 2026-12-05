@@ -31,6 +31,22 @@ provide the consistent business-evaluation proxies:
 
 These are operational signals, not estimates of ROI, adoption or time saved.
 
+## Current production candidate
+
+Commit `8527372` passed Windows, Ubuntu, browser and Docker qualification jobs in
+one [CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
+The Docker job rebuilt the image and reran the 61-check HTTPS qualification.
+This is operational evidence for that commit and image build; it does not prove
+live provider connectivity or semantic answer quality.
+
+The shipped configuration also completed a 20-case development run with zero
+runtime errors, 17 supported-complete answers, two correct abstentions and one
+conservative abstention. Because the cohort is public development data and the
+semantic judge is an AI proxy, the result must not be presented as production
+qualification. A public service deployment still requires the live-provider
+qualification below with operator-owned credentials, followed by a new sealed
+expert-labelled quality cohort.
+
 ## Local inference
 
 The workstation application uses the authenticated, project-local Copilot CLI.

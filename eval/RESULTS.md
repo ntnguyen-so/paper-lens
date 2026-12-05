@@ -41,6 +41,30 @@ artifacts available for audit. “Untouched” describes their pre-publication
 execution history, not continued secrecy. A future qualification must use a new
 family-disjoint cohort that was unavailable during development.
 
+### Production-candidate development evidence
+
+Commit `8527372` is the first current candidate for which Windows, Ubuntu,
+browser and Docker service-qualification jobs all passed in one
+[CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291).
+The deterministic suite recorded **585 passing tests** and the browser suite
+recorded **14 passing scenarios**.
+
+A fresh-output development run on that commit used the shipped configuration:
+adaptive dense retrieval, `gpt-6.1-sol` answers, `claude-haiku-5.5` review, the
+four-call ceiling and the 110-second budget. All **20/20** cases completed with
+zero runtime errors, zero review failures and complete accounting for all 50
+inference calls. The workflow answered 17 of 18 answerable questions, correctly
+refused both unanswerable questions, produced no false answers, and had observed
+p50/p95 latency of **21.62/31.36 seconds**.
+
+The independent `gemini-4-neon` proxy judge marked **17/17 answered cases
+supported-complete**, with zero judge errors and zero label conflicts. This
+exceeds the numeric 15/20 target on development data, but it is not a production
+qualification: the cohort is public development data, the judge is fallible,
+and no fresh expert-labelled deployed-corpus cohort was sealed before the run.
+The historical frozen test failures remain authoritative until a new protocol
+and cohort are declared and run once.
+
 ## Current hardening qualification
 
 The current workflow has bounded query planning, source-scoped evidence
@@ -70,20 +94,17 @@ used both full corpus releases. Borrowed investigations retained their original
 sources across pointer changes, and citations from both releases remained
 resolvable after rollback.
 
-The local integrated gate passed **358 offline tests**, Ruff, formatting and
-mypy. Service qualification passed **12 browser fixtures and 61 actual HTTPS
+The current integrated gate passed **585 offline tests**, Ruff, formatting and
+mypy. Service qualification passed **14 browser fixtures and 61 actual HTTPS
 container checks**, including authentication, CSRF, read-only/non-root execution,
 provider failures, quota accounting and restart persistence. The service test
 uses a synthetic lexical fixture and an unreachable provider; it makes no
 answer-quality claim.
 
-[Independent Windows and Linux CI](results/ci-v6.json) passed against
-`6befe96`, including the browser suite and a fresh
-[61-check HTTPS container qualification](results/service-qualification-v6-ci/qualification.json).
-An earlier Ubuntu typing failure exposed a platform-specific lock-module import.
-The corrected import follows the existing dynamic Unix-lock import; the failed
-[run](https://github.com/ntnguyen-so/paper-lens/actions/runs/46938523581)
-remains available.
+[Independent Windows and Linux CI](https://github.com/ntnguyen-so/paper-lens/actions/runs/47504171291)
+passed against `8527372`, including the browser suite and a fresh 61-check HTTPS
+container qualification. Historical retained CI and service artifacts remain
+under `eval/results`.
 
 Separate [model-backed Linux checks](results/container-retrieval-v3)
 exercised actual dense and cross-encoder search against the original 995-paper
