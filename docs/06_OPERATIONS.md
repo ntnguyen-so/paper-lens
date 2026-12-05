@@ -208,7 +208,10 @@ Admission control bounds active requests, queued requests, queue waiting and
 per-principal pending work. Daily per-principal UTC-day quotas reserve atomically
 after admission and before provider creation. Reservations survive restarts and
 are retained after dispatched failures, cancellation or retrieval-only abstention.
-Unavailable quota storage rejects asks with 503, not an in-memory fallback.
+The metrics worker initializes WAL plus quota/telemetry schemas at startup;
+an immediate first ask waits for that initialization, and quota reservations
+retry SQLite busy/locked contention for a bounded interval. Persistent or
+unavailable quota storage still rejects asks with 503, never an in-memory fallback.
 Reads, search and metrics do not spend the daily answer allowance. Provider-side
 spending limits complement these request quotas; request ceilings are not dollar
 cost estimates.
@@ -221,6 +224,9 @@ public UI/health access only and ignores credentials there.
 Metrics store request IDs, outcomes, latency, observed usage and explicit
 accounting gaps in SQLite. Buffered request telemetry is best-effort and may be
 dropped when saturated; durable daily quota reservations are never buffered.
+Metrics snapshots report the current worker liveness separately from storage
+availability. Re-entering the application lifespan clears prior shutdown
+deadlines, stale sentinels and cached availability before starting a new writer.
 Only reported token counts are summed; `unknown_usage_calls` and
 `missing_call_ledgers` identify gaps rather than zero usage or dollar estimates.
 Logs use safe error categories.
