@@ -108,6 +108,8 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "relationship between X and the reported measure" in SYSTEM
     assert "condition or qualification absent from the claims" in SYSTEM
     assert "ordinary plural list request" in SYSTEM
+    assert "broad identity nouns" in SYSTEM
+    assert "downstream task is extrinsic evaluation" in SYSTEM
     assert "Preserve the source's subject, action and object" in SYSTEM
     assert "closed relevant set" in SYSTEM
     assert "fixed-count identity question" in SYSTEM
@@ -122,6 +124,8 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "pixels, axes, plotted marks or diagram geometry" in REVIEW_SYSTEM
     assert "count the base entity as the first row" in REVIEW_SYSTEM
     assert "reject the answer rather than shifting values by one row" in REVIEW_SYSTEM
+    assert "broad identity nouns" in REVIEW_SYSTEM
+    assert "downstream task as extrinsic" in REVIEW_SYSTEM
 
 
 @pytest.fixture

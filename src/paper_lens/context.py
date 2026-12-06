@@ -330,11 +330,17 @@ def _is_current_state_of_art_declaration(text: str) -> bool:
 def _expand_intent_query(query: str) -> str:
     """Add bounded terms for intent details commonly split across result sections."""
     if re.search(r"\b(?:metric|measure[ds]?|measurement)\b", query, re.I):
-        return f"{query} metric measurement score error rate accuracy evaluation"
+        return (
+            f"{query} metric measurement score error rate accuracy evaluation "
+            "method procedure computation formula statistical test"
+        )
     if re.search(r"\b(?:corpus|dataset)\b", query, re.I) and re.search(
         r"\b(?:train(?:ed|ing)?|use[ds]?)\b", query, re.I
     ):
-        return f"{query} source collection method sampling filtering query endpoint"
+        return (
+            f"{query} source collection method sampling filtering query endpoint "
+            "data experiments experimental setup"
+        )
     terms = _terms(query)
     if terms & {"experiment", "evaluation"} and terms & {
         "demonstrate",
@@ -365,6 +371,12 @@ def _needs_lexical_enumeration_rescue(query: str) -> bool:
     )
 
 
+def _lexical_rescue_query(query: str) -> str:
+    if re.search(r"\b(?:corpus|dataset)\b", query, re.I):
+        return "dataset corpus released introduced collected source"
+    return query
+
+
 def _needs_enumeration_window(query: str) -> bool:
     return bool(
         re.search(
@@ -382,6 +394,21 @@ def _needs_enumeration_window(query: str) -> bool:
             )
         )
     )
+
+
+def _context_window_limit(query: str) -> int:
+    if _needs_enumeration_window(query):
+        return 8
+    if re.search(
+        r"\bhow\b.+\b(?:calculat(?:e|ed)|comput(?:e|ed)|determin(?:e|ed)|"
+        r"measur(?:e|ed)|perform(?:ed)?)\b|\b(?:procedure|process|steps)\b",
+        query,
+        re.I,
+    ):
+        return 6
+    if _needs_lexical_enumeration_rescue(query):
+        return 3
+    return 0
 
 
 def _quoted_scoped_intents(
@@ -1157,13 +1184,14 @@ async def gather_evidence(
             )
             retrieval_rankings = _branch_rankings(retrieval)
             trace["intent_retrieval"].append(retrieval.trace)
-            if mode == "dense" and _needs_enumeration_window(intent.query):
+            context_window_limit = _context_window_limit(intent.query) if mode == "dense" else 0
+            if context_window_limit:
                 promoted_ids = set(
                     (retrieval.trace.get("context_expansion") or {}).get("promoted_ids", [])
                 )
                 enumeration_window = [
                     hit for hit in retrieval.hits if hit.chunk.id in promoted_ids
-                ][:8]
+                ][:context_window_limit]
                 reservation_rankings.extend([[hit] for hit in enumeration_window])
             if retrieval_query != intent.query:
                 expanded = await asyncio.to_thread(
@@ -1204,9 +1232,10 @@ async def gather_evidence(
                 rankings.extend(retrieval_rankings)
                 reservation_rankings.extend(retrieval_rankings)
             if mode == "dense" and _needs_lexical_enumeration_rescue(intent.query):
+                lexical_query = _lexical_rescue_query(intent.query)
                 lexical = await asyncio.to_thread(
                     index.retrieve,
-                    intent.query,
+                    lexical_query,
                     mode="lexical",
                     limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
                     paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
@@ -1218,7 +1247,7 @@ async def gather_evidence(
                 trace["intent_lexical_rescue"].append(
                     {
                         "paper_id": intent.paper_id,
-                        "query": intent.query,
+                        "query": lexical_query,
                         "trace": lexical.trace,
                     }
                 )

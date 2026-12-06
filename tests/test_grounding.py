@@ -174,6 +174,52 @@ def test_unanchored_numbers_are_explicit_review_inputs_not_silent_proof(source):
     assert result["numeric_anchor_warnings"] == [{"claim_index": 0, "values": ["12.5"]}]
 
 
+def test_unanchored_technical_name_is_an_explicit_review_input(source):
+    result = validate_grounding(
+        draft(
+            source.chunk.text,
+            text="SemEval reports 87% test accuracy.",
+        ),
+        [source],
+    )
+    assert result["technical_name_anchor_warnings"] == [{"claim_index": 0, "values": ["SemEval"]}]
+
+    source.chunk.text = "SemEval reports 87% test accuracy."
+    assert (
+        validate_grounding(
+            draft(source.chunk.text, text="SemEval reports 87% test accuracy."),
+            [source],
+        )["technical_name_anchor_warnings"]
+        == []
+    )
+
+
+def test_technical_name_check_allows_acronym_adjectives_and_paper_labels(source):
+    source.chunk.text = "The corpus following CDA uses our approach."
+    assert (
+        validate_grounding(
+            draft(
+                source.chunk.text,
+                text="The CDA-augmented corpus uses the approach.",
+            ),
+            [source],
+        )["technical_name_anchor_warnings"]
+        == []
+    )
+
+    source.chunk.text = "The complete datasets were used for evaluation."
+    assert (
+        validate_grounding(
+            draft(
+                source.chunk.text,
+                text="The NER paper used the complete datasets for evaluation.",
+            ),
+            [source],
+        )["technical_name_anchor_warnings"]
+        == []
+    )
+
+
 def test_internal_generation_contract_is_separate_from_public_answer(source):
     value = generation(draft(source.chunk.text).model_dump())
     grounded = GroundedDraft.model_validate(value)
@@ -557,6 +603,33 @@ def test_review_canonicalizes_soft_linebreak_quotes_before_sufficiency(source):
 
     assert answer.claims[0].support[0].quote == source.chunk.text
     assert review.answer.claims[0].support[0].quote == source.chunk.text
+    assert review.sufficiency.facts[0].support[0].quote == source.chunk.text
+    assert witnesses["sufficiency"]["accepted"] is True
+
+
+def test_fact_witness_reuses_exact_claim_quote_after_extraction_typography_damage(source):
+    source.chunk.text = "The method used crowdsourced �labMT� scores for the analysis."
+    value = draft(
+        source.chunk.text,
+        text="The method used crowdsourced labMT scores.",
+    )
+    parsed = review_payload(value.model_dump())
+    parsed["sufficiency"]["facts"][0]["support"] = [
+        {
+            "chunk_id": "measurement",
+            "quote": "The method used crowdsourced “labMT” scores for the analysis.",
+        }
+    ]
+
+    answer, review, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+
+    assert answer.status == "answered"
     assert review.sufficiency.facts[0].support[0].quote == source.chunk.text
     assert witnesses["sufficiency"]["accepted"] is True
 
@@ -1002,6 +1075,7 @@ async def test_repeated_invalid_review_fails_closed_after_one_repair(source):
                 if feedback is not None:
                     assert feedback["error_code"] == "invalid_review"
                     assert "structure" in feedback["error_message"]
+                    assert "every linked claim" in feedback["instruction"]
                 value = draft(source.chunk.text, citation="other")
                 parsed = review_payload(value.model_dump())
             else:

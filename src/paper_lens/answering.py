@@ -80,6 +80,8 @@ For a singular metric question, a directly supported metric answers the request;
 other experiments in the paper do not by themselves make that evidence insufficient.
 For "how is X measured" questions, the claim-local citations must establish the
 relationship between X and the reported measure, not merely define the measure.
+Include the operative computation, equation, threshold or procedure when supplied;
+naming only the statistic or metric is incomplete for a "how" question.
 Use minimal sufficient claims. Omit dates, periods, splits, implementation details
 and negative caveats that are not needed to answer a requested fact; a detail being
 present in a source does not make it requested.
@@ -117,10 +119,18 @@ query clarifies context, not the user's scope.
 For a direct identity-enumeration question such as "which methods", "which
 baselines", "what systems were used" or "what models were explored", include every
 named member of any supplied passage that explicitly enumerates the requested set.
+Treat broad identity nouns such as tools, systems, methods and approaches as
+compatible when the source explicitly enumerates the systems used for the requested
+dataset or task; do not abstain solely because the paper uses a different broad noun.
 Do not claim completeness or abstain solely because other unnamed members might
 exist. Require a proven complete list only when the question asks for all, every, a
 complete inventory or a fixed count. An ordinary plural list request is not
 automatically exhaustive.
+For intrinsic-versus-extrinsic evaluation questions, testing a representation or
+resource on a downstream task is extrinsic evaluation even when the passage does not
+use that label. Lexical similarity or relatedness tests alone are intrinsic. Base
+the answer on the reported evaluation sequence and task, not on the presence of the
+words "intrinsic" or "extrinsic".
 When a fixed-count question distinguishes a named main subset from a broader set,
 use a supplied passage that explicitly gives exactly that subset; do not merge it
 with other settings merely because the paper also evaluates them.
@@ -419,13 +429,19 @@ class AnswerService:
             ):
                 repairs += 1
                 payload = json.loads(request.user)
-                correction = (
-                    " For every claim, citations and support chunk_id values must be identical "
-                    "sets. Include one exact source quotation for every cited chunk, or remove "
-                    "the citation and any fact that depends on it."
-                    if failure.code == "invalid_support"
-                    else ""
-                )
+                correction = ""
+                if failure.code == "invalid_support":
+                    correction = (
+                        " For every claim, citations and support chunk_id values must be "
+                        "identical sets. Include one exact source quotation for every cited "
+                        "chunk, or remove the citation and any fact that depends on it."
+                    )
+                elif failure.code == "invalid_review":
+                    correction = (
+                        " For each supported requested fact, list every final claim assigned "
+                        "to that requirement and include at least one exact fact-level support "
+                        "quotation that overlaps the claim-local support of every linked claim."
+                    )
                 payload["validation_feedback"] = {
                     "error_code": failure.code,
                     "error_message": str(failure),
@@ -734,6 +750,9 @@ class AnswerService:
                                 "evidence": evidence,
                                 "table_computations": table_computations,
                                 "numeric_anchor_warnings": witnesses["numeric_anchor_warnings"],
+                                "technical_name_anchor_warnings": witnesses[
+                                    "technical_name_anchor_warnings"
+                                ],
                             }
                         ),
                         response_schema=GroundingReview.model_json_schema(),

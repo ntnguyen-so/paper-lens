@@ -688,7 +688,10 @@ async def test_corpus_identification_intent_adds_bounded_provenance_terms():
         model="test",
     )
     assert index.calls[1][0] == "Which Twitter corpus was used to train the word vectors?"
-    assert index.calls[2][0].endswith("source collection method sampling filtering query endpoint")
+    assert index.calls[2][0].endswith(
+        "source collection method sampling filtering query endpoint "
+        "data experiments experimental setup"
+    )
     assert index.calls[3][0] == "Which baselines were compared?"
     expansion = result.trace["intent_query_expansions"]
     assert len(expansion) == 1
@@ -748,7 +751,8 @@ async def test_metric_intent_expands_to_exact_measure_and_polarity_terms():
         "paper_id": "metric-paper",
         "original": "What metric is measured?",
         "expanded": (
-            "What metric is measured? metric measurement score error rate accuracy evaluation"
+            "What metric is measured? metric measurement score error rate accuracy evaluation "
+            "method procedure computation formula statistical test"
         ),
         "trace": {"mode": "dense"},
     }
@@ -1130,6 +1134,42 @@ async def test_dense_enumeration_intent_adds_scoped_lexical_rescue():
     ]
 
 
+async def test_dataset_identity_uses_scoped_source_statement_rescue():
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["mode"], options["paper_ids"]))
+            return RetrievalResult(
+                hits=[hit(f"{options['mode']}-{len(calls)}", "a")],
+                trace={"mode": options["mode"]},
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [{"query": "What dataset was used?", "paper_id": "a"}],
+            }
+        )
+
+    await gather_evidence(
+        Index(),
+        "What dataset was used in the comparison?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert (
+        "dataset corpus released introduced collected source",
+        "lexical",
+        ["a"],
+    ) in calls
+
+
 async def test_dense_enumeration_reserves_same_section_context_expansion():
     distractors = [hit(f"dense-{number}", "a") for number in range(20)]
     enumeration = [
@@ -1169,7 +1209,7 @@ async def test_dense_enumeration_reserves_same_section_context_expansion():
     assert {item.chunk.id for item in enumeration} <= {item.chunk.id for item in result.hits}
 
 
-async def test_singular_identity_question_does_not_reserve_enumeration_window():
+async def test_singular_identity_question_reserves_only_small_context_window():
     direct = [hit(f"direct-{number}", "a") for number in range(16)]
     promoted = [hit(f"promoted-{number}", "a") for number in range(8)]
 
@@ -1203,7 +1243,9 @@ async def test_singular_identity_question_does_not_reserve_enumeration_window():
         model="test",
     )
 
-    assert {item.chunk.id for item in result.hits} == {item.chunk.id for item in direct}
+    selected = {item.chunk.id for item in result.hits}
+    assert {item.chunk.id for item in promoted[:3]} <= selected
+    assert not ({item.chunk.id for item in promoted[3:]} & selected)
 
 
 async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():

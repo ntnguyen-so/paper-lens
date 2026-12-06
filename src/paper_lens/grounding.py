@@ -102,7 +102,15 @@ methods", "which baselines", "what systems were used" or "what models were explo
 require every named member of any supplied passage that explicitly enumerates the
 requested set. Do not require proof that no unnamed members exist unless the question
 asks for all, every, a complete inventory or a fixed count.
+Treat broad identity nouns such as tools, systems, methods and approaches as
+compatible when a source explicitly enumerates the systems used for the requested
+dataset or task; do not reject an answer solely because the source uses a different
+broad noun.
 An ordinary plural list request is not automatically exhaustive.
+For intrinsic-versus-extrinsic evaluation questions, treat evaluation of a
+representation or resource on a downstream task as extrinsic even if the source does
+not use that label; lexical similarity or relatedness tests alone are intrinsic.
+Judge from the reported evaluation sequence and task, not keyword presence.
 When a fixed-count question distinguishes a named main subset from a broader set,
 accept the supplied passage that explicitly gives exactly that subset; do not merge
 it with other settings merely because the paper also evaluates them.
@@ -135,6 +143,8 @@ reported input, annotation, target, prediction and output are different relation
 For "how is X measured" questions, require claim-local evidence that links X to the
 reported measure. A passage defining the measure without naming that relationship
 is insufficient.
+Require the operative computation, equation, threshold or procedure when supplied;
+naming only the statistic or metric is incomplete for a "how" question.
 Require minimal sufficient claims. Remove dates, periods, splits, implementation
 details and negative caveats that are not needed to answer a requested fact; a
 detail being present in a source does not make it requested.
@@ -354,6 +364,33 @@ def _numbers(text: str) -> set[Decimal]:
     }
 
 
+_TECHNICAL_NAME = re.compile(
+    r"(?<!\w)(?=[A-Za-z0-9+./-]*[A-Z])(?=[A-Za-z0-9+./-]*[+./-])"
+    r"[A-Za-z][A-Za-z0-9]*(?:[+./-][A-Za-z0-9]+)+(?!\w)"
+    r"|\b[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*\b"
+)
+
+
+def _technical_names(text: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for match in _TECHNICAL_NAME.finditer(text):
+        value = match.group(0)
+        if acronym_adjective := re.fullmatch(r"([A-Z][A-Z0-9]{1,})-[a-z][a-z0-9]*", value):
+            value = acronym_adjective.group(1)
+        key = re.sub(r"[^a-z0-9]", "", value.casefold())
+        if len(key) >= 2:
+            result.setdefault(key, value)
+    return result
+
+
+def _claim_technical_names(text: str) -> dict[str, str]:
+    result = _technical_names(text)
+    for key, value in list(result.items()):
+        if re.search(rf"(?<!\w){re.escape(value)}\s+(?:paper|study|work)\b", text, re.I):
+            result.pop(key)
+    return result
+
+
 def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
     sources = {hit.chunk.id: hit.chunk for hit in hits}
     if draft.status == "insufficient_evidence":
@@ -368,10 +405,11 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
             "quotes_checked": 0,
             "soft_linebreak_quotes_canonicalized": 0,
             "numeric_anchor_warnings": [],
+            "technical_name_anchor_warnings": [],
         }
     if not draft.claims or any(not claim.citations for claim in draft.claims):
         raise InferenceError("invalid_citations", "An answer requires source-linked claims")
-    checked, canonicalized, warnings = 0, 0, []
+    checked, canonicalized, warnings, name_warnings = 0, 0, [], []
     for position, claim in enumerate(draft.claims):
         if any(citation not in sources for citation in claim.citations):
             raise InferenceError("invalid_citations", "Answer cited an unavailable source")
@@ -389,7 +427,20 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
                 canonicalized += 1
             checked += 1
         # Derived quantities and dates need semantic review rather than guessed arithmetic.
-        unanchored = _numbers(claim.text) - _numbers(" ".join(item.quote for item in claim.support))
+        support_text = " ".join(item.quote for item in claim.support)
+        unanchored_names = {
+            key: value
+            for key, value in _claim_technical_names(claim.text).items()
+            if key not in _technical_names(support_text)
+        }
+        if unanchored_names:
+            name_warnings.append(
+                {
+                    "claim_index": position,
+                    "values": sorted(unanchored_names.values()),
+                }
+            )
+        unanchored = _numbers(claim.text) - _numbers(support_text)
         if unanchored:
             warnings.append({"claim_index": position, "values": sorted(map(str, unanchored))})
     return {
@@ -397,6 +448,7 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
         "quotes_checked": checked,
         "soft_linebreak_quotes_canonicalized": canonicalized,
         "numeric_anchor_warnings": warnings,
+        "technical_name_anchor_warnings": name_warnings,
     }
 
 
@@ -508,19 +560,31 @@ def _check_sufficiency(
         citations = {
             citation for index in fact.claim_indices for citation in answer.claims[index].citations
         }
+        local_support = [
+            local for index in fact.claim_indices for local in answer.claims[index].support
+        ]
         for witness in fact.support:
             source = sources.get(witness.chunk_id)
             canonical = (
                 canonical_source_quote(witness.quote, source.text) if source is not None else None
             )
+            if canonical is None and source is not None:
+                witness_words = re.sub(r"[^\w]+", " ", witness.quote.casefold()).strip()
+                candidates = [
+                    local
+                    for local in local_support
+                    if local.chunk_id == witness.chunk_id
+                    and (
+                        witness_words in re.sub(r"[^\w]+", " ", local.quote.casefold()).strip()
+                        or re.sub(r"[^\w]+", " ", local.quote.casefold()).strip() in witness_words
+                    )
+                ]
+                if len(candidates) == 1:
+                    canonical = candidates[0].quote
             if source is None or witness.chunk_id not in citations or canonical is None:
                 raise ValueError("A requested-fact witness must match a linked final source")
             witness.quote = canonical
-            if not any(
-                _overlapping_witness(witness, local)
-                for index in fact.claim_indices
-                for local in answer.claims[index].support
-            ):
+            if not any(_overlapping_witness(witness, local) for local in local_support):
                 raise ValueError("A requested-fact witness must be local to a linked final claim")
         if any(
             not any(
@@ -626,6 +690,11 @@ def review_answer(
                 missing_evidence="; ".join(failures)[:2500],
             )
         witnesses["sufficiency"]["final_status"] = answer.status
+        if answer.status == "answered" and witnesses["technical_name_anchor_warnings"]:
+            raise InferenceError(
+                "invalid_review",
+                "Final claims contain technical names absent from their claim-local support",
+            )
         return answer, review, witnesses
     except InferenceError:
         raise

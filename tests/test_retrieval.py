@@ -629,6 +629,54 @@ def test_scoped_dense_context_matches_concepts_and_covers_section_outline():
     assert "background-detail" not in trace["promoted_ids"]
 
 
+def test_scoped_dense_context_round_robins_broad_section_anchors():
+    chunks = [
+        Chunk(
+            id=f"direct-{number}",
+            paper_id="paper",
+            title="Paper",
+            text=f"Direct result {number}.",
+            section="Experiments / paragraph 1",
+            source_url="https://example.org/paper",
+        )
+        for number in range(8)
+    ]
+    chunks.extend(
+        Chunk(
+            id=f"anchor-{number}",
+            paper_id="paper",
+            title="Paper",
+            text=f"Dataset experiment anchor {number}.",
+            section=f"Experiments / paragraph {20 + number * 10}",
+            source_url="https://example.org/paper",
+        )
+        for number in range(8)
+    )
+    reading_order = {chunk.id: position for position, chunk in enumerate(chunks)}
+    scores = {chunk.id: 1 - position / 100 for position, chunk in enumerate(chunks)}
+    ranking = [
+        SearchHit(
+            chunk=chunk,
+            score=scores[chunk.id],
+            scores={"dense": scores[chunk.id]},
+            reading_order=reading_order[chunk.id],
+        )
+        for chunk in chunks
+    ]
+
+    expanded, trace = _expand_scoped_dense_context(
+        ranking,
+        query="Which dataset was used in the experiments?",
+        selected={chunk.id: chunk for chunk in chunks},
+        reading_order=reading_order,
+        dense_scores=scores,
+        candidate_limit=16,
+    )
+
+    assert {hit.chunk.id for hit in expanded[8:]} == {f"anchor-{number}" for number in range(8)}
+    assert trace["matched_sections"] == ["experiments"]
+
+
 def test_corpus_change_during_reranking_is_rejected(corpus):
     build_embeddings(corpus, encoder=Encoder())
 

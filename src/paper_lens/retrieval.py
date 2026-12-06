@@ -580,19 +580,24 @@ def _expand_scoped_dense_context(
         return len(expanded) >= expansion_limit
 
     matched_sections: list[str] = []
+    neighborhoods = []
     for anchor in anchors:
         section = _section_key(anchor.chunk)
         if section not in matched_sections:
             matched_sections.append(section)
         anchor_position = reading_order[anchor.chunk.id]
-        for chunk in sorted(
-            chunks_by_section.get(section, []),
-            key=lambda chunk: (
-                abs(reading_order[chunk.id] - anchor_position),
-                reading_order[chunk.id],
-            ),
-        ):
-            if add(chunk):
+        neighborhoods.append(
+            sorted(
+                chunks_by_section.get(section, []),
+                key=lambda chunk: (
+                    abs(reading_order[chunk.id] - anchor_position),
+                    reading_order[chunk.id],
+                ),
+            )
+        )
+    for depth in range(max((len(items) for items in neighborhoods), default=0)):
+        for neighborhood in neighborhoods:
+            if depth < len(neighborhood) and add(neighborhood[depth]):
                 break
         if len(expanded) >= expansion_limit:
             break
