@@ -91,6 +91,16 @@ candidates independently of the answer context. Unscoped questions use eight
 passages; selected papers receive 16 each, capped at 32 passages within the same
 32,000-byte ceiling. Dense is the development-selected default.
 
+Qualified tables are indexed as standalone evidence with their caption and header;
+long tables split only between complete rows and repeat that context in every
+continuation chunk. Dense table questions receive a bounded lexical rescue that
+collects all continuation chunks for the matched table. Minimum and maximum
+predicates run deterministically over the complete qualified grid and retain the
+original source row for citation. Figure captions are searchable, but figure pixels,
+axes, plotted marks and diagram geometry are not interpreted. Paper Lens must abstain
+when a question depends on visual content that is not stated in qualified text or a
+table.
+
 This is agentic retrieval, not an open-ended autonomous or role-playing
 multi-agent system. The model may plan scoped searches; deterministic code owns
 retrieval, limits, source identity, correction, stopping and validation.

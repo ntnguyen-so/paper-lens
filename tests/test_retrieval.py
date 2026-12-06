@@ -23,6 +23,7 @@ from paper_lens.retrieval import (
     database_target,
     embedding_text,
     initialize,
+    lexical_text,
     snapshot_path,
     token_count,
 )
@@ -132,6 +133,36 @@ def test_scoped_ranking_prefers_content_over_repeated_paper_titles(corpus):
     assert index.search("Study baseline", mode="bm25", paper_ids=["p1"])[0].chunk.id == "target"
 
 
+def test_lexical_search_matches_hyphenated_and_collapsed_technical_names(corpus):
+    with connect(corpus) as db:
+        db.execute(
+            "UPDATE chunks_fts SET text=? WHERE id=?",
+            (lexical_text("tfidf prompt hallucinated score"), "c1"),
+        )
+        template = RetrievalIndex(corpus).get_chunk("c2")
+        for number in range(8):
+            chunk = template.model_copy(update={"id": f"common-{number}"})
+            db.execute(
+                "INSERT INTO chunks VALUES (?,?,?)",
+                (chunk.id, chunk.paper_id, chunk.model_dump_json()),
+            )
+            db.execute(
+                "INSERT INTO chunks_fts VALUES (?,?,?,?)",
+                (
+                    chunk.id,
+                    chunk.title,
+                    chunk.section,
+                    lexical_text("which model has the lowest score"),
+                ),
+            )
+    hits = RetrievalIndex(corpus).search(
+        "Which TF-IDF prompt and model has the lowest hallucinated score?",
+        mode="lexical",
+        limit=2,
+    )
+    assert hits[0].chunk.id == "c1"
+
+
 def test_extraction_notes_follow_selected_pages_without_changing_corpus_chunks(corpus):
     index = RetrievalIndex(corpus)
     before = index.search("retrieval", mode="bm25")[0]
@@ -161,6 +192,67 @@ def test_extraction_notes_follow_selected_pages_without_changing_corpus_chunks(c
     assert index.search("retrieval", mode="bm25")[0].extraction.warnings == [
         "page:1:table_text_coverage_unqualified"
     ]
+
+
+def test_retrieval_exposes_figure_caption_as_uninterpreted_visual_evidence(corpus):
+    with connect(corpus) as db:
+        db.execute(
+            "INSERT INTO provenance VALUES (?,?)",
+            (
+                "c1",
+                json.dumps(
+                    [
+                        {
+                            "page": 1,
+                            "block": 2,
+                            "bbox": [60, 100, 500, 140],
+                            "kind": "figure_caption",
+                            "visual_content_interpreted": False,
+                        }
+                    ]
+                ),
+            ),
+        )
+    hit = RetrievalIndex(corpus).search("retrieval", mode="bm25", limit=1)[0]
+    assert hit.content_kinds == ["figure_caption"]
+    assert hit.visual_content_interpreted is False
+
+
+def test_retrieval_exposes_table_row_and_column_coordinates(corpus):
+    with connect(corpus) as db:
+        db.execute(
+            "INSERT INTO provenance VALUES (?,?)",
+            (
+                "c1",
+                json.dumps(
+                    [
+                        {
+                            "page": 1,
+                            "block": -1,
+                            "bbox": [60, 100, 500, 300],
+                            "kind": "table",
+                            "caption": "Table 1: Retrieval quality",
+                            "header": ["Method", "Recall", "Latency"],
+                            "rows": 8,
+                            "columns": 3,
+                            "table_data_row_start": 3,
+                            "table_data_row_end": 5,
+                            "table_selected_columns": [1, 2, 3],
+                            "table_header_repeated": True,
+                            "table_column_sliced": False,
+                        }
+                    ]
+                ),
+            ),
+        )
+    hit = RetrievalIndex(corpus).search("retrieval", mode="bm25", limit=1)[0]
+    assert hit.content_kinds == ["table"]
+    assert hit.table_structure is not None
+    assert hit.table_structure.caption == "Table 1: Retrieval quality"
+    assert hit.table_structure.header == ["Method", "Recall", "Latency"]
+    assert hit.table_structure.data_row_start == 3
+    assert hit.table_structure.data_row_end == 5
+    assert hit.table_structure.selected_columns == [1, 2, 3]
 
 
 def test_search_hits_derive_reading_order_from_pdf_provenance(corpus):
@@ -222,6 +314,12 @@ def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
     assert profile["chunking"]["target_tokens"] == 350
     assert profile["chunking"]["overlap_tokens"] == 0
     assert profile["chunking"]["embedding_input_limit_tokens"] == 512
+    assert profile["chunking"]["table_split"] == (
+        "standalone_caption_header_repeated_row_aligned"
+    )
+    assert profile["chunking"]["figure_handling"] == (
+        "caption_only_visual_content_uninterpreted"
+    )
     assert profile["provenance"]["locator_fields"] == ["page", "block", "bbox"]
     with pytest.raises(IndexUnavailable, match="missing"):
         index.search("retrieval", mode="hybrid")

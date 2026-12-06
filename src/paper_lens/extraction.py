@@ -24,6 +24,8 @@ OCR_ASSETS: dict[str, dict[str, Any]] = {
 }
 MAX_TABLE_SEGMENTS = 1000
 MAX_TABLE_INTERSECTIONS = 25000
+TABLE_CAPTION = re.compile(r"^\s*(?:table|tab\.)\s+(?:\d+[A-Za-z]?|[IVX]+)\b", re.I)
+FIGURE_CAPTION = re.compile(r"^\s*(?:figure|fig\.)\s+(?:\d+[A-Za-z]?|[IVX]+)\b", re.I)
 
 
 class ExtractionError(ValueError):
@@ -107,6 +109,42 @@ def _flush_text(
         )
         lines.clear()
         styles.clear()
+
+
+def _caption_blocks(native: dict, pattern: re.Pattern[str]) -> list[dict[str, Any]]:
+    captions = []
+    for block in native["blocks"]:
+        if block["type"] != 0:
+            continue
+        text = "\n".join(
+            "".join(span["text"] for span in line["spans"]).strip()
+            for line in block["lines"]
+        ).strip()
+        if text and pattern.match(text):
+            captions.append(
+                {
+                    "block": int(block["number"]),
+                    "bbox": list(block["bbox"]),
+                    "text": text,
+                }
+            )
+    return captions
+
+
+def _nearest_caption(captions: list[dict[str, Any]], bbox: Any) -> dict[str, Any] | None:
+    import pymupdf
+
+    table = pymupdf.Rect(bbox)
+    candidates = []
+    for caption in captions:
+        rect = pymupdf.Rect(caption["bbox"])
+        distance = table.y0 - rect.y1
+        horizontal = max(0.0, min(table.x1, rect.x1) - max(table.x0, rect.x0))
+        overlap = horizontal / max(1.0, min(table.width, rect.width))
+        if -5 <= distance <= 120 and overlap >= 0.2:
+            candidates.append((abs(distance), caption["block"], caption))
+    selected = min(candidates, default=None, key=lambda item: item[:2])
+    return selected[2] if selected is not None else None
 
 
 def _table_plan(page: Any, native: dict) -> tuple[dict[str, Any] | None, dict[str, Any]]:
@@ -204,6 +242,7 @@ def extract_pages(
         "empty_pages": [],
         "ocr": {**capability, "mode": ocr},
         "tables": 0,
+        "figure_captions": 0,
         "table_policy": {
             "layout_inference": False,
             "max_segments": MAX_TABLE_SEGMENTS,
@@ -222,6 +261,8 @@ def extract_pages(
             native = page.get_text(
                 "dict", flags=pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
             )
+            table_captions = _caption_blocks(native, TABLE_CAPTION)
+            figure_captions = _caption_blocks(native, FIGURE_CAPTION)
             native_chars = sum(
                 len(span["text"].strip())
                 for block in native["blocks"]
@@ -273,6 +314,7 @@ def extract_pages(
                         if table_options is not None
                         else []
                     )
+                    table_rejections: Counter = Counter()
                     for table in detected:
                         rows = table.extract()
                         if len(rows) < 2 or max((len(row) for row in rows), default=0) < 2:
@@ -316,17 +358,61 @@ def extract_pages(
                             for cell in row
                             for token in re.findall(r"\w+|[^\w\s]", cell)
                         )
+                        if any("\ufffd" in cell for row in cells for cell in row):
+                            table_check["status"] = "encoding_unqualified"
+                            table_rejections["encoding_unqualified"] += 1
+                            continue
                         if original != structured:
                             table_check["status"] = "text_coverage_unqualified"
+                            table_rejections["text_coverage_unqualified"] += 1
                             continue
+                        header = getattr(table, "header", None)
+                        header_names = getattr(header, "names", None)
+                        mapped_header = (
+                            [
+                                " ".join(str(header_names[col] or "").split())
+                                if col < len(header_names)
+                                else ""
+                                for col in nonempty_columns
+                            ]
+                            if isinstance(header_names, list)
+                            else []
+                        )
+                        if (
+                            header is None
+                            or bool(getattr(header, "external", False))
+                            or len(mapped_header) != len(cells[0])
+                            or any(not value for value in mapped_header)
+                            or mapped_header != cells[0]
+                        ):
+                            table_check["status"] = "header_unqualified"
+                            table_rejections["header_unqualified"] += 1
+                            continue
+                        if any(not row[0] for row in cells[1:]):
+                            table_check["status"] = "structure_unqualified"
+                            table_rejections["structure_unqualified"] += 1
+                            continue
+                        caption = _nearest_caption(table_captions, table.bbox)
+                        rendered_table = "\n".join(" | ".join(row) for row in cells)
+                        rendered = (
+                            f"{caption['text']}\n{rendered_table}" if caption else rendered_table
+                        )
                         tables.append(
                             {
                                 "bbox": list(table.bbox),
                                 "text": rendered,
                                 "rows": len(cells),
                                 "columns": max(len(row) for row in cells),
+                                "header": cells[0],
+                                "grid": cells,
+                                "caption": caption["text"] if caption else None,
+                                "caption_bbox": caption["bbox"] if caption else None,
+                                "caption_block": caption["block"] if caption else None,
                             }
                         )
+                    table_check["candidates"] = len(detected)
+                    table_check["qualified"] = len(tables)
+                    table_check["rejected"] = dict(sorted(table_rejections.items()))
                     if (
                         table_check.get("captions")
                         and not tables
@@ -334,25 +420,61 @@ def extract_pages(
                         and table_check["status"] == "checked"
                     ):
                         table_check["status"] = "unqualified_caption"
-                    if table_check["status"] in {
+                        table_rejections["unqualified_caption"] += 1
+                        table_check["rejected"] = dict(sorted(table_rejections.items()))
+                    unsafe_statuses = {
                         "complexity_limit",
                         "unqualified_caption",
                         "text_coverage_unqualified",
-                    }:
+                        "header_unqualified",
+                        "structure_unqualified",
+                        "encoding_unqualified",
+                    }
+                    rejected_statuses = set(table_rejections)
+                    if table_check["status"] in unsafe_statuses:
+                        rejected_statuses.add(table_check["status"])
+                    if rejected_statuses:
+                        joined = ", ".join(sorted(rejected_statuses))
                         diagnostic = (
-                            f"Native table structure {table_check['status']}; all native text "
+                            f"Native table structure {joined}; all native text "
                             "retained, but table rows/columns require qualification"
                         )
-                        report["extraction_flags"].append(
-                            f"page:{number}:table_{table_check['status']}"
+                        report["extraction_flags"].extend(
+                            f"page:{number}:table_{status}"
+                            for status in sorted(rejected_statuses)
                         )
                 except Exception as error:
                     diagnostic = f"Native table extraction failed: {error}"
                     report["extraction_flags"].append(f"page:{number}:table_extraction_failed")
             blocks: list[tuple] = []
             inserted: set[int] = set()
+            table_caption_blocks = {
+                table["caption_block"] for table in tables if table["caption_block"] is not None
+            }
+            figure_by_block = {caption["block"]: caption for caption in figure_captions}
             for block in native["blocks"]:
                 if block["type"] != 0:
+                    continue
+                block_number = int(block["number"])
+                if block_number in table_caption_blocks:
+                    continue
+                if block_number in figure_by_block:
+                    caption = figure_by_block[block_number]
+                    blocks.append(
+                        (
+                            number,
+                            block_number,
+                            caption["bbox"],
+                            caption["text"],
+                            float(page.rect.height),
+                            [],
+                            {
+                                "kind": "figure_caption",
+                                "method": method,
+                                "visual_content_interpreted": False,
+                            },
+                        )
+                    )
                     continue
                 lines: list[str] = []
                 styles: list[list[tuple]] = []
@@ -379,6 +501,10 @@ def extract_pages(
                                             "kind": "table",
                                             "rows": table["rows"],
                                             "columns": table["columns"],
+                                            "header": table["header"],
+                                            "_grid": table["grid"],
+                                            "caption": table["caption"],
+                                            "caption_bbox": table["caption_bbox"],
                                             "method": method,
                                         },
                                     )
@@ -412,6 +538,10 @@ def extract_pages(
                                 "kind": "table",
                                 "rows": table["rows"],
                                 "columns": table["columns"],
+                                "header": table["header"],
+                                "_grid": table["grid"],
+                                "caption": table["caption"],
+                                "caption_bbox": table["caption_bbox"],
                                 "method": method,
                             },
                         )
@@ -426,12 +556,15 @@ def extract_pages(
             if method == "ocr":
                 report["extraction_flags"].append(f"page:{number}:ocr")
             report["tables"] += len(tables)
+            report["figure_captions"] += len(figure_captions)
             report["pages"].append(
                 {
                     "page": number,
                     "method": method,
                     "characters": chars,
                     "tables": len(tables),
+                    "figure_captions": len(figure_captions),
+                    "figure_visual_content_interpreted": False,
                     "table_detection": table_check,
                     "status": "unextracted" if unresolved else "extracted",
                     "diagnostic": diagnostic,

@@ -617,7 +617,8 @@ def extract_chunks(
         "parser": PARSER_VERSION,
         "reading_order": "Native PDF content stream; no geometric row sorting",
         "limitations": "Native detected table rows/columns; optional integrated Tesseract OCR. "
-        "No equation/figure understanding or guaranteed multi-column reading order. "
+        "Figure captions are retained but figure pixels, plots and diagrams are not interpreted. "
+        "No equation understanding or guaranteed multi-column reading order. "
         "Extraction completeness is not semantic or human verification.",
     }
 
@@ -646,6 +647,129 @@ def extract_chunks(
     def fits(text: str, maximum: int = CHUNK_TARGET_TOKENS) -> bool:
         return count_tokens(f"{paper.title}\n{section}\n{text}".strip()) <= maximum
 
+    def split_table(text: str, location: dict, grid: list[list[str]]) -> list[tuple[str, dict]]:
+        if len(grid) < 2 or len(grid[0]) < 2:
+            raise ExtractionError(
+                "Detected table has no qualified header and data rows", warnings
+            )
+        caption = [location["caption"]] if location.get("caption") else []
+        header, data_rows = grid[0], grid[1:]
+
+        def render(rows: list[list[str]], columns: list[int] | None = None) -> str:
+            selected = columns or list(range(len(header)))
+            return "\n".join(
+                [
+                    *caption,
+                    " | ".join(header[index] for index in selected),
+                    *(" | ".join(row[index] for index in selected) for row in rows),
+                ]
+            )
+
+        def located(
+            *,
+            row_start: int,
+            row_end: int,
+            column_start: int = 0,
+            column_end: int | None = None,
+            header_repeated: bool,
+            column_sliced: bool = False,
+        ) -> dict:
+            effective_end = len(header) - 1 if column_end is None else column_end
+            selected_columns = (
+                list(range(1, len(header) + 1))
+                if not column_sliced
+                else [1, *range(column_start + 1, effective_end + 2)]
+            )
+            return {
+                **location,
+                "table_data_row_start": row_start,
+                "table_data_row_end": row_end,
+                "table_selected_columns": selected_columns,
+                "table_header_repeated": header_repeated,
+                "table_column_sliced": column_sliced,
+            }
+
+        if fits(text):
+            return [
+                (
+                    text,
+                    located(
+                        row_start=1,
+                        row_end=len(data_rows),
+                        header_repeated=False,
+                    ),
+                )
+            ]
+        pieces: list[tuple[str, dict]] = []
+        pending: list[list[str]] = []
+        pending_start = 1
+
+        def flush_pending() -> None:
+            nonlocal pending
+            if not pending:
+                return
+            pieces.append(
+                (
+                    render(pending),
+                    located(
+                        row_start=pending_start,
+                        row_end=pending_start + len(pending) - 1,
+                        header_repeated=bool(pieces),
+                    ),
+                )
+            )
+            pending = []
+
+        for row_number, row in enumerate(data_rows, 1):
+            candidate = [*pending, row]
+            if fits(render(candidate)):
+                if not pending:
+                    pending_start = row_number
+                pending = candidate
+                continue
+            flush_pending()
+            if fits(render([row])):
+                pending_start, pending = row_number, [row]
+                continue
+            if len(header) < 2 or not row[0]:
+                raise ExtractionError(
+                    "Detected table row cannot be column-sliced safely", warnings
+                )
+            start = 1
+            while start < len(header):
+                end = start + 1
+                columns = [0, start]
+                if not fits(render([row], columns)):
+                    warnings["qualification"] = "partial"
+                    warnings["extraction_flags"].append(
+                        f"page:{location['page']}:table_cell_exceeds_budget"
+                    )
+                    raise ExtractionError(
+                        "A table cell plus its row and column labels exceeds the passage token "
+                        "budget; the structured table cannot be indexed safely",
+                        warnings,
+                    )
+                while end < len(header) and fits(render([row], [0, *range(start, end + 1)])):
+                    end += 1
+                column_end = end - 1
+                columns = [0, *range(start, column_end + 1)]
+                pieces.append(
+                    (
+                        render([row], columns),
+                        located(
+                            row_start=row_number,
+                            row_end=row_number,
+                            column_start=start,
+                            column_end=column_end,
+                            header_repeated=True,
+                            column_sliced=True,
+                        ),
+                    )
+                )
+                start = end
+        flush_pending()
+        return pieces
+
     if count_tokens(paper.title) > 160:
         raise ValueError("Title metadata too long for safe passage token budget")
     for blocks in pages:
@@ -659,7 +783,24 @@ def extract_chunks(
                 and (re.sub(r"\d+", "#", text).strip() in repeated)
             ):
                 continue
-            while text and extraction["kind"] != "table":
+            grid = extraction.get("_grid")
+            public_extraction = {
+                key: value for key, value in extraction.items() if not key.startswith("_")
+            }
+            location = {"page": page, "block": block_id, "bbox": bbox, **public_extraction}
+            if extraction["kind"] in {"table", "figure_caption"}:
+                emit()
+                structured_pieces = (
+                    split_table(text, location, grid)
+                    if extraction["kind"] == "table"
+                    else [(text, location)]
+                )
+                for piece, piece_location in structured_pieces:
+                    buffer.append(piece)
+                    locators.append(piece_location)
+                    emit()
+                continue
+            while text and extraction["kind"] == "text":
                 in_references = bool(
                     re.fullmatch(
                         r"(?:\d+[.\s]*)?(?:references|bibliography)",
@@ -685,25 +826,10 @@ def extract_chunks(
                 continue
             if re.fullmatch(r"(?:\d+[.\s]*)?(?:references|bibliography)", section, re.I):
                 continue
-            location = {"page": page, "block": block_id, "bbox": bbox, **extraction}
-            pieces = [text]
+            text_pieces = [text]
             if not fits(text):
-                pieces = []
+                text_pieces = []
                 units = re.findall(r"\S+\s*", text)
-                if extraction["kind"] == "table":
-                    rows = text.splitlines(keepends=True)
-                    if all(fits(row) for row in rows):
-                        units = rows
-                    else:
-                        warnings["qualification"] = "partial"
-                        warnings["extraction_flags"].append(f"page:{page}:table_row_fragmented")
-                        location["table_row_fragmented"] = True
-                        if not allow_partial:
-                            raise ExtractionError(
-                                "Detected table row exceeds the passage token budget; inspect "
-                                "the table or explicitly qualify with allow_partial=True",
-                                warnings,
-                            )
                 start = 0
                 while start < len(units):
                     if not fits(units[start]):
@@ -715,9 +841,9 @@ def extract_chunks(
                             low = middle
                         else:
                             high = middle - 1
-                    pieces.append("".join(units[start:low]).rstrip())
+                    text_pieces.append("".join(units[start:low]).rstrip())
                     start = low
-            for piece in pieces:
+            for piece in text_pieces:
                 if buffer and not fits("\n\n".join([*buffer, piece])):
                     emit()
                 buffer.append(piece)

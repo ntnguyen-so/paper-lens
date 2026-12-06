@@ -89,6 +89,47 @@ def needs_plan(question: str, hits: list[SearchHit]) -> bool:
     return planning_reason(question, hits) is not None
 
 
+def _needs_table_rescue(question: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(table|row|column|cell|score|value|highest|lowest|maximum|minimum|"
+            r"percent(?:age)?|greater|less|exceed(?:s|ed)?|above|below)\b",
+            question,
+            re.I,
+        )
+    )
+
+
+def _table_identity(hit: SearchHit) -> tuple | None:
+    table = hit.table_structure
+    if table is None:
+        return None
+    return (
+        hit.chunk.paper_id,
+        hit.chunk.page_start,
+        table.caption,
+        tuple(table.header),
+        table.rows,
+        table.columns,
+    )
+
+
+def _complete_table_rows(hits: list[SearchHit], seed: SearchHit) -> bool:
+    identity = _table_identity(seed)
+    if identity is None or seed.table_structure is None:
+        return False
+    represented = {
+        row
+        for hit in hits
+        if _table_identity(hit) == identity and hit.table_structure is not None
+        for row in range(
+            hit.table_structure.data_row_start,
+            hit.table_structure.data_row_end + 1,
+        )
+    }
+    return represented == set(range(1, seed.table_structure.rows))
+
+
 def select_evidence(
     rankings: list[list[SearchHit]],
     *,
@@ -839,18 +880,109 @@ async def gather_evidence(
             )
         finally:
             await asyncio.to_thread(pinned.close)
+    table_rescue = mode == "dense" and _needs_table_rescue(question)
     limit = evidence_limit(paper_ids)
+    if table_rescue:
+        limit = max(limit, SHIPPED_DEFAULTS.context_policy.selected_paper_passage_limit)
+    candidate_limit = (
+        limit if pipeline == "flat" else SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit
+    )
     initial = await asyncio.to_thread(
         index.retrieve,
         question,
         mode=mode,
-        limit=(
-            limit
-            if pipeline == "flat"
-            else SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit
-        ),
+        limit=candidate_limit,
         paper_ids=paper_ids,
     )
+    if table_rescue:
+        lexical = await asyncio.to_thread(
+            index.retrieve,
+            question,
+            mode="lexical",
+            limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
+            paper_ids=paper_ids,
+        )
+        rescued = [
+            hit
+            for hit in lexical.hits
+            if hit.table_structure is not None or "table" in hit.content_kinds
+        ][:limit]
+        expansion_traces = []
+        seen_tables: set[tuple] = set()
+        for seed in list(rescued):
+            identity = _table_identity(seed)
+            if identity is None or identity in seen_tables:
+                continue
+            seen_tables.add(identity)
+            if _complete_table_rows(rescued, seed) or len(seen_tables) > 2:
+                continue
+            assert seed.table_structure is not None
+            expansion_query = seed.table_structure.caption or " ".join(
+                seed.table_structure.header
+            )
+            expansion = await asyncio.to_thread(
+                index.retrieve,
+                expansion_query,
+                mode="lexical",
+                limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
+                paper_ids=[seed.chunk.paper_id],
+            )
+            existing_ids = {hit.chunk.id for hit in rescued}
+            siblings = [
+                hit
+                for hit in expansion.hits
+                if _table_identity(hit) == identity and hit.chunk.id not in existing_ids
+            ]
+            rescued.extend(siblings)
+            expansion_traces.append(
+                {
+                    "table": {
+                        "paper_id": seed.chunk.paper_id,
+                        "page": seed.chunk.page_start,
+                        "caption": seed.table_structure.caption,
+                    },
+                    "query": expansion_query,
+                    "added_chunk_ids": [hit.chunk.id for hit in siblings],
+                    "complete": _complete_table_rows(rescued, seed),
+                }
+            )
+        identities = [_table_identity(hit) for hit in rescued]
+        table_order = {
+            identity: order
+            for order, identity in enumerate(
+                dict.fromkeys(identity for identity in identities if identity is not None)
+            )
+        }
+
+        def rescued_key(hit: SearchHit) -> tuple:
+            identity = _table_identity(hit)
+            return (
+                table_order.get(identity, len(table_order))
+                if identity is not None
+                else len(table_order),
+                hit.table_structure.data_row_start if hit.table_structure else 0,
+                hit.table_structure.selected_columns if hit.table_structure else [],
+                hit.chunk.id,
+            )
+
+        rescued.sort(key=rescued_key)
+        rescued = rescued[:limit]
+        rescued_ids = {hit.chunk.id for hit in rescued}
+        initial = RetrievalResult(
+            hits=[*rescued, *(hit for hit in initial.hits if hit.chunk.id not in rescued_ids)][
+                :candidate_limit
+            ],
+            trace={
+                **initial.trace,
+                "table_rescue": {
+                    "enabled": True,
+                    "mode": "lexical",
+                    "rescued_chunk_ids": [hit.chunk.id for hit in rescued],
+                    "expansions": expansion_traces,
+                    "lexical_trace": lexical.trace,
+                },
+            },
+        )
     trace.update({**initial.trace, "pipeline": pipeline, "context_passage_limit": limit})
     if pipeline == "flat" or not initial.hits:
         return RetrievalResult(hits=initial.hits[:limit], trace=trace)

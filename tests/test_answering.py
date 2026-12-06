@@ -114,6 +114,11 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "directly supported architectures or mechanisms" in SYSTEM
     assert "count the base entity as the first row" in SYSTEM
     assert "abstain rather than shifting values by one row" in SYSTEM
+    assert "figure_caption" in SYSTEM
+    assert "caption text only" in SYSTEM
+    assert "missing visual evidence" in SYSTEM
+    assert "figure_caption contains caption text only" in REVIEW_SYSTEM
+    assert "pixels, axes, plotted marks or diagram geometry" in REVIEW_SYSTEM
     assert "count the base entity as the first row" in REVIEW_SYSTEM
     assert "reject the answer rather than shifting values by one row" in REVIEW_SYSTEM
 
@@ -136,6 +141,8 @@ def hit():
 
 @pytest.mark.parametrize("options,mode", [({}, "dense"), ({"mode": "hybrid"}, "hybrid")])
 async def test_grounded_answer_passes_only_selected_evidence(hit, options, mode):
+    hit.content_kinds = ["figure_caption"]
+    hit.visual_content_interpreted = False
     index = Index([hit])
     provider = Provider(
         [{"status": "answered", "claims": [{"text": "Combines ranks.", "citations": ["chunk-1"]}]}]
@@ -143,7 +150,11 @@ async def test_grounded_answer_passes_only_selected_evidence(hit, options, mode)
     result = await AnswerService(index, provider, **options).answer("What does fusion combine?")
     assert index.queries[0][1]["mode"] == mode
     assert result.answer.claims[0].citations == ["chunk-1"]
-    assert "Rank fusion combines ranked results." in provider.requests[0].user
+    payload = json.loads(provider.requests[0].user)
+    assert payload["evidence"][0]["text"] == "Rank fusion combines ranked results."
+    assert payload["evidence"][0]["content_kinds"] == ["figure_caption"]
+    assert payload["evidence"][0]["visual_content_interpreted"] is False
+    assert payload["table_computations"] == []
     assert result.receipt["calls"][0]["phase"] == "answer"
     assert result.sources == [hit]
     assert result.receipt["retrieval"]["mode"] == mode

@@ -22,7 +22,15 @@ import psycopg
 from psycopg import sql
 
 from paper_lens.corpus_policy import corpus_build_profile
-from paper_lens.models import Chunk, ExtractionQuality, Paper, RetrievalResult, SearchHit
+from paper_lens.models import (
+    Chunk,
+    ContentKind,
+    ExtractionQuality,
+    Paper,
+    RetrievalResult,
+    SearchHit,
+    TableStructure,
+)
 
 if TYPE_CHECKING:
     from fastembed import TextEmbedding
@@ -102,9 +110,61 @@ class IndexUnavailable(RuntimeError):
     """The requested retrieval stage has no valid local artifact."""
 
 
+LEXICAL_STOPWORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "by",
+    "did",
+    "do",
+    "does",
+    "for",
+    "from",
+    "had",
+    "has",
+    "have",
+    "how",
+    "in",
+    "is",
+    "of",
+    "on",
+    "or",
+    "that",
+    "the",
+    "these",
+    "this",
+    "those",
+    "to",
+    "was",
+    "were",
+    "what",
+    "when",
+    "where",
+    "which",
+    "who",
+    "why",
+    "with",
+}
+
+
 def lexical_text(value: str) -> str:
     """Return PostgreSQL-safe derived search text without changing canonical payloads."""
     return value.replace("\x00", " ")
+
+
+def _lexical_tokens(value: str) -> list[str]:
+    clean = lexical_text(value)
+    collapsed = [
+        re.sub(r"[^\w]", "", match.group(0))
+        for match in re.finditer(r"\b[\w]+(?:[-./][\w]+)+\b", clean, flags=re.UNICODE)
+    ]
+    derived = f"{clean} {' '.join(collapsed)}" if collapsed else clean
+    tokens = list(dict.fromkeys(re.findall(r"[^\W_]+", derived, flags=re.UNICODE)))
+    informative = [token for token in tokens if token.casefold() not in LEXICAL_STOPWORDS]
+    return (informative or tokens)[:64]
 
 
 @dataclass(frozen=True)
@@ -266,6 +326,8 @@ class _CorpusCache:
     generation: tuple[int, int, int]
     extraction: dict[str, ExtractionQuality]
     reading_order: dict[str, int]
+    content_kinds: dict[str, tuple[ContentKind, ...]]
+    table_structures: dict[str, TableStructure]
 
 
 class _PinnedEncoder:
@@ -770,10 +832,55 @@ class RetrievalIndex:
                                 "Invalid source extraction qualification"
                             ) from error
                     locator_keys: dict[str, tuple[int, float, int]] = {}
+                    content_kinds: dict[str, tuple[ContentKind, ...]] = {}
+                    table_structures: dict[str, TableStructure] = {}
                     for chunk_id, payload in db.execute("SELECT chunk_id,blocks FROM provenance"):
                         try:
                             blocks = json.loads(payload)
                             first = blocks[0] if isinstance(blocks, list) and blocks else None
+                            if isinstance(blocks, list):
+                                observed: list[ContentKind] = []
+                                for source_block in blocks:
+                                    if not isinstance(source_block, dict):
+                                        continue
+                                    kind = source_block.get("kind")
+                                    if kind in {"text", "table", "figure_caption"}:
+                                        observed.append(kind)
+                                kinds = tuple(dict.fromkeys(observed))
+                                if kinds:
+                                    content_kinds[chunk_id] = kinds
+                                table_block = next(
+                                    (
+                                        source_block
+                                        for source_block in blocks
+                                        if isinstance(source_block, dict)
+                                        and source_block.get("kind") == "table"
+                                    ),
+                                    None,
+                                )
+                                if isinstance(table_block, dict):
+                                    try:
+                                        table_structures[chunk_id] = TableStructure(
+                                            caption=table_block.get("caption"),
+                                            header=table_block["header"],
+                                            rows=table_block["rows"],
+                                            columns=table_block["columns"],
+                                            data_row_start=table_block[
+                                                "table_data_row_start"
+                                            ],
+                                            data_row_end=table_block["table_data_row_end"],
+                                            selected_columns=table_block[
+                                                "table_selected_columns"
+                                            ],
+                                            header_repeated=table_block[
+                                                "table_header_repeated"
+                                            ],
+                                            column_sliced=table_block[
+                                                "table_column_sliced"
+                                            ],
+                                        )
+                                    except (KeyError, TypeError, ValueError):
+                                        pass
                             if isinstance(first, dict):
                                 page, block = first.get("page"), first.get("block")
                                 if isinstance(page, int) and isinstance(block, int):
@@ -816,6 +923,8 @@ class RetrievalIndex:
                     generation=generation,
                     extraction=extraction,
                     reading_order=reading_order,
+                    content_kinds=content_kinds,
+                    table_structures=table_structures,
                 )
                 if self._generation() != generation:
                     self._cache = None
@@ -990,7 +1099,7 @@ class RetrievalIndex:
         limit: int,
     ) -> list[tuple[str, float]]:
         # Quote each alphanumeric token, never pass user FTS operators or punctuation.
-        tokens = re.findall(r"[^\W_]+", query, flags=re.UNICODE)[:64]
+        tokens = _lexical_tokens(query)
         if not tokens or allowed == set():
             return []
         expression = " | ".join(tokens)
@@ -1157,6 +1266,10 @@ class RetrievalIndex:
         self._assert_generation(corpus)
         hits = [hit.model_copy(deep=True) for hit in result[:limit]]
         for hit in hits:
+            kinds = corpus.content_kinds.get(hit.chunk.id, ("text",))
+            hit.content_kinds = list(kinds)
+            hit.visual_content_interpreted = "figure_caption" not in kinds
+            hit.table_structure = corpus.table_structures.get(hit.chunk.id)
             quality = corpus.extraction.get(hit.chunk.paper_id)
             if quality is not None:
                 warnings = []

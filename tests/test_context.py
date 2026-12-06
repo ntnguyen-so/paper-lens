@@ -7,7 +7,7 @@ import pytest
 
 from paper_lens.context import gather_evidence, needs_plan, planning_reason, select_evidence
 from paper_lens.inference import InferenceError
-from paper_lens.models import Chunk, RetrievalResult, SearchHit
+from paper_lens.models import Chunk, RetrievalResult, SearchHit, TableStructure
 
 
 def hit(identifier, paper, text=None, reading_order=None):
@@ -535,6 +535,51 @@ async def test_context_budget_scales_with_distinct_explicit_sources_for_the_flat
     )
     assert len(result.hits) == limit
     assert result.trace["context_passage_limit"] == limit
+
+
+async def test_dense_table_question_reserves_lexical_table_chunks_and_larger_context():
+    calls = []
+    table_hits = []
+    for number in range(10):
+        item = hit(f"table-{number}", "paper", f"row {number} | score {number}")
+        item.content_kinds = ["table"]
+        item.table_structure = TableStructure(
+            caption="Table 1: Results",
+            header=["row", "score"],
+            rows=11,
+            columns=2,
+            data_row_start=number + 1,
+            data_row_end=number + 1,
+            selected_columns=[1, 2],
+            header_repeated=number > 0,
+            column_sliced=False,
+        )
+        table_hits.append(item)
+
+    class Index:
+        def retrieve(self, _query, **options):
+            calls.append((options["mode"], options["limit"]))
+            if options["mode"] == "lexical":
+                return RetrievalResult(hits=table_hits)
+            return RetrievalResult(
+                hits=[hit(f"prose-{number}", "paper") for number in range(options["limit"])]
+            )
+
+    result = await gather_evidence(
+        Index(),
+        "Which row in the table has the lowest score?",
+        mode="dense",
+        paper_ids=None,
+        pipeline="flat",
+        call=None,
+        model="fixture",
+    )
+    assert calls == [("dense", 16), ("lexical", 50)]
+    assert result.hits[:10] == table_hits
+    assert result.trace["context_passage_limit"] == 16
+    assert result.trace["table_rescue"]["rescued_chunk_ids"] == [
+        item.chunk.id for item in table_hits
+    ]
 
 
 @pytest.mark.parametrize("invented_scope", ["invented", "outside-user-scope"])

@@ -29,6 +29,7 @@ from .grounding import (
 )
 from .inference import CopilotProvider, InferenceError, InferenceRequest, InferenceResponse
 from .models import AnswerDraft, AnswerResult, RetrievalResult, SearchHit
+from .table_ops import evaluate_table_predicates
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +133,19 @@ support the reported comparison without qualifying what the rest of the paper la
 Extraction warnings describe uncertainty on the supplied pages. When table
 layout is unqualified, explain that gap instead of inferring row/column associations.
 Partial extraction elsewhere in a paper does not invalidate clear evidence here.
+Table evidence preserves its caption and repeats the original column header when a
+long table is split. Compare values only within the same header-aligned row and do
+not shift a value across rows or columns. The optional table_structure metadata
+records one-based data-row and selected-column coordinates for the verbatim chunk;
+use it to keep row and column predicates within the represented slice. Evidence may
+include table_computations produced by
+deterministic code over a complete qualified grid. For minimum/maximum questions,
+use that exact result and cite the listed source row; never calculate a whole-table
+extremum when no computation is provided. Evidence marked figure_caption contains
+caption text only: its pixels, axes, plotted marks and diagram geometry were not
+interpreted. Answer a figure question only when the requested fact is explicitly
+stated in the caption or another supplied text/table passage; otherwise abstain and
+identify the missing visual evidence.
 For a flattened table row that names an unmodified base entity before "w/" variants,
 count the base entity as the first row and align each later numeric group to the
 corresponding variant. Reconcile row-label count, metric-column count and numeric-group
@@ -537,6 +551,10 @@ class AnswerService:
             }
             if hit.extraction is not None:
                 item["extraction"] = hit.extraction.model_dump(mode="json")
+            item["content_kinds"] = hit.content_kinds
+            item["visual_content_interpreted"] = hit.visual_content_interpreted
+            if hit.table_structure is not None:
+                item["table_structure"] = hit.table_structure.model_dump(mode="json")
             return item
 
         required_scoped = set(
@@ -565,6 +583,7 @@ class AnswerService:
             context_bytes += len(encoded)
         selected_ids = {hit.chunk.id for hit in selected}
         selected = [hit for hit in hits if hit.chunk.id in selected_ids]
+        table_computations = evaluate_table_predicates(question, selected)
         evidence = [evidence_item(hit) for hit in _contextual_order(selected, paper_ids)]
         missing_after_context = sorted(required_scoped - {hit.chunk.paper_id for hit in selected})
         if missing_after_context:
@@ -637,6 +656,7 @@ class AnswerService:
                         "resolved_query": resolved,
                         "retrieval_intents": retrieval.trace.get("plan", {}).get("intents", []),
                         "evidence": evidence,
+                        "table_computations": table_computations,
                     }
                 ),
                 response_schema=GroundedDraft.model_json_schema(),
@@ -649,6 +669,7 @@ class AnswerService:
             "resolved_query": resolved,
             "evidence_dropped": dropped,
             "retrieval": retrieval.trace,
+            "table_computations": table_computations,
             "pipeline": self.pipeline,
             "context": {
                 "bytes": context_bytes,
@@ -698,6 +719,7 @@ class AnswerService:
                                 "draft": grounded_draft,
                                 "requested_facts": audit["requested_facts"],
                                 "evidence": evidence,
+                                "table_computations": table_computations,
                                 "numeric_anchor_warnings": witnesses["numeric_anchor_warnings"],
                             }
                         ),

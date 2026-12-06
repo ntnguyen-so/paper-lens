@@ -25,6 +25,9 @@ UNSAFE_TABLE_STATUSES = {
     "complexity_limit",
     "unqualified_caption",
     "text_coverage_unqualified",
+    "header_unqualified",
+    "structure_unqualified",
+    "encoding_unqualified",
 }
 
 

@@ -135,6 +135,11 @@ is supplied, return revised with an explicit issue and add its citation and quot
 otherwise remove the unnecessary name or mark the claim unsupported.
 Respect extraction warnings: unqualified table layout cannot establish row/column
 associations. Other clear text on the supplied pages may still support an answer.
+Qualified table chunks preserve their caption and repeat the original header after
+splitting; verify that every numeric value remains aligned with the cited row and
+column. Evidence marked figure_caption contains caption text only. It does not expose
+pixels, axes, plotted marks or diagram geometry, so reject visual claims not stated
+explicitly in the caption or another supplied text/table passage.
 For a flattened table row that names an unmodified base entity before "w/" variants,
 count the base entity as the first row and align each later numeric group to the
 corresponding variant. Reconcile row-label count, metric-column count and numeric-group

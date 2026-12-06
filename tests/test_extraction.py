@@ -98,6 +98,37 @@ def test_native_tables_preserve_rows_columns_without_duplicate_cell_text(workspa
     )
 
 
+def test_table_caption_is_bound_to_the_structured_table_without_duplication(workspace):
+    path = workspace / "captioned-table.pdf"
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_text((60, 75), "Table 2: Held-out accuracy by method", fontsize=10)
+        xs, ys = [60, 220, 380], [100, 130, 160, 190]
+        for x in xs:
+            page.draw_line((x, ys[0]), (x, ys[-1]))
+        for y in ys:
+            page.draw_line((xs[0], y), (xs[-1], y))
+        for row, values in enumerate(
+            [["Method", "Accuracy"], ["Baseline", "0.61"], ["Improved", "0.79"]]
+        ):
+            for col, value in enumerate(values):
+                page.insert_text((xs[col] + 8, ys[row] + 20), value, fontsize=10)
+        page.insert_textbox(pymupdf.Rect(60, 230, 530, 360), TEXT, fontsize=11)
+        document.save(path)
+
+    chunks, audit = extract_chunks(path, paper(), lambda text: len(text.split()))
+    text = "\n".join(chunk.text for chunk in chunks)
+    assert text.count("Table 2: Held-out accuracy by method") == 1
+    assert "Table 2: Held-out accuracy by method\nMethod | Accuracy" in text
+    table_locator = next(
+        item
+        for locations in audit["chunks"].values()
+        for item in locations
+        if item["kind"] == "table"
+    )
+    assert table_locator["caption"] == "Table 2: Held-out accuracy by method"
+
+
 def test_large_tables_split_only_between_rows_when_rows_fit_budget(workspace):
     path = workspace / "long-table.pdf"
     with pymupdf.open() as document:
@@ -109,18 +140,98 @@ def test_large_tables_split_only_between_rows_when_rows_fit_budget(workspace):
             page.draw_line((x, ys[0]), (x, ys[-1]))
         for y in ys:
             page.draw_line((xs[0], y), (xs[-1], y))
-        for row in range(rows):
+        page.insert_text((xs[0] + 4, ys[0] + 10), "Method", fontsize=7)
+        page.insert_text((xs[1] + 4, ys[0] + 10), "Score", fontsize=7)
+        for row in range(1, rows):
             page.insert_text(
-                (xs[0] + 4, ys[row] + 10), f"Method row{row} evidence measurement score", fontsize=7
+                (xs[0] + 4, ys[row] + 10),
+                f"Method row{row - 1} evidence measurement score",
+                fontsize=7,
             )
-            page.insert_text((xs[1] + 4, ys[row] + 10), str(row), fontsize=7)
+            page.insert_text((xs[1] + 4, ys[row] + 10), str(row - 1), fontsize=7)
         document.save(path)
     chunks, audit = extract_chunks(path, paper(), lambda text: len(text.split()) * 2)
-    assert len(chunks) > 1
-    for row in range(rows):
+    table_chunks = [
+        chunk
+        for chunk in chunks
+        if any(item["kind"] == "table" for item in audit["chunks"][chunk.id])
+    ]
+    assert len(table_chunks) > 1
+    assert all(chunk.text.startswith("Method | Score\n") for chunk in table_chunks)
+    for row in range(rows - 1):
         complete_row = f"Method row{row} evidence measurement score | {row}"
-        assert sum(complete_row in chunk.text for chunk in chunks) == 1
+        assert sum(complete_row in chunk.text for chunk in table_chunks) == 1
+    locators = [audit["chunks"][chunk.id][0] for chunk in table_chunks]
+    assert locators[0]["table_header_repeated"] is False
+    assert all(item["table_header_repeated"] is True for item in locators[1:])
     assert audit["report"]["qualification"] == "complete"
+
+
+def test_wide_table_rows_split_by_columns_with_row_label_and_headers_repeated(workspace):
+    path = workspace / "wide-table.pdf"
+    with pymupdf.open() as document:
+        page = document.new_page()
+        xs = [40 + 65 * index for index in range(9)]
+        ys = [100, 130, 160]
+        for x in xs:
+            page.draw_line((x, ys[0]), (x, ys[-1]))
+        for y in ys:
+            page.draw_line((xs[0], y), (xs[-1], y))
+        headers = [f"H{index} label" for index in range(8)]
+        values = ["row label", *(f"value {index}" for index in range(1, 8))]
+        for row, cells in enumerate([headers, values]):
+            for col, value in enumerate(cells):
+                page.insert_text((xs[col] + 2, ys[row] + 18), value, fontsize=6)
+        document.save(path)
+
+    chunks, audit = extract_chunks(path, paper(), lambda text: len(text.split()) * 20)
+    table_chunks = [
+        chunk
+        for chunk in chunks
+        if any(item["kind"] == "table" for item in audit["chunks"][chunk.id])
+    ]
+    assert len(table_chunks) > 1
+    assert all(chunk.text.startswith("H0 label |") for chunk in table_chunks)
+    assert all("\nrow label |" in chunk.text for chunk in table_chunks)
+    for column in range(1, 8):
+        assert sum(f"value {column}" in chunk.text for chunk in table_chunks) == 1
+    locators = [audit["chunks"][chunk.id][0] for chunk in table_chunks]
+    assert all(item["table_column_sliced"] is True for item in locators)
+    selected_columns = [item["table_selected_columns"] for item in locators]
+    assert all(columns[0] == 1 for columns in selected_columns)
+    assert [
+        column for columns in selected_columns for column in columns[1:]
+    ] == list(range(2, 9))
+
+
+def test_figure_captions_are_isolated_and_marked_as_text_only(workspace):
+    path = workspace / "figure.pdf"
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_textbox(pymupdf.Rect(60, 60, 530, 180), TEXT, fontsize=11)
+        page.draw_rect(pymupdf.Rect(100, 220, 480, 420))
+        page.insert_text(
+            (100, 450),
+            "Figure 3: Accuracy increases across the reported training checkpoints.",
+            fontsize=10,
+        )
+        page.insert_text((60, 500), "Following prose remains separate evidence.", fontsize=11)
+        document.save(path)
+
+    chunks, audit = extract_chunks(path, paper(), lambda text: len(text.split()))
+    figure_chunks = [
+        chunk
+        for chunk in chunks
+        if any(item["kind"] == "figure_caption" for item in audit["chunks"][chunk.id])
+    ]
+    assert len(figure_chunks) == 1
+    assert figure_chunks[0].text == (
+        "Figure 3: Accuracy increases across the reported training checkpoints."
+    )
+    locator = audit["chunks"][figure_chunks[0].id][0]
+    assert locator["visual_content_interpreted"] is False
+    assert audit["report"]["figure_captions"] == 1
+    assert audit["report"]["pages"][0]["figure_visual_content_interpreted"] is False
 
 
 @pytest.mark.parametrize("image", [True, False])
@@ -308,6 +419,64 @@ def test_incomplete_table_cells_never_replace_or_duplicate_native_text(workspace
     assert report["tables"] == 0
     assert report["qualification"] == "partial"
     assert report["extraction_flags"] == ["page:1:table_text_coverage_unqualified"]
+
+
+def test_unqualified_table_header_never_becomes_structured_evidence(workspace, monkeypatch):
+    path = workspace / "unqualified-header.pdf"
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_text((250, 120), "Accuracy", fontsize=10)
+        page.insert_text((80, 150), "Baseline", fontsize=10)
+        page.insert_text((250, 150), "0.61", fontsize=10)
+        for x in (60, 220, 380):
+            page.draw_line((x, 100), (x, 170))
+        for y in (100, 130, 170):
+            page.draw_line((60, y), (380, y))
+        document.save(path)
+    table = SimpleNamespace(
+        bbox=[60, 100, 380, 170],
+        header=SimpleNamespace(names=["", "Accuracy"], external=False),
+        extract=lambda: [["", "Accuracy"], ["Baseline", "0.61"]],
+    )
+    monkeypatch.setattr(
+        pymupdf.Page, "find_tables", lambda *args, **kwargs: SimpleNamespace(tables=[table])
+    )
+
+    with pytest.raises(ExtractionError) as caught:
+        extraction.extract_pages(path)
+    assert caught.value.report["qualification"] == "partial"
+    assert caught.value.report["extraction_flags"] == ["page:1:table_header_unqualified"]
+    pages, _, report = extraction.extract_pages(path, allow_partial=True)
+    assert report["tables"] == 0
+    assert "Accuracy" in " ".join(block[3] for block in pages[0])
+
+
+def test_corrupt_table_character_never_becomes_structured_evidence(workspace, monkeypatch):
+    path = workspace / "corrupt-table.pdf"
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_text((80, 120), "Method", fontsize=10)
+        page.insert_text((250, 120), "Accuracy", fontsize=10)
+        page.insert_text((80, 150), "Baseline", fontsize=10)
+        page.insert_text((250, 150), "0.61", fontsize=10)
+        for x in (60, 220, 380):
+            page.draw_line((x, 100), (x, 170))
+        for y in (100, 130, 170):
+            page.draw_line((60, y), (380, y))
+        document.save(path)
+    table = SimpleNamespace(
+        bbox=[60, 100, 380, 170],
+        header=SimpleNamespace(names=["Method", "Accuracy"], external=False),
+        extract=lambda: [["Method", "Accuracy"], ["Baseline", "0.61\ufffd"]],
+    )
+    monkeypatch.setattr(
+        pymupdf.Page, "find_tables", lambda *args, **kwargs: SimpleNamespace(tables=[table])
+    )
+
+    pages, _, report = extraction.extract_pages(path, allow_partial=True)
+    assert report["tables"] == 0
+    assert report["extraction_flags"] == ["page:1:table_encoding_unqualified"]
+    assert "\ufffd" not in " ".join(block[3] for block in pages[0])
 
 
 def test_oversize_block_splitting_has_bounded_tokenizer_calls_without_losing_words(

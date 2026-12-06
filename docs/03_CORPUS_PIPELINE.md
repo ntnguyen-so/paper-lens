@@ -38,8 +38,15 @@ the expected path is not accepted merely because it exists.
 
 PyMuPDF is the primary extractor. It reads pages, text blocks, coordinates, and
 native table structures. Repeated page furniture is detected across the document
-and removed so headers and footers do not become retrieval evidence. Native table
-cells are serialized as row text while retaining page and geometric locators.
+and removed so headers and footers do not become retrieval evidence. A qualified
+native table becomes a standalone evidence unit rather than being merged with
+nearby prose. Its caption and first header row stay with the table; when the table
+exceeds the chunk budget, it is split only between complete data rows and the
+caption and header are repeated in every continuation chunk. Provenance records the
+original table dimensions and the one-based data-row interval represented by each
+chunk, so downstream review can check row and column alignment.
+External, blank or mismatched headers, missing row labels and replacement
+characters produced by failed PDF font decoding reject structured-table evidence.
 
 When a page is empty or the document is scan-dominant, the optional OCR path can
 render pages and use pinned Tesseract assets. OCR is not used to conceal a weak
@@ -49,9 +56,14 @@ instead of silently falling back to the abstract.
 
 The extractor deliberately reports limitations that it cannot resolve
 deterministically. Native PDF content order can be wrong for multi-column pages;
-figures and equations are not semantically interpreted; and complex tables can
-lose structure. These cases produce warnings or a partial qualification rather
-than a false complete result.
+equations are not semantically interpreted; and complex, merged or otherwise
+unqualified table layouts can lose structure. These cases produce warnings or a
+partial qualification rather than a false complete result. Figure captions are
+isolated and retained with their page and bounding box, but the figure pixels,
+axes, plotted marks and diagram geometry are explicitly marked as uninterpreted.
+The answer and review prompts may use facts stated in the caption or surrounding
+qualified text, but must refuse a visual-only question instead of estimating a
+value from an unseen plot.
 
 Reference sections are excluded from answer evidence because citation lists can
 produce strong lexical matches without supporting the paper's claims. Evidence
@@ -77,9 +89,20 @@ text would increase storage and can make retrieval results appear more diverse
 than they are, so the current policy favors distinct section-aware passages.
 
 Oversized prose is split at whitespace boundaries. Tables are handled
-differently: row boundaries are preferred so a numeric row is not divided without
-need. When the extractor cannot preserve a table safely, the paper remains
-partial or fails qualification rather than emitting apparently precise evidence.
+differently: they are isolated from prose, complete rows remain atomic, and each
+continuation chunk repeats the original caption and header. If one row plus that
+context exceeds the target, or the extractor cannot preserve the row/column
+structure safely, the paper remains partial or fails qualification rather than
+emitting apparently precise evidence.
+
+At query time, table-like questions routed through the default dense mode receive a
+bounded lexical rescue. Once one continuation chunk matches, caption/header lookup
+collects its siblings and verifies complete one-based row coverage. Minimum and
+maximum predicates run only when every source row and column is present; the derived
+result records the exact winning cell and its original chunk for citation. If the
+grid is incomplete or the requested numeric column is ambiguous, no deterministic
+result is emitted.
+
 After chunking, every final embedding input is checked against the encoder's
 512-token ceiling. A violating chunk stops the build.
 
