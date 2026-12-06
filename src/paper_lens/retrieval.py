@@ -21,6 +21,7 @@ import numpy as np
 import psycopg
 from psycopg import sql
 
+from paper_lens.corpus_policy import corpus_build_profile
 from paper_lens.models import Chunk, ExtractionQuality, Paper, RetrievalResult, SearchHit
 
 if TYPE_CHECKING:
@@ -895,6 +896,7 @@ class RetrievalIndex:
             "years": years,
             "dense": dense,
             "model": self.model,
+            "corpus_build": corpus_build_profile(),
             "encoder_identity": deepcopy(self._manifest.get("encoder_identity"))
             if dense == "ready"
             else None,

@@ -81,7 +81,7 @@ preserves lexical and dense branch candidates, so fusion consensus cannot consum
 every reserved slot. For a planned comparison, discovery results identify
 subjects but leave final ranking to the scoped searches. Duplicate passages and
 near-identical text are removed before context packing. The budget starts at
-eight passages and allows eight per explicitly selected paper, capped at 24.
+eight passages and allows 16 per explicitly selected paper, capped at 32.
 The same 32,000-byte ceiling bounds drafting and review evidence. Flat and
 adaptive conditions share this policy.
 

@@ -218,6 +218,11 @@ def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
     assert index.list_chunks(paper_id="p2")[0].id == "c2"
     assert len(index.list_chunks(limit=1, offset=1)) == 1
     assert index.stats()["chunks"] == 2
+    profile = index.stats()["corpus_build"]
+    assert profile["chunking"]["target_tokens"] == 350
+    assert profile["chunking"]["overlap_tokens"] == 0
+    assert profile["chunking"]["embedding_input_limit_tokens"] == 512
+    assert profile["provenance"]["locator_fields"] == ["page", "block", "bbox"]
     with pytest.raises(IndexUnavailable, match="missing"):
         index.search("retrieval", mode="hybrid")
 

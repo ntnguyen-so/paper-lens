@@ -26,6 +26,7 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
+from paper_lens.corpus_policy import CHUNK_TARGET_TOKENS, EMBEDDING_INPUT_LIMIT_TOKENS
 from paper_lens.extraction import ExtractionError, extract_pages, ocr_capability
 from paper_lens.models import Chunk, Paper
 from paper_lens.retrieval import (
@@ -642,7 +643,7 @@ def extract_chunks(
             provenance[chunk.id] = locators
             buffer, locators = [], []
 
-    def fits(text: str, maximum: int = 350) -> bool:
+    def fits(text: str, maximum: int = CHUNK_TARGET_TOKENS) -> bool:
         return count_tokens(f"{paper.title}\n{section}\n{text}".strip()) <= maximum
 
     if count_tokens(paper.title) > 160:
@@ -726,7 +727,7 @@ def extract_chunks(
         raise ExtractionError(
             "PDF has insufficient extractable text; no abstract fallback", warnings
         )
-    if any(count_tokens(embedding_text(chunk)) > 512 for chunk in chunks):
+    if any(count_tokens(embedding_text(chunk)) > EMBEDDING_INPUT_LIMIT_TOKENS for chunk in chunks):
         raise ValueError("Chunk exceeds model input budget")
     warnings["chunks"] = len(chunks)
     return chunks, {"chunks": provenance, "report": warnings}

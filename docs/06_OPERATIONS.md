@@ -2,7 +2,9 @@
 
 I keep corpus preparation separate from serving requests. A release contains a
 verified database and its matching vector snapshot. Each investigation borrows
-one release through retrieval, generation and review.
+one release through retrieval, generation and review. The acquisition,
+extraction, chunking, indexing and publication design is documented in
+[Corpus and Data Pipeline](03_CORPUS_PIPELINE.md).
 
 ## Supported operations profile
 

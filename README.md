@@ -103,6 +103,8 @@ remain fallible.
 Immutable releases bind the corpus, extraction reports and encoder identity.
 Requests pin one release; activation is atomic and previous citations remain
 resolvable. Partial table extraction and OCR limitations travel with evidence.
+The complete acquisition, extraction, chunking, indexing and publication path is
+documented in [Corpus and Data Pipeline](docs/03_CORPUS_PIPELINE.md).
 
 Generation reuses the owner's inference module from
 [inspection-finding-triage](https://github.com/ntnguyen-so/inspection-finding-triage).
@@ -216,10 +218,17 @@ and failures; parsing failures remain visible. Original PDFs and generated
 indexes stay outside Git. Source licenses govern paper excerpts independently
 of application code.
 
-PyMuPDF preserves page/block locators. Native tables are retained when their
-token coverage can be checked; uncertain layouts carry partial-extraction
-warnings. Project-local OCR recovers scanned text. Figures, equations and
-experimental table associations still require source inspection.
+PyMuPDF preserves page/block/bounding-box locators. Native tables are retained
+when their token coverage can be checked; uncertain layouts carry
+partial-extraction warnings. Project-local OCR recovers scanned text. Figures,
+equations and experimental table associations still require source inspection.
+
+Chunking is section-aware and targets 350 tokens for the title, section and
+passage together. It uses no fixed overlap, prefers table-row split boundaries
+and rejects final embedding inputs above 512 tokens. `paper-lens stats` and
+`/api/stats` expose this policy from the same constants used by the parser. See
+[Corpus and Data Pipeline](docs/03_CORPUS_PIPELINE.md) for the full data path and
+its quality boundaries.
 
 PyMuPDF is dual-licensed under AGPL 3.0 or an Artifex commercial license.
 Review those terms before distributing or publicly hosting an application that
