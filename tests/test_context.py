@@ -1170,6 +1170,161 @@ async def test_dataset_identity_uses_scoped_source_statement_rescue():
     ) in calls
 
 
+async def test_component_enumeration_reserves_expanded_lexical_results():
+    expanded_target = hit("expanded-target", "a")
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["mode"]))
+            hits = (
+                [expanded_target]
+                if options["mode"] == "lexical" and "component analysis findings" in query
+                else [hit(f"{options['mode']}-{len(calls)}", "a")]
+            )
+            return RetrievalResult(hits=hits, trace={"mode": options["mode"]})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {
+                        "query": "What core components are identified for training?",
+                        "paper_id": "a",
+                    }
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "What core components are identified in the comparison?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert expanded_target.chunk.id in {item.chunk.id for item in result.hits}
+    assert any(
+        mode == "lexical" and "component analysis findings" in query for query, mode in calls
+    )
+
+
+async def test_performed_experiment_reserves_expanded_lexical_setup():
+    expanded_target = hit("experiment-setup", "a")
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["mode"]))
+            hits = (
+                [expanded_target]
+                if options["mode"] == "lexical" and "experimental setup taxonomy" in query
+                else [hit(f"{options['mode']}-{len(calls)}", "a")]
+            )
+            return RetrievalResult(hits=hits, trace={"mode": options["mode"]})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {
+                        "query": "Are any experiments performed to try this approach?",
+                        "paper_id": "a",
+                    }
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "In the comparison, are any experiments performed to try this approach?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert expanded_target.chunk.id in {item.chunk.id for item in result.hits}
+
+
+async def test_difference_question_reserves_expanded_lexical_comparison():
+    expanded_target = hit("comparison-detail", "a")
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["mode"]))
+            hits = (
+                [expanded_target]
+                if options["mode"] == "lexical" and "distinguishing characteristics" in query
+                else [hit(f"{options['mode']}-{len(calls)}", "a")]
+            )
+            return RetrievalResult(hits=hits, trace={"mode": options["mode"]})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {
+                        "query": "How is this benchmark different from other QA tasks?",
+                        "paper_id": "a",
+                    }
+                ],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "In the comparison, how is this benchmark different from other QA tasks?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert expanded_target.chunk.id in {item.chunk.id for item in result.hits}
+
+
+async def test_domain_enumeration_reserves_bounded_lexical_window():
+    lexical_hits = [hit(f"lexical-{index}", "a") for index in range(8)]
+
+    class Index:
+        def retrieve(self, _query, **options):
+            return RetrievalResult(
+                hits=lexical_hits if options["mode"] == "lexical" else [hit("dense-anchor", "a")],
+                trace={"mode": options["mode"]},
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [{"query": "What domains do they experiment with?", "paper_id": "a"}],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "What domains do they experiment with in the comparison?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    selected = {item.chunk.id for item in result.hits}
+    assert {item.chunk.id for item in lexical_hits} <= selected
+
+
 async def test_dense_enumeration_reserves_same_section_context_expansion():
     distractors = [hit(f"dense-{number}", "a") for number in range(20)]
     enumeration = [

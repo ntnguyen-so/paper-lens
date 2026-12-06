@@ -115,6 +115,11 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "fixed-count identity question" in SYSTEM
     assert "major components" in SYSTEM
     assert "directly supported architectures or mechanisms" in SYSTEM
+    assert "component-analysis paper" in SYSTEM
+    assert "dictionary or vocabulary length" in SYSTEM
+    assert "opaque labels such as BIBREF7" in SYSTEM
+    assert "handles overlapping forms" in SYSTEM
+    assert "superlative identity question" in SYSTEM
     assert "count the base entity as the first row" in SYSTEM
     assert "abstain rather than shifting values by one row" in SYSTEM
     assert "figure_caption" in SYSTEM
@@ -126,6 +131,11 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "reject the answer rather than shifting values by one row" in REVIEW_SYSTEM
     assert "broad identity nouns" in REVIEW_SYSTEM
     assert "downstream task as extrinsic" in REVIEW_SYSTEM
+    assert "component-analysis question" in REVIEW_SYSTEM
+    assert "dictionary or vocabulary length" in REVIEW_SYSTEM
+    assert "source labels such as BIBREF7" in REVIEW_SYSTEM
+    assert "handles overlapping forms" in REVIEW_SYSTEM
+    assert "superlative identity question" in REVIEW_SYSTEM
 
 
 @pytest.fixture

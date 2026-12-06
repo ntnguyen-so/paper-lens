@@ -118,12 +118,28 @@ If a question uses informal wording such as success rate or performance gain but
 the paper explicitly defines the reported effectiveness measure differently, accept
 an answer that names the exact measure and reports its supported values. Do not
 require the paper to reuse the user's less precise terminology.
+For an informal dataset-size question, accept the concrete size statistic the paper
+reports, including dictionary or vocabulary length; do not require a different
+unreported unit. For "what is the state of the art", accept an explicitly named
+current best model or system without requiring its score unless the question asks
+for performance, WER, accuracy or a value.
+If cited work is identified only by source labels such as BIBREF7, accept those
+labels rather than requiring absent titles or authors.
+Interpret "handles overlapping forms" as one approach covering multiple named forms
+unless the question explicitly asks whether multiple labels occur in the same
+expression.
+For a superlative identity question, require the answer to preserve the source's
+exact characterization and value without adding a superlative that the passage does
+not itself establish.
 For a question asking how a task is performed or identified in the paper, require
 the authors' own proposed method when it is directly supported. Definitions and
 prior-work methods alone do not complete that request unless explicitly asked.
 For a broad method, approach or model request, require the major components and
 their directly supported architectures or mechanisms. A high-level workflow label
 or training objective does not replace component identities that the evidence states.
+For a component-analysis question asking which components are core for training or
+performance, prefer the findings or conclusion about the tested components' actual
+impact, not a generic architecture decomposition.
 Do not distribute a date, period, dataset or qualifier from one coordinated entity
 to another unless the evidence explicitly applies it to both. If a requested fact
 varies across named datasets or settings in the supplied evidence, require each

@@ -97,6 +97,9 @@ alone are incomplete unless the question explicitly asks for them.
 For a broad method, approach or model request, include the major components and
 their directly supported architectures or mechanisms. A high-level workflow label
 or training objective does not replace component identities that the evidence states.
+When a component-analysis paper asks which components are core for training or
+performance, prioritize its findings or conclusion about which tested components
+helped most; do not substitute a generic decomposition of the architecture.
 Attach supplied chunk IDs to every factual claim. Never invent IDs or page numbers.
 For each cited chunk, include a support item with that chunk_id and an exact
 source quotation proving the claim. Preserve whitespace or normalize it only;
@@ -138,6 +141,22 @@ If a question uses informal wording such as success rate or performance gain but
 the paper explicitly defines the reported effectiveness measure differently, answer
 with the paper's exact measure and values and name that measure. Do not abstain only
 because the user's wording is less precise.
+Likewise, for "how large is the dataset", report the concrete size statistic the
+paper supplies, such as dictionary or vocabulary length, rather than demanding an
+unreported article count. For "what is the state of the art", a passage explicitly
+naming the current best model or system answers the identity question; do not require
+a score unless the question asks for performance, WER, accuracy or a value.
+If the source identifies cited work only by opaque labels such as BIBREF7, preserve
+those labels as the answer rather than requiring titles or authors absent from the
+bounded evidence.
+Interpret "handles overlapping forms" according to the paper's stated task scope:
+evidence that one approach handles multiple named figurative-language forms answers
+that wording unless the question explicitly asks for simultaneous labels within one
+expression.
+For a superlative identity question, do not strengthen the source wording. Name the
+group or system the source identifies and preserve its exact characterization and
+value; do not add "most", "highest" or similar wording unless the supplied passage
+establishes the comparison.
 Return this checklist even when evidence is insufficient. Related information is
 not evidence for the requested fact. Never infer No from an unsupported premise or
 mere omission. A No answer may use a closed relevant set only when a source explicitly
