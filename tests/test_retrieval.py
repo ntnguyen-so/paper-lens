@@ -314,12 +314,8 @@ def test_lexical_is_literal_thread_safe_and_needs_no_encoder(corpus):
     assert profile["chunking"]["target_tokens"] == 350
     assert profile["chunking"]["overlap_tokens"] == 0
     assert profile["chunking"]["embedding_input_limit_tokens"] == 512
-    assert profile["chunking"]["table_split"] == (
-        "standalone_caption_header_repeated_row_aligned"
-    )
-    assert profile["chunking"]["figure_handling"] == (
-        "caption_only_visual_content_uninterpreted"
-    )
+    assert profile["chunking"]["table_split"] == ("standalone_caption_header_repeated_row_aligned")
+    assert profile["chunking"]["figure_handling"] == ("caption_only_visual_content_uninterpreted")
     assert profile["provenance"]["locator_fields"] == ["page", "block", "bbox"]
     with pytest.raises(IndexUnavailable, match="missing"):
         index.search("retrieval", mode="hybrid")

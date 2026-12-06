@@ -159,9 +159,7 @@ def evaluate_table_predicates(question: str, hits: list[SearchHit]) -> list[dict
             if operation == "minimum"
             else max(value for value, _ in candidates)
         )
-        winning_rows = [
-            row_number for value, row_number in candidates if value == result_value
-        ]
+        winning_rows = [row_number for value, row_number in candidates if value == result_value]
         result_rows = []
         for row_number in winning_rows:
             cells = rows[row_number]
@@ -183,8 +181,7 @@ def evaluate_table_predicates(question: str, hits: list[SearchHit]) -> list[dict
                 "caption": table.caption,
                 "target_column": table.header[target_column - 1],
                 "filters": {
-                    table.header[column - 1]: sorted(values)
-                    for column, values in filters.items()
+                    table.header[column - 1]: sorted(values) for column, values in filters.items()
                 },
                 "rows_considered": len(candidates),
                 "result_value": rows[winning_rows[0]][target_column],

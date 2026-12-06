@@ -865,19 +865,11 @@ class RetrievalIndex:
                                             header=table_block["header"],
                                             rows=table_block["rows"],
                                             columns=table_block["columns"],
-                                            data_row_start=table_block[
-                                                "table_data_row_start"
-                                            ],
+                                            data_row_start=table_block["table_data_row_start"],
                                             data_row_end=table_block["table_data_row_end"],
-                                            selected_columns=table_block[
-                                                "table_selected_columns"
-                                            ],
-                                            header_repeated=table_block[
-                                                "table_header_repeated"
-                                            ],
-                                            column_sliced=table_block[
-                                                "table_column_sliced"
-                                            ],
+                                            selected_columns=table_block["table_selected_columns"],
+                                            header_repeated=table_block["table_header_repeated"],
+                                            column_sliced=table_block["table_column_sliced"],
                                         )
                                     except (KeyError, TypeError, ValueError):
                                         pass

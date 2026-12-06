@@ -917,9 +917,7 @@ async def gather_evidence(
             if _complete_table_rows(rescued, seed) or len(seen_tables) > 2:
                 continue
             assert seed.table_structure is not None
-            expansion_query = seed.table_structure.caption or " ".join(
-                seed.table_structure.header
-            )
+            expansion_query = seed.table_structure.caption or " ".join(seed.table_structure.header)
             expansion = await asyncio.to_thread(
                 index.retrieve,
                 expansion_query,

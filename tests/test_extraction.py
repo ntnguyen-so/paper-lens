@@ -199,9 +199,7 @@ def test_wide_table_rows_split_by_columns_with_row_label_and_headers_repeated(wo
     assert all(item["table_column_sliced"] is True for item in locators)
     selected_columns = [item["table_selected_columns"] for item in locators]
     assert all(columns[0] == 1 for columns in selected_columns)
-    assert [
-        column for columns in selected_columns for column in columns[1:]
-    ] == list(range(2, 9))
+    assert [column for columns in selected_columns for column in columns[1:]] == list(range(2, 9))
 
 
 def test_figure_captions_are_isolated_and_marked_as_text_only(workspace):

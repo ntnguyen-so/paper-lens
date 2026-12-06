@@ -117,8 +117,7 @@ def _caption_blocks(native: dict, pattern: re.Pattern[str]) -> list[dict[str, An
         if block["type"] != 0:
             continue
         text = "\n".join(
-            "".join(span["text"] for span in line["spans"]).strip()
-            for line in block["lines"]
+            "".join(span["text"] for span in line["spans"]).strip() for line in block["lines"]
         ).strip()
         if text and pattern.match(text):
             captions.append(
@@ -440,8 +439,7 @@ def extract_pages(
                             "retained, but table rows/columns require qualification"
                         )
                         report["extraction_flags"].extend(
-                            f"page:{number}:table_{status}"
-                            for status in sorted(rejected_statuses)
+                            f"page:{number}:table_{status}" for status in sorted(rejected_statuses)
                         )
                 except Exception as error:
                     diagnostic = f"Native table extraction failed: {error}"

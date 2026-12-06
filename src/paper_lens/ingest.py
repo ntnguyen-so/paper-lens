@@ -649,9 +649,7 @@ def extract_chunks(
 
     def split_table(text: str, location: dict, grid: list[list[str]]) -> list[tuple[str, dict]]:
         if len(grid) < 2 or len(grid[0]) < 2:
-            raise ExtractionError(
-                "Detected table has no qualified header and data rows", warnings
-            )
+            raise ExtractionError("Detected table has no qualified header and data rows", warnings)
         caption = [location["caption"]] if location.get("caption") else []
         header, data_rows = grid[0], grid[1:]
 
@@ -732,9 +730,7 @@ def extract_chunks(
                 pending_start, pending = row_number, [row]
                 continue
             if len(header) < 2 or not row[0]:
-                raise ExtractionError(
-                    "Detected table row cannot be column-sliced safely", warnings
-                )
+                raise ExtractionError("Detected table row cannot be column-sliced safely", warnings)
             start = 1
             while start < len(header):
                 end = start + 1
