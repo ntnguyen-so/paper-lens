@@ -716,6 +716,7 @@ def test_review_contract_requires_claim_local_support_for_proper_names():
     assert "Do not revise an unsupported request" in REVIEW_SYSTEM
     assert "a selective subset" in REVIEW_SYSTEM
     assert "ordinary plural list request" in REVIEW_SYSTEM
+    assert "Preserve the source's subject, action and object" in REVIEW_SYSTEM
     assert "closed relevant set" in REVIEW_SYSTEM
     assert "fixed-count identity question" in REVIEW_SYSTEM
     assert "major components" in REVIEW_SYSTEM

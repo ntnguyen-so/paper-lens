@@ -97,10 +97,19 @@ that the surrounding claim follows.
 Match the requested semantic type and relation. A count of related artifacts does
 not answer a count of categories, and a named outlier does not establish that a
 requested category caused the difference. Do not revise an unsupported request into
-an adjacent easier fact. Do not treat an ordinary plural list request as exhaustive.
-Require all relevant items only when the question explicitly asks for all, every or
-a complete inventory, or specifies a fixed count. Otherwise a directly supported
-subset can answer the request even if the evidence mentions additional unnamed items.
+an adjacent easier fact. For a direct identity-enumeration question such as "which
+methods", "which baselines", "what systems were used" or "what models were explored",
+require every named member of any supplied passage that explicitly enumerates the
+requested set. Do not require proof that no unnamed members exist unless the question
+asks for all, every, a complete inventory or a fixed count.
+An ordinary plural list request is not automatically exhaustive.
+When a fixed-count question distinguishes a named main subset from a broader set,
+accept the supplied passage that explicitly gives exactly that subset; do not merge
+it with other settings merely because the paper also evaluates them.
+If a question uses informal wording such as success rate or performance gain but
+the paper explicitly defines the reported effectiveness measure differently, accept
+an answer that names the exact measure and reports its supported values. Do not
+require the paper to reuse the user's less precise terminology.
 For a question asking how a task is performed or identified in the paper, require
 the authors' own proposed method when it is directly supported. Definitions and
 prior-work methods alone do not complete that request unless explicitly asked.
@@ -120,6 +129,9 @@ summarized.
 Do not invent another task or evaluation scope absent from the question. A directly
 supported metric answers a singular metric request unless the question explicitly
 asks across multiple tasks or experiments.
+Preserve the source's subject, action and object. A dataset being labeled with
+classes does not establish that the paper or model classifies those classes; a
+reported input, annotation, target, prediction and output are different relations.
 For "how is X measured" questions, require claim-local evidence that links X to the
 reported measure. A passage defining the measure without naming that relationship
 is insufficient.

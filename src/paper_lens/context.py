@@ -329,6 +329,8 @@ def _is_current_state_of_art_declaration(text: str) -> bool:
 
 def _expand_intent_query(query: str) -> str:
     """Add bounded terms for intent details commonly split across result sections."""
+    if re.search(r"\b(?:metric|measure[ds]?|measurement)\b", query, re.I):
+        return f"{query} metric measurement score error rate accuracy evaluation"
     if re.search(r"\b(?:corpus|dataset)\b", query, re.I) and re.search(
         r"\b(?:train(?:ed|ing)?|use[ds]?)\b", query, re.I
     ):
@@ -347,6 +349,67 @@ def _expand_intent_query(query: str) -> str:
             f"current state-of-the-art {sota_kind} benchmark dataset baseline leaderboard results"
         )
     return query
+
+
+_ENUMERATION_SUBJECT = re.compile(
+    r"\b(?:baseline|cluster(?:ing)? method|corpus|dataset|identifier|method|model|"
+    r"resource|software|system|technique)s?\b",
+    re.I,
+)
+
+
+def _needs_lexical_enumeration_rescue(query: str) -> bool:
+    return bool(
+        _ENUMERATION_SUBJECT.search(query)
+        and re.search(r"\b(?:list|use[ds]?|were|what|which)\b", query, re.I)
+    )
+
+
+def _needs_enumeration_window(query: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(?:baselines|corpora|datasets|features|identifiers|methods|models|"
+            r"resources|systems|tasks|techniques)\b",
+            query,
+            re.I,
+        )
+        or (
+            _ENUMERATION_SUBJECT.search(query)
+            and re.search(
+                r"\b(?:all|every|one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b",
+                query,
+                re.I,
+            )
+        )
+    )
+
+
+def _quoted_scoped_intents(
+    question: str,
+    catalog: dict[str, str],
+    paper_ids: list[str] | None,
+) -> list[SearchIntent]:
+    if not paper_ids or len(set(paper_ids)) < 2:
+        return []
+    title_to_id = {
+        " ".join(title.casefold().split()): paper_id for paper_id, title in catalog.items()
+    }
+    matches = re.findall(
+        r'\bFor\s+"([^"]+)"\s*:\s*(.+?)(?=\s+\bFor\s+"[^"]+"\s*:|'
+        r"\s+\bAnswer\s+both\b|$)",
+        question,
+        flags=re.I | re.S,
+    )
+    intents: list[SearchIntent] = []
+    for title, subquestion in matches:
+        paper_id = title_to_id.get(" ".join(title.casefold().split()))
+        query = subquestion.strip()
+        if paper_id is None or paper_id not in paper_ids or not query:
+            return []
+        intent = SearchIntent(query=query, paper_id=paper_id)
+        if intent not in intents:
+            intents.append(intent)
+    return intents if {intent.paper_id for intent in intents} == set(paper_ids) else []
 
 
 def _paragraph_position(hit: SearchHit) -> int | None:
@@ -379,7 +442,7 @@ def _promote_answer_neighbors(
     protected: set[str],
 ) -> tuple[list[str], list[str]]:
     """Reserve one answer-bearing paragraph neighbor per paper without growing context."""
-    if not query or len(selected) < 2 or len({hit.chunk.paper_id for hit in selected}) != 1:
+    if not query or len(selected) < 2:
         return [], []
     selected_ids = {hit.chunk.id for hit in selected}
     query_terms = _terms(query)
@@ -1012,33 +1075,39 @@ async def gather_evidence(
                 normalized_title = re.sub(r"\W+", " ", paper.title.casefold()).strip()
                 if len(normalized_title) >= 4 and normalized_title in normalized_question:
                     catalog.setdefault(paper.id, paper.title)
-        planned = await call(
-            "plan",
-            InferenceRequest(
-                model=model,
-                system=PLAN_SYSTEM,
-                user=json.dumps(
-                    {
-                        "question": question,
-                        "sources": [
-                            {"paper_id": key, "title": value} for key, value in catalog.items()
-                        ],
-                        "initial_previews": [
-                            {"paper_id": hit.chunk.paper_id, "text": hit.chunk.text[:1200]}
-                            for hit in initial.hits[:3]
-                        ],
-                    }
+        deterministic_intents = _quoted_scoped_intents(question, catalog, paper_ids)
+        if deterministic_intents:
+            plan = QueryPlan(intents=deterministic_intents, comparison=True)
+            trace["plan_source"] = "deterministic_quoted_scoped_subquestions"
+        else:
+            planned = await call(
+                "plan",
+                InferenceRequest(
+                    model=model,
+                    system=PLAN_SYSTEM,
+                    user=json.dumps(
+                        {
+                            "question": question,
+                            "sources": [
+                                {"paper_id": key, "title": value} for key, value in catalog.items()
+                            ],
+                            "initial_previews": [
+                                {"paper_id": hit.chunk.paper_id, "text": hit.chunk.text[:1200]}
+                                for hit in initial.hits[:3]
+                            ],
+                        }
+                    ),
+                    response_schema=QueryPlan.model_json_schema(),
+                    timeout_seconds=60,
                 ),
-                response_schema=QueryPlan.model_json_schema(),
-                timeout_seconds=60,
-            ),
-        )
-        try:
-            plan = QueryPlan.model_validate(planned.parsed)
-        except ValueError as error:
-            raise InferenceError(
-                "invalid_plan", "Retrieval plan did not match its contract"
-            ) from error
+            )
+            try:
+                plan = QueryPlan.model_validate(planned.parsed)
+            except ValueError as error:
+                raise InferenceError(
+                    "invalid_plan", "Retrieval plan did not match its contract"
+                ) from error
+            trace["plan_source"] = "model"
         planner_comparison = plan.comparison
         comparison = planner_comparison or reason in {
             "explicit_comparison",
@@ -1074,6 +1143,7 @@ async def gather_evidence(
         trace["plan"] = plan.model_dump(mode="json")
         trace["intent_retrieval"] = []
         trace["intent_query_expansions"] = []
+        trace["intent_lexical_rescue"] = []
         trace["corrective_retrieval"] = []
         corrected_scopes: set[str] = set()
         for intent in intents:
@@ -1087,6 +1157,14 @@ async def gather_evidence(
             )
             retrieval_rankings = _branch_rankings(retrieval)
             trace["intent_retrieval"].append(retrieval.trace)
+            if mode == "dense" and _needs_enumeration_window(intent.query):
+                promoted_ids = set(
+                    (retrieval.trace.get("context_expansion") or {}).get("promoted_ids", [])
+                )
+                enumeration_window = [
+                    hit for hit in retrieval.hits if hit.chunk.id in promoted_ids
+                ][:8]
+                reservation_rankings.extend([[hit] for hit in enumeration_window])
             if retrieval_query != intent.query:
                 expanded = await asyncio.to_thread(
                     index.retrieve,
@@ -1125,6 +1203,25 @@ async def gather_evidence(
                 effective_rankings = retrieval_rankings
                 rankings.extend(retrieval_rankings)
                 reservation_rankings.extend(retrieval_rankings)
+            if mode == "dense" and _needs_lexical_enumeration_rescue(intent.query):
+                lexical = await asyncio.to_thread(
+                    index.retrieve,
+                    intent.query,
+                    mode="lexical",
+                    limit=SHIPPED_DEFAULTS.context_policy.adaptive_candidate_limit,
+                    paper_ids=[intent.paper_id] if intent.paper_id else paper_ids,
+                )
+                lexical_rankings = _branch_rankings(lexical)
+                effective_rankings = [*effective_rankings, *lexical_rankings]
+                rankings.extend(lexical_rankings)
+                reservation_rankings.extend(lexical_rankings)
+                trace["intent_lexical_rescue"].append(
+                    {
+                        "paper_id": intent.paper_id,
+                        "query": intent.query,
+                        "trace": lexical.trace,
+                    }
+                )
             if (
                 comparison
                 and not any(ranking for ranking in effective_rankings)
@@ -1191,9 +1288,7 @@ async def gather_evidence(
         max_per_paper=max(4, limit // len(intents)) if len(intents) > 1 else limit,
         required_papers=set(paper_ids or []) if comparison else None,
         comparison=comparison,
-        reservation_rankings=(
-            reservation_rankings if trace.get("intent_query_expansions") else None
-        ),
+        reservation_rankings=reservation_rankings or None,
     )
     selection["strategy"] = "per_intent_branch_reservation" if mode == "hybrid" else "per_intent"
     selection["discovery_ranking_in_fusion"] = bool(rankings[0])

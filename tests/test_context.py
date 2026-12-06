@@ -697,6 +697,63 @@ async def test_corpus_identification_intent_adds_bounded_provenance_terms():
     assert expansion[0]["expanded"] == index.calls[2][0]
 
 
+async def test_metric_intent_expands_to_exact_measure_and_polarity_terms():
+    exact = hit(
+        "metric-definition",
+        "metric-paper",
+        "The reported metric is the minimal-pair ABX error rate.",
+    )
+    generic = hit("generic", "metric-paper", "The model improves its representation.")
+    other = hit("other", "corpus-paper", "The corpus is Dataset X.")
+
+    class Index:
+        calls = []
+
+        def retrieve(self, query, **options):
+            self.calls.append((query, options))
+            if "error rate accuracy evaluation" in query:
+                values = [exact]
+            elif options["paper_ids"] == ["metric-paper"]:
+                values = [generic]
+            elif options["paper_ids"] == ["corpus-paper"]:
+                values = [other]
+            else:
+                values = [generic, other]
+            return RetrievalResult(hits=values, trace={"mode": options["mode"]})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [
+                    {"query": "What metric is measured?", "paper_id": "metric-paper"},
+                    {"query": "What corpus is used?", "paper_id": "corpus-paper"},
+                ],
+            }
+        )
+
+    index = Index()
+    result = await gather_evidence(
+        index,
+        "Answer both the metric and corpus questions.",
+        mode="dense",
+        paper_ids=["metric-paper", "corpus-paper"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert exact in result.hits
+    assert result.trace["intent_query_expansions"][0] == {
+        "paper_id": "metric-paper",
+        "original": "What metric is measured?",
+        "expanded": (
+            "What metric is measured? metric measurement score error rate accuracy evaluation"
+        ),
+        "trace": {"mode": "dense"},
+    }
+
+
 async def test_provenance_expansion_keeps_the_exact_original_top_hit():
     exact = hit("exact", "corpus-paper", "The exact corpus is Dataset X.")
     generic = hit("generic", "corpus-paper", "Generic collection and filtering details.")
@@ -985,6 +1042,168 @@ async def test_multiple_selected_papers_cannot_be_downgraded_by_planner():
     assert result.trace["plan"]["comparison"] is True
     assert result.trace["comparison_forced_by_route"] == "multiple_selected_papers"
     assert result.trace["selection"]["discovery_ranking_in_fusion"] is True
+
+
+async def test_quoted_pair_question_uses_exact_scoped_subquestions_without_planner():
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["mode"], options["paper_ids"]))
+            selected = options["paper_ids"] or ["a", "b"]
+            titles = {"a": "First Paper", "b": "Second Paper"}
+            values = [hit(f"{paper}-{len(calls)}", paper, query) for paper in selected]
+            for value in values:
+                value.chunk.title = titles[value.chunk.paper_id]
+            return RetrievalResult(
+                hits=values,
+                trace={"mode": options["mode"]},
+            )
+
+        def list_papers(self, **_options):
+            return [
+                SimpleNamespace(id="a", title="First Paper"),
+                SimpleNamespace(id="b", title="Second Paper"),
+            ]
+
+    async def call(*_args, **_kwargs):
+        raise AssertionError("The deterministic pair parser must bypass model planning")
+
+    result = await gather_evidence(
+        Index(),
+        'For "First Paper": What result was reported? '
+        'For "Second Paper": How was it evaluated? Answer both parts separately.',
+        mode="dense",
+        paper_ids=["a", "b"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert ("What result was reported?", "dense", ["a"]) in calls
+    assert ("How was it evaluated?", "dense", ["b"]) in calls
+    assert result.trace["plan_source"] == "deterministic_quoted_scoped_subquestions"
+    assert result.trace["plan"]["intents"] == [
+        {"query": "What result was reported?", "paper_id": "a"},
+        {"query": "How was it evaluated?", "paper_id": "b"},
+    ]
+
+
+async def test_dense_enumeration_intent_adds_scoped_lexical_rescue():
+    dense = hit("dense", "a", "A generic discussion.")
+    lexical = hit("lexical", "a", "The baselines were Method One and Method Two.")
+    calls = []
+
+    class Index:
+        def retrieve(self, query, **options):
+            calls.append((query, options["mode"], options["paper_ids"]))
+            if options["mode"] == "lexical":
+                return RetrievalResult(hits=[lexical], trace={"mode": "lexical"})
+            return RetrievalResult(hits=[dense], trace={"mode": "dense"})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [{"query": "Which baselines were used?", "paper_id": "a"}],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "Which baselines were used in the comparison?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert ("Which baselines were used?", "lexical", ["a"]) in calls
+    assert lexical in result.hits
+    assert result.trace["intent_lexical_rescue"] == [
+        {
+            "paper_id": "a",
+            "query": "Which baselines were used?",
+            "trace": {"mode": "lexical"},
+        }
+    ]
+
+
+async def test_dense_enumeration_reserves_same_section_context_expansion():
+    distractors = [hit(f"dense-{number}", "a") for number in range(20)]
+    enumeration = [
+        hit(f"baseline-{number}", "a", f"Baseline {number} is compared.") for number in range(6)
+    ]
+
+    class Index:
+        def retrieve(self, _query, **options):
+            if options["mode"] == "lexical":
+                return RetrievalResult(hits=[], trace={"mode": "lexical"})
+            return RetrievalResult(
+                hits=[*distractors, *enumeration],
+                trace={
+                    "mode": "dense",
+                    "context_expansion": {"promoted_ids": [item.chunk.id for item in enumeration]},
+                },
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [{"query": "Which baselines were used?", "paper_id": "a"}],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "Which baselines were used in the comparison?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert {item.chunk.id for item in enumeration} <= {item.chunk.id for item in result.hits}
+
+
+async def test_singular_identity_question_does_not_reserve_enumeration_window():
+    direct = [hit(f"direct-{number}", "a") for number in range(16)]
+    promoted = [hit(f"promoted-{number}", "a") for number in range(8)]
+
+    class Index:
+        def retrieve(self, _query, **options):
+            if options["mode"] == "lexical":
+                return RetrievalResult(hits=[], trace={"mode": "lexical"})
+            return RetrievalResult(
+                hits=[*direct, *promoted],
+                trace={
+                    "mode": "dense",
+                    "context_expansion": {"promoted_ids": [item.chunk.id for item in promoted]},
+                },
+            )
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [{"query": "What corpus is used?", "paper_id": "a"}],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        "What corpus is used in the comparison?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert {item.chunk.id for item in result.hits} == {item.chunk.id for item in direct}
 
 
 async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():

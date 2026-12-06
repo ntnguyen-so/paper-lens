@@ -73,6 +73,9 @@ For "evaluation metrics" questions, distinguish the rated criteria and scale fro
 the reported aggregate metrics. Include directly supported normalization,
 averaging and dispersion such as standard deviation when the evidence provides them.
 Do not introduce another task or evaluation scope that the question does not name.
+Preserve the source's subject, action and object. A dataset being labeled with
+classes does not establish that the paper or model classifies those classes; a
+reported input, annotation, target, prediction and output are different relations.
 For a singular metric question, a directly supported metric answers the request;
 other experiments in the paper do not by themselves make that evidence insufficient.
 For "how is X measured" questions, the claim-local citations must establish the
@@ -111,10 +114,20 @@ Each fact needs a unique short ASCII lowercase ID using only letters, digits,
 underscores or hyphens; a faithful request; its conditions; and a verbatim
 question_quote from the question field (whitespace normalization only). The rewritten
 query clarifies context, not the user's scope.
-Do not treat an ordinary plural list request as exhaustive. Require a complete list
-only when the question explicitly asks for all, every or a complete inventory, or
-specifies a fixed count. Otherwise report the directly supported relevant items and
-do not abstain solely because the evidence indicates additional unnamed items.
+For a direct identity-enumeration question such as "which methods", "which
+baselines", "what systems were used" or "what models were explored", include every
+named member of any supplied passage that explicitly enumerates the requested set.
+Do not claim completeness or abstain solely because other unnamed members might
+exist. Require a proven complete list only when the question asks for all, every, a
+complete inventory or a fixed count. An ordinary plural list request is not
+automatically exhaustive.
+When a fixed-count question distinguishes a named main subset from a broader set,
+use a supplied passage that explicitly gives exactly that subset; do not merge it
+with other settings merely because the paper also evaluates them.
+If a question uses informal wording such as success rate or performance gain but
+the paper explicitly defines the reported effectiveness measure differently, answer
+with the paper's exact measure and values and name that measure. Do not abstain only
+because the user's wording is less precise.
 Return this checklist even when evidence is insufficient. Related information is
 not evidence for the requested fact. Never infer No from an unsupported premise or
 mere omission. A No answer may use a closed relevant set only when a source explicitly
