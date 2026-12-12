@@ -1,38 +1,30 @@
 # Retrieval design
 
-I separate candidate retrieval, ranking and the evidence sent to the answer
-model. Each stage has a bounded input, an inspectable output and its own
-measurement.
+Paper Lens separates candidate retrieval, ranking, and evidence packing sent to
+the answer model. Each stage has a bounded input, an inspectable trace, and its
+own measurement.
 
-## What the reel gets right
+## Architectural separation and control boundaries
 
-The [referenced reel](https://www.instagram.com/reels/Dga8JhzS3Rm/) contrasts a
-basic chunk/embed/retrieve application with a more deliberate implementation.
-Its technical segment at roughly 10-17 seconds shows hybrid retrieval,
-reranking, query reformulation and retrieval evaluation. The query diagram also
-shows multi-query fusion. Around 28-30 seconds, the agent discussion emphasizes
-scoped tools and explicit state.
+Ingestion runs offline, separate from request handling, and preserves immutable
+release versions. At request time, follow-up rewriting, retrieval planning,
+candidate ranking, citation verification, and sufficiency review are distinct
+stages with explicit state transitions.
 
-I inspected the public playable embed and its visible subtitles and diagrams.
-These are architectural ideas, rather than evidence that one retrieval method
-wins on this collection. The later coaching promotion is separate from the
-technical review.
+The answer model has no tools. A fixed request workflow bounds call count,
+latency, and paper scope. An open-ended autonomous agent loop would increase
+latency and variance without solving the primary failure mode observed in
+evaluation: locating complete multi-paper evidence within a fixed context
+budget.
 
-Paper Lens already separates ingestion from requests, preserves source versions,
-resolves follow-ups, checks citation IDs and evaluates retrieval separately from
-generation. The answer model has no tools. A fixed request workflow provides its
-control boundary; an autonomous agent loop would add cost without addressing the
-observed retrieval failure.
+## Candidate depth and method selection
 
-## Gaps corrected
+Early builds tied candidate depth to the display limit: requesting eight results
+fetched only 24 candidates per branch and capped the merged pool at 30 before
+reranking. Changing the display limit altered upstream rankings and obscured
+where relevant passages were lost.
 
-Previously, requesting eight results retrieved only 24 candidates per branch.
-Changing the display limit changed the upstream search and could change an
-existing result's rank. The merged pool was then capped at 30 before reranking.
-This made the first stage unnecessarily narrow and obscured where evidence was
-lost.
-
-Candidate depth is independent of the bounded answer context:
+Candidate depth is now independent of the bounded answer context:
 
 ```mermaid
 flowchart TD
@@ -40,7 +32,7 @@ flowchart TD
     H -->|Yes| W[One bounded standalone-query rewrite]
     H -->|No| M[Selected retrieval method]
     W --> M
-    M --> B[BM25: up to 50 candidates]
+    M --> B[Lexical: up to 50 candidates]
     M --> D[Dense: up to 50 candidates]
     B --> F[Hybrid: deduplicate by chunk ID and apply RRF]
     D --> F
@@ -54,20 +46,20 @@ flowchart TD
     A --> V[Exact witness checks and separate answer review]
 ```
 
-The selected method determines which branches execute. BM25 and dense remain
-standalone baselines; hybrid combines them; rerank adds cross-encoder scoring
-after fusion. The diagram shows alternatives, rather than running every branch
-for every request.
+The selected method determines which branches execute. Lexical and dense remain
+standalone baselines; hybrid combines them via reciprocal rank fusion (RRF);
+rerank adds cross-encoder scoring after fusion. The diagram shows selectable
+execution paths; one request executes only its configured path.
 
-The reranker now resolves an explicit repository revision and records hashes of
-its ONNX model, tokenizer and configuration. It no longer relies on whichever
-revision happens to be the model repository's default. Request-local traces
-record candidate IDs, branch counts, stage durations and the actual reranker
-identity. Corpus changes during reranking produce an explicit error.
+The reranker resolves an explicit repository revision and records hashes of its
+ONNX model, tokenizer, and configuration instead of tracking a floating default
+branch. Request traces record candidate IDs, branch counts, stage durations,
+and the pinned reranker identity. Corpus changes during reranking produce an
+explicit error.
 
-The browser's method selection now applies to answers as well as search.
-The answer receipt identifies the method actually used. Per-request overrides
-leave subsequent requests and the configured server default unchanged.
+The browser's method selection applies to answers as well as search. The answer
+receipt identifies the method used, and per-request overrides leave subsequent
+requests and the configured server default unchanged.
 
 ## Bounded multi-source answering
 
@@ -77,9 +69,9 @@ Missing subjects receive their own search; a source catalog supplies identity
 without requiring a title-heavy query.
 
 Evidence selection reserves distinct passages per intent. Hybrid selection also
-preserves lexical and dense branch candidates, so fusion consensus cannot consume
+preserves lexical and dense branch candidates so fusion consensus cannot consume
 every reserved slot. For a planned comparison, discovery results identify
-subjects but leave final ranking to the scoped searches. Duplicate passages and
+subjects while scoped searches drive final ranking. Duplicate passages and
 near-identical text are removed before context packing. The budget starts at
 eight passages and allows 16 per explicitly selected paper, capped at 32.
 The same 32,000-byte ceiling bounds drafting and review evidence. Flat and
@@ -97,41 +89,46 @@ planning from changes to the generation prompt.
 
 ## Why a more complex method can lose
 
-BM25 preserves exact names, acronyms and technical terminology. Dense retrieval
-can recover paraphrases but can also introduce plausible, irrelevant neighbors.
-RRF combines ranks rather than proving either list correct. A cross-encoder can
-only reorder the candidate evidence it receives.
+Lexical search preserves exact names, acronyms, and technical terminology. Dense
+retrieval recovers paraphrases and can also introduce plausible, irrelevant
+neighbors. RRF combines rank positions without proving either list correct. A
+cross-encoder can only reorder the candidate pool it receives.
 
 The small general-purpose embedding model and MS MARCO reranker are starting
-points for scientific papers. Domain mismatch is a plausible contributor, not
-an established diagnosis without a model ablation.
+points for scientific papers. Domain mismatch is a plausible contributor, though
+diagnosing it requires a model ablation.
 
-In the original experiment, BM25 had higher development recall: 77.99%, compared
-with 76.73% for hybrid and 75.79% for rerank. On the original test set, rerank
-scored 78.74%, ahead of BM25's 75.00%. BM25 was the development-selected
-quality/latency default, rather than a universal winner.
+In the original AI-draft experiment, lexical search (`bm25` alias) had higher
+development recall: 77.99%, compared with 76.73% for hybrid and 75.79% for
+rerank. On the original test set, rerank scored 78.74%, ahead of lexical's
+75.00%. Lexical search was the original development-selected quality/latency
+default for that cohort, not a universal winner. On the subsequent independent
+human-labeled benchmark (QASPER + HotpotQA), dense retrieval led at 83.46%
+recall@8 and became the shipped default.
 
 [The revised development comparison](../eval/results/retrieval-dev-candidates50)
 uses the same source-aligned cases and a wider fixed candidate pool. Original
 observations and the original selection record stay unchanged. Because the
 original test results have already been inspected, subsequent results on those
-cases are regression measurements, not a new untouched holdout.
+cases are regression measurements, not a fresh holdout.
 
 ## Production boundary
 
-At this collection's scale, exact dense search and PostgreSQL lexical search remain a measurable
-baseline. A separate vector service or agent framework should address a measured
-constraint. Query expansion is also an experiment: useful reformulations must
-earn their extra calls through better evidence coverage and answer quality.
+At this collection's scale, exact dense search and PostgreSQL lexical search
+provide a measurable baseline. A separate vector service or agent framework
+would need a measured scaling or recall bottleneck to justify its operational
+cost. Query expansion follows the same rule: reformulations use a small general
+academic-question taxonomy and must earn their extra searches through measured
+evidence coverage.
 
-The [single-instance service](06_OPERATIONS.md) now provides authentication,
-HTTPS enforcement, CSRF protection, bounded admission, persistent daily quotas
-and request metrics. Its container qualification exercises actual HTTPS requests,
-provider failures and restart persistence. The service uses one shared corpus;
-document-level tenant isolation and distributed scheduling require a separate
-design if the product needs them.
+The [single-instance service](06_OPERATIONS.md) provides authentication,
+HTTPS enforcement, CSRF protection, bounded admission, persistent daily quotas,
+and request metrics. Its container qualification exercises actual HTTPS
+requests, provider failures, and restart persistence. The service uses one
+shared corpus; document-level tenant isolation and distributed scheduling
+require a separate design.
 
-Independent human annotations now come from QASPER and HotpotQA. A separate
+Independent human annotations come from QASPER and HotpotQA. A separate
 human-label-derived cohort measures scientific two-paper questions. The
 [evaluation record](../eval/RESULTS.md) keeps these populations separate.
 Scientific complete-evidence coverage and fresh expert answer review remain
@@ -142,8 +139,8 @@ explicit limits on the product's claims.
 - [Sentence Transformers: retrieve and rerank](https://sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html)
   separates a broad candidate set from a small final result set.
 - [Microsoft: hybrid search](https://learn.microsoft.com/en-us/azure/search/hybrid-search-overview)
-  explains lexical precision, vector recall and RRF; its semantic-ranker example
-  also distinguishes candidate depth from returned results. This is a design
-  reference; Paper Lens makes no Azure calls.
-- [Recorded experiments](../eval/RESULTS.md) retain quality, latency, failures and
-  the limitations of AI-authored labels.
+  explains lexical precision, vector recall, and RRF; its semantic-ranker
+  example also distinguishes candidate depth from returned results. This is a
+  design reference; Paper Lens makes no Azure calls.
+- [Recorded experiments](../eval/RESULTS.md) retain quality, latency, failures,
+  and the limitations of AI-authored labels.

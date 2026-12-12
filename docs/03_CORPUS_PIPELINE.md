@@ -18,9 +18,9 @@ element was interpreted correctly.
 
 The acquisition stage queries the arXiv OAI interface and caches each response
 under a hash of the request parameters. Topic selection is deterministic: the
-record metadata is evaluated against fixed category and text rules rather than an
-LLM classifier. The stored selection rule makes it possible to explain why a
-record entered a particular corpus build.
+record metadata is evaluated against fixed category and text rules, with no LLM
+classifier. The stored selection rule makes it possible to explain why a record
+entered a particular corpus build.
 
 A record is admitted only when its license is an accepted Creative Commons
 attribution license or CC0. Paper Lens does not infer a license from an author,
@@ -39,14 +39,14 @@ the expected path is not accepted merely because it exists.
 PyMuPDF is the primary extractor. It reads pages, text blocks, coordinates, and
 native table structures. Repeated page furniture is detected across the document
 and removed so headers and footers do not become retrieval evidence. A qualified
-native table becomes a standalone evidence unit rather than being merged with
-nearby prose. Its caption and first header row stay with the table; when the table
-exceeds the chunk budget, it is split only between complete data rows and the
-caption and header are repeated in every continuation chunk. Provenance records the
-original table dimensions and the one-based data-row interval represented by each
-chunk, so downstream review can check row and column alignment.
-External, blank or mismatched headers, missing row labels and replacement
-characters produced by failed PDF font decoding reject structured-table evidence.
+native table becomes a standalone evidence unit separate from nearby prose. Its
+caption and first header row stay with the table; when the table exceeds the
+chunk budget, it is split only between complete data rows and the caption and
+header are repeated in every continuation chunk. Provenance records the original
+table dimensions and the one-based data-row interval represented by each chunk,
+so downstream review can check row and column alignment. External, blank or
+mismatched headers, missing row labels and replacement characters produced by
+failed PDF font decoding reject structured-table evidence.
 
 When a page is empty or the document is scan-dominant, the optional OCR path can
 render pages and use pinned Tesseract assets. OCR is not used to conceal a weak
@@ -58,17 +58,17 @@ The extractor deliberately reports limitations that it cannot resolve
 deterministically. Native PDF content order can be wrong for multi-column pages;
 equations are not semantically interpreted; and complex, merged or otherwise
 unqualified table layouts can lose structure. These cases produce warnings or a
-partial qualification rather than a false complete result. Figure captions are
-isolated and retained with their page and bounding box, but the figure pixels,
+partial qualification instead of a false complete result. Figure captions are
+isolated and retained with their page and bounding box, while the figure pixels,
 axes, plotted marks and diagram geometry are explicitly marked as uninterpreted.
 The answer and review prompts may use facts stated in the caption or surrounding
-qualified text, but must refuse a visual-only question instead of estimating a
+qualified text, and must refuse a visual-only question instead of estimating a
 value from an unseen plot.
 
 Reference sections are excluded from answer evidence because citation lists can
 produce strong lexical matches without supporting the paper's claims. Evidence
-collection can resume for a later appendix, so the exclusion is based on section
-transitions rather than truncating every document at the first reference heading.
+collection can resume for a later appendix, so exclusion follows section
+transitions instead of truncating every document at the first reference heading.
 
 ## 3. Section-aware chunking
 
@@ -92,8 +92,8 @@ Oversized prose is split at whitespace boundaries. Tables are handled
 differently: they are isolated from prose, complete rows remain atomic, and each
 continuation chunk repeats the original caption and header. If one row plus that
 context exceeds the target, or the extractor cannot preserve the row/column
-structure safely, the paper remains partial or fails qualification rather than
-emitting apparently precise evidence.
+structure safely, the paper remains partial or fails qualification instead of
+emitting unverified tabular evidence.
 
 At query time, table-like questions routed through the default dense mode receive a
 bounded lexical rescue. Once one continuation chunk matches, caption/header lookup

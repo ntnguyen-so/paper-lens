@@ -1,20 +1,23 @@
 # Paper Lens
 
-Paper Lens helps a research reviewer decide whether the available papers support
-an answer. It turns a question into an answer or explicit abstention, exact source
-quotations and links to the cited paper pages, so the reviewer can accept,
-challenge or inspect the evidence rather than trust an opaque summary.
+Paper Lens is a grounded scientific-paper question-answering and evidence review
+system. Given a question over a bounded corpus, it returns either an answer with
+verbatim source quotations and page locators or an explicit abstention when the
+retrieved passages do not support the claim. Reviewers inspect exact evidence
+alongside the answer.
 
-The reviewer gets:
+Core guarantees:
 
-- an answer linked to exact quotations, pages and papers;
-- a clear "not enough evidence" result instead of a forced answer;
-- one view for checking claims across selected papers; and
-- citations that remain openable when a corpus release is rolled back.
+- every factual claim carries chunk IDs, verbatim quotations, and page links;
+- unsupported or incomplete questions return `insufficient_evidence` instead of a
+  guessed answer;
+- multi-paper questions keep evidence scoped to explicitly selected papers; and
+- immutable corpus releases keep historical citations resolvable across
+  activation and rollback.
 
-The model may plan a small number of focused searches and review its draft.
-Application code controls the paper set, source identity, limits, stopping and
-validation.
+Application code controls the paper set, source identity, evidence budgets,
+stopping limits, and quotation checks. The model plans bounded search intents,
+drafts claims, and runs a separate sufficiency review.
 
 [Measured results](eval/RESULTS.md) retain the full technical evaluation.
 
@@ -22,46 +25,90 @@ validation.
 
 [Mobile layout](docs/assets/paper-lens-rerank-mobile.png)
 
-## Run locally
+## 60-Second Quickstart
 
-Requirements: Windows, Python 3.11 or 3.12, `uv`, PostgreSQL 16+, and an
-authenticated GitHub Copilot account. Corpus acquisition and first-time embedding
-setup need internet access. The browser application runs on your workstation.
+Requirements: Python 3.11 or 3.12, `uv`, and Docker (or local PostgreSQL 16+).
+Seeding, search, stats, the browser UI, and offline tests run without live LLM
+credentials or PDF downloads.
+
+### Linux / macOS (bash)
+
+```bash
+uv sync --locked
+docker compose up -d postgres
+uv run paper-lens demo-seed --database postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens
+
+export PAPER_LENS_DATABASE_URL="postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens"
+uv run paper-lens stats
+uv run paper-lens search "retrieval" --mode lexical
+uv run paper-lens serve --port 8090
+```
+
+### Windows (PowerShell)
 
 ```powershell
 uv sync --locked
-pwsh -File tools\setup-copilot.ps1
 docker compose up -d postgres
-$env:PAPER_LENS_DATABASE_URL="postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens"
+uv run paper-lens demo-seed --database postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens
 
-# Start small. These commands resume from existing metadata and downloads.
+$env:PAPER_LENS_DATABASE_URL="postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens"
+uv run paper-lens stats
+uv run paper-lens search "retrieval" --mode lexical
+uv run paper-lens serve --port 8090
+```
+
+Open <http://127.0.0.1:8090>. `demo-seed` is idempotent: it creates the
+PostgreSQL schema and loads 6 bundled open-access papers (18 passages) in under
+3 seconds. Pass `--reset` to clear existing rows before seeding, or
+`--with-embeddings` to build the local dense vector snapshot for `dense`,
+`hybrid`, and `rerank` modes.
+
+## Live answering providers
+
+Both `paper-lens ask` and `paper-lens serve` share one provider configuration
+(`PAPER_LENS_PROVIDER`):
+
+- **OpenAI-compatible HTTPS API** (OpenAI, Azure OpenAI, LiteLLM, or
+  HTTPS-fronted vLLM/Ollama):
+
+  ```bash
+  export PAPER_LENS_PROVIDER="openai"
+  export PAPER_LENS_OPENAI_URL="https://api.openai.com/v1"
+  export PAPER_LENS_OPENAI_KEY="sk-..."
+  export PAPER_LENS_MODEL="gpt-4.1-mini"
+  export PAPER_LENS_REVIEW_MODEL="gpt-4.1-mini"
+  uv run paper-lens ask "What problem does AnglE address in text embeddings?" --mode lexical
+  ```
+
+- **GitHub Copilot CLI** (default `PAPER_LENS_PROVIDER=copilot`, loopback-only
+  workstation mode):
+
+  ```powershell
+  # Windows: install the checksum-verified project-local Copilot CLI
+  pwsh -File tools\setup-copilot.ps1
+  uv run paper-lens ask "What problem does AnglE address in text embeddings?" --mode lexical
+  ```
+
+  [Inference setup and accounting](docs/04_INFERENCE_LIBRARY.md) documents the
+  SDK compatibility boundary and `PAPER_LENS_COPILOT`.
+
+Run commands from the repository root. `.env.example` lists all supported
+variables; export them explicitly because Paper Lens does not auto-load `.env`
+files.
+
+### Optional full PDF corpus build
+
+To ingest real arXiv CC BY / CC0 PDFs instead of the bundled sample corpus
+(requires `uv sync --extra corpus` and internet access):
+
+```bash
 uv run paper-lens corpus discover --limit 50
 uv run paper-lens corpus download --limit 50
 uv run paper-lens corpus parse --limit 50
 uv run paper-lens corpus index
-
-uv run paper-lens serve --port 8090
 ```
 
-Open <http://127.0.0.1:8090>. The UI distinguishes indexed papers from metadata
-records, shows live retrieval results and opens citation evidence alongside
-the answer. Search works independently of generation.
-
-The setup script installs a checksum-verified, project-local Copilot CLI
-compatible with the reused SDK. It leaves the global CLI unchanged.
-[Inference setup and accounting](docs/04_INFERENCE_LIBRARY.md) explains the
-compatibility boundary and optional executable override.
-
-```powershell
-uv run paper-lens stats
-uv run paper-lens search "text embedding cosine saturation" --mode lexical
-uv run paper-lens ask "What problem does AnglE address in text embeddings?"
-```
-
-Run commands from the repository root. `.env.example` lists supported variables;
-set them in your shell rather than assuming a dotenv file is automatically read.
-
-## How it works
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -78,174 +125,133 @@ flowchart LR
     V --> C[Answer, source panel and call ledger]
 ```
 
-One Python process serves the API and a small browser client. PostgreSQL
+One Python process serves the FastAPI backend and browser client. PostgreSQL
 `tsvector`/GIN search with `ts_rank_cd` handles lexical retrieval; pinned
 FastEmbed models and exact NumPy cosine search handle semantic retrieval.
-Parsing and index construction run separately from requests.
+Parsing and index construction run offline, outside request handling.
 
-The collection contains approximately 1,000 full-text AI/ML papers. PostgreSQL
-lexical, dense, hybrid and hybrid-plus-rerank are explicit alternatives. The
-legacy `bm25` API identifier remains an alias for lexical search; it does not
-claim PostgreSQL uses the BM25 scoring function. Each branch retrieves up to 50
-candidates independently of the answer context. Unscoped questions use eight
-passages; selected papers receive 16 each, capped at 32 passages within the same
-32,000-byte ceiling. Dense is the development-selected default.
+Selectable retrieval modes are `lexical`, `dense`, `hybrid`, and `rerank`
+(`bm25` stays as an API alias for PostgreSQL `ts_rank_cd` lexical search). Each
+branch retrieves up to 50 candidates independently of the answer context.
+Unscoped questions use 8 passages; selected papers receive 16 each, capped at 32
+passages within a 32,000-byte payload. Dense is the development-selected
+default.
 
-Qualified tables are indexed as standalone evidence with their caption and header;
-long tables split only between complete rows and repeat that context in every
-continuation chunk. Dense table questions receive a bounded lexical rescue that
-collects all continuation chunks for the matched table. Minimum and maximum
-predicates run deterministically over the complete qualified grid and retain the
-original source row for citation. Figure captions are searchable, but figure pixels,
-axes, plotted marks and diagram geometry are not interpreted. Paper Lens must abstain
-when a question depends on visual content that is not stated in qualified text or a
-table.
+Qualified tables are indexed as standalone units with repeated captions and
+headers across row-aligned continuation chunks. Dense table queries receive a
+bounded lexical rescue that gathers all continuation chunks for the matched
+table, and min/max predicates run deterministically over the complete grid.
+Figure captions are searchable, while pixels, axes, and diagram geometry are
+marked uninterpreted.
 
-This is agentic retrieval, not an open-ended autonomous or role-playing
-multi-agent system. The model may plan scoped searches; deterministic code owns
-retrieval, limits, source identity, correction, stopping and validation.
-The workflow has a four-call ceiling and a 110-second generation deadline.
-Question planning receives source previews, while drafting and review receive
-bounded evidence. Exact-quotation validation rejects invented citations and
-altered witness text. The model review assesses claim support; its judgments
-remain fallible.
+The model proposes at most three scoped search intents; deterministic code
+enforces paper scope, limits, duplicate removal, one corrective lookup,
+stopping, and validation under a four-call ceiling and a 110-second request
+budget. Exact-quotation checks reject altered witness text and invented chunk
+IDs. A separate review call checks claim entailment and requirement coverage and
+logs its decision on every request receipt.
 
-Immutable releases bind the corpus, extraction reports and encoder identity.
-Requests pin one release; activation is atomic and previous citations remain
-resolvable. Partial table extraction and OCR limitations travel with evidence.
-The complete acquisition, extraction, chunking, indexing and publication path is
-documented in [Corpus and Data Pipeline](docs/03_CORPUS_PIPELINE.md).
+Immutable releases bind a PostgreSQL corpus schema, vector snapshot, extraction
+reports, and encoder identity. Requests borrow one pinned release; activation is
+atomic and prior citations remain openable after rollback. See
+[Corpus and Data Pipeline](docs/03_CORPUS_PIPELINE.md) and
+[Retrieval Design](docs/05_RETRIEVAL_DESIGN.md).
 
-Generation reuses the owner's inference module from
-[inspection-finding-triage](https://github.com/ntnguyen-so/inspection-finding-triage).
-Each inference session has no tools, MCP connections or repository instructions.
-Receipts retain the observed model, usage and cleanup outcome. The project makes
-no Azure calls; Copilot account usage still applies.
+`paper_lens.inference` isolates the Copilot CLI transport behind a tool-free
+session boundary with no MCP servers, no repository instructions, and
+disconnect-before-delete cleanup. Service mode (`PAPER_LENS_MODE=service`)
+enforces HTTPS, bearer/browser authentication, CSRF protection, bounded
+admission, persistent PostgreSQL daily quotas, and service-owned
+OpenAI-compatible credentials. See [Operations](docs/06_OPERATIONS.md).
 
-Local demo mode binds to loopback and uses your Copilot login. A separate
-single-instance service mode adds HTTPS enforcement, bearer/browser
-authentication, CSRF protection, bounded admission, persistent daily quotas and
-sanitized request metrics. Its provider uses service-owned credentials.
-[Operations](docs/06_OPERATIONS.md) covers configuration, release verification,
-rollback, the reproducible Docker qualification, a bounded 2x admission/load
-gate with a self-contained loopback HTTPS provider fixture, and an exact
-PostgreSQL operations-schema backup/restore drill.
+## Evaluation and operational status
 
-## Operational status
+The verified corpus release contains **997 papers** and **57,860 passages**
+(114 complete parses and 883 partial parses with explicit table/layout warnings).
+Offline tests, static analysis, browser checks, and the 61-check HTTPS container
+service qualification run in [GitHub Actions](.github/workflows/checks.yml).
 
-Paper Lens is public, runnable and release-engineered around a verified
-997-paper release. Local and single-instance service profiles cover immutable
-corpus releases, atomic activation and rollback, authentication, bounded
-admission, persistent quotas, restart recovery and sanitized metrics.
+| Benchmark / Gate | Scope | Measured result | Status |
+| --- | --- | --- | --- |
+| Original-human retrieval (dev) | 50 QASPER + HotpotQA cases | Dense 83.46% recall@8 (20/20 HotpotQA sources); Lexical 75.62% | Dense default selected |
+| Original-human held-out (test) | 70 cases (dense, adaptive vs flat) | Adaptive F1 0.3715 vs Flat 0.3497; 80.17% vs 77.67% evidence recall; 5/10 unanswerable abstention | Complete-evidence gain; answerability gap remains |
+| Scientific multi-paper held-out | Two frozen 20-case cohorts (v6, v8) | **9/20 supported-complete** on both runs (target: 15/20) | **Failed semantic gate** |
+| Post-hardening dev check | 20 public dev cases (dense, adaptive) | **17/18** answerable supported-complete, **2/2** unanswerable refused, 0 runtime errors, p50/p95 21.62/31.36s | Dev check only; does not replace held-out gate |
+| Operations and service checks | HTTPS container, 2x load fixture, backup/restore | 61/61 HTTPS checks; 367/367 held-out calls cleaned up; exact quota/restore reconciliation | Fixture-backed operational pass |
 
-Commit `8234d5b` passes Windows and Ubuntu regression jobs, browser checks and
-the Docker service qualification in one
-[GitHub Actions run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317).
-This establishes a reproducible production candidate, not a production-quality
-answering claim. Public service qualification still requires service-owned
-provider credentials and a load receipt from the target hardware. Paid/live
-inference remains a separate opt-in probe. Answer quality still requires a new
-sealed cohort and independent expert review.
+Transport, release, and service-control layers are verified. Semantic answer
+quality on multi-paper synthesis has **not** passed held-out qualification
+(**9/20** against the **15/20** target); the **17/20** post-hardening result
+(17/18 answerable, 2/2 unanswerable) is dev-set evidence only and requires a
+fresh sealed expert-labelled cohort. See [full results](eval/RESULTS.md),
+[evaluation methods](eval/README.md), and the
+[frozen v3 protocol](eval/protocol-v3.json).
 
-On the clean candidate commit, the self-contained HTTPS load gate passed at
-twice configured admission capacity with exact quota/metrics reconciliation,
-zero telemetry loss and complete fixture cleanup. The operations database
-backup/restore drill also reproduced quota, telemetry and request rows exactly.
-These fixture-backed checks establish operational behavior, not real-provider
-capacity or answer quality.
+```bash
+# Rebuild the licensed human benchmark database and run retrieval evaluation
+uv run python tools/evaluate-human-retrieval.py \
+  --output runtime/eval/human-retrieval-dev-001
 
-## Evaluation
-
-The verified release contains **997 papers** and passed its deployment checks.
-Model sessions cleaned up correctly, and every answer keeps its quotations,
-pages and source papers available for review.
-
-On 20 difficult questions that required comparing multiple papers, **9 answers**
-had complete sources, supported claims and exact quotations. For a researcher,
-the meaning is straightforward: Paper Lens accelerates evidence review, while
-the original papers remain the basis for the final decision.
-[Full results](eval/RESULTS.md) retain the technical protocol and evaluation
-history.
-
-After the production-hardening changes, a separate 20-case development run
-using the shipped dense/adaptive configuration completed without errors. It
-answered 17 questions; the independent AI judge marked all 17
-supported-complete, two unanswerable questions were correctly refused and one
-answerable question was conservatively refused. This is encouraging development
-evidence, but it does not replace the failed frozen test result or qualify a
-production release.
-
-Every answering mode uses the same review rules and evidence limit. Failed
-requests remain visible. Search coverage, answer similarity, citation validity
-and claim support are measured separately. Evaluation summaries also reconcile
-every case into one explicit outcome category; missing semantic artifacts remain
-unclassified rather than being guessed.
-
-```powershell
-uv run python tools\evaluate-human-retrieval.py `
-  --output runtime\eval\human-retrieval-dev-001
-
-# Explicitly enables real Copilot inference:
-uv run python -m paper_lens.quality `
-  --pipeline adaptive --mode dense --split dev `
-  --review-model claude-haiku-5.5 --enable-live `
-  --output runtime\eval\human-answers-dev-001
+# Opt-in live answering evaluation
+uv run python -m paper_lens.quality \
+  --pipeline adaptive --mode dense --split dev \
+  --review-model claude-haiku-5.5 --enable-live \
+  --output runtime/eval/human-answers-dev-001
 ```
-
-The benchmark database is rebuilt from the licensed
-[human corpus export](eval/human-v1). Dense methods additionally require its
-pinned embedding snapshot. Each run writes an exclusive manifest, per-case
-outputs, call receipts and summary. Choose a fresh output directory.
-[Evaluation methods](eval/README.md) explains preparation and scoring.
-
-Public historical data may occur in model pretraining. Original human references
-provide independent annotations; fresh expert assessment of this application's
-answers remains a separate requirement. Scientific multi-paper coverage is an
-independent release criterion tracked in the evaluation record.
-
-[The frozen v3 protocol](eval/protocol-v3.json) records the selected configuration
-before held-out evaluation. The original AI-draft BM25 selection stays preserved.
 
 ## Checks
 
+Start PostgreSQL before running the offline test suite (`tests/conftest.py`
+connects to `PAPER_LENS_DATABASE_URL` and fails fast if PostgreSQL is
+unreachable).
+
+### Linux / macOS (bash)
+
+```bash
+docker compose up -d postgres
+export PAPER_LENS_DATABASE_URL="postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens"
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync mypy src
+uv run --no-sync pytest -m "not live" -q
+
+# Optional browser checks:
+npm ci
+npx playwright install --with-deps chromium
+npm run test:browser
+```
+
+### Windows (PowerShell)
+
 ```powershell
+docker compose up -d postgres
+$env:PAPER_LENS_DATABASE_URL="postgresql://paper_lens:paper_lens@127.0.0.1:55432/paper_lens"
 pwsh -File tools\check.ps1
 
-# Optional browser behavior checks using installed Chrome:
+# Optional browser checks using installed Chrome:
 npm ci
 pwsh -File tools\check.ps1 -Browser
 ```
 
-The normal regression suite uses deterministic fixtures. Browser tests cover
-source navigation, session reset, errors, safe rendering and mobile layout.
-Live model calls stay separate from ordinary CI.
+The offline regression suite uses deterministic fixtures and excludes live model
+calls (`-m "not live"`). Browser tests verify source navigation, session reset,
+error paths, safe rendering, and mobile layout.
 
-## Corpus and scope
+## Corpus, licensing, and scope
 
-The collection focuses on retrieval, grounded generation, evaluation and
-efficient adaptation. Acquisition records source metadata, permissions, hashes
-and failures; parsing failures remain visible. Original PDFs and generated
-indexes stay outside Git. Source licenses govern paper excerpts independently
-of application code.
+The research collection covers retrieval, grounded generation, evaluation, and
+efficient adaptation. Acquisition records source metadata, Creative Commons or
+CC0 permissions, SHA-256 hashes, and parse failures. Original PDFs and generated
+indexes stay outside Git. Source licenses govern paper excerpts independently of
+application code.
 
-PyMuPDF preserves page/block/bounding-box locators. Native tables are retained
-when their token coverage can be checked; uncertain layouts carry
-partial-extraction warnings. Project-local OCR recovers scanned text. Figures,
-equations and experimental table associations still require source inspection.
+Chunking is section-aware with a 350-token target for title, section, and
+passage text combined, zero fixed overlap, row-atomic table splits, and a hard
+512-token encoder ceiling. `paper-lens stats` and `/api/stats` expose these
+constants directly from `src/paper_lens/corpus_policy.py`.
 
-Chunking is section-aware and targets 350 tokens for the title, section and
-passage together. It uses no fixed overlap, prefers table-row split boundaries
-and rejects final embedding inputs above 512 tokens. `paper-lens stats` and
-`/api/stats` expose this policy from the same constants used by the parser. See
-[Corpus and Data Pipeline](docs/03_CORPUS_PIPELINE.md) for the full data path and
-its quality boundaries.
-
-PyMuPDF is dual-licensed under AGPL 3.0 or an Artifex commercial license.
-Review those terms before distributing or publicly hosting an application that
-uses it.
-
-[The research and delivery plan](docs/PLAN.md) records the source research,
-design alternatives and original targets. The service qualification exercises
-an isolated HTTPS container, authentication, quotas and restart persistence.
-Public hosting still requires an owned provider, valid deployment credentials
-and routing; no owner's Copilot login is shared with public clients.
+Application code is licensed under the [MIT License](LICENSE). Optional PDF
+ingestion (`--extra corpus`) depends on PyMuPDF, which is dual-licensed under
+AGPL-3.0 or an Artifex commercial license; the serving Docker image omits
+PyMuPDF. Review PyMuPDF's licensing terms before distributing or publicly
+hosting an application that includes the `corpus` extra.

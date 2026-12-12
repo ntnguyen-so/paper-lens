@@ -24,7 +24,7 @@ burden are measured through retained evidence and operations records:
 - Scientific-pair p95 was **73.31s** and **75.59s**; provider dollar cost is
   unknown.
 - Each historical workflow abstained on only **5/10** human-labeled
-  unanswerable questions, exposing reviewer follow-up burden.
+  unanswerable questions, showing measurable reviewer follow-up burden.
 
 These are operational proxies, not claims of ROI, adoption, time savings or
 scientific qualification. AI judges are fallible proxies; expert correctness
@@ -44,8 +44,8 @@ mostly unqualified table structure. Unanswerable slots therefore use only
 pristine complete papers. Positive slots may use a partial paper only when every
 cited chunk is on a qualified page and both annotators plus the adjudicator
 explicitly record that omitted content cannot affect the local question.
-Table/numeric slots additionally require a source-qualified table chunk and a
-literal numeric quote.
+Table/numeric slots also require a source-qualified table chunk and a literal
+numeric quote.
 
 Create a production-sized packet, or a small local rehearsal packet:
 
@@ -106,8 +106,8 @@ uv run python tools\prepare-deployed-qualification.py freeze `
   --output C:\private\frozen-ai-rehearsal
 ```
 
-AI rehearsal does not require the 120-case production size, but it requires all
-three actors to be explicitly AI. Its manifest, protocol and receipt record
+AI rehearsal skips the 120-case production size requirement while enforcing
+that all three actors are explicitly AI. Its manifest, protocol and receipt record
 `qualification_mode: "ai_rehearsal"` and `release_eligible: false`; cases record
 `reviewed_by_human: false`. Production qualification rejects this protocol
 before reading run or judge artifacts, so rehearsal results cannot become a
@@ -125,43 +125,48 @@ the release is unchanged, and independent adjudication is complete. These size
 and human-actor requirements apply to release-eligible production freeze. The
 frozen `cases.jsonl`, `manifest.json`, `protocol.json`, `receipt.json` and
 checksums are created only under the caller-specified output. The live evaluator
-verifies the exact release database/vector hashes rather than exporting or
-silently substituting a different corpus. Labels are never passed to
+verifies the exact release database and vector hashes in place without
+exporting or substituting another corpus. Labels are never passed to
 `AnswerService`; only the frozen question and paper scope are used for a later
 candidate run.
 
-## Fresh production-v4 cohort
+## Production cohort structure
 
-`production-v4` freezes original QASPER questions separately from programmatic
-two-paper tasks, using one shared licensed corpus and explicit paper scopes.
+The production benchmark generator (`tools/prepare-production-benchmark.py`)
+freezes original QASPER questions separately from programmatic two-paper tasks,
+using one shared licensed corpus and explicit paper scopes. Historical
+`production-v4` through `production-v9` cohort archives were pruned from this
+repository; the retained active pair cohort lives in `eval/production-v10-pairs/`
+alongside `eval/protocol-production-v10-pairs.json`, and
+`eval/protocol-production-v8-main.json` remains for parity regression tests.
 Original-human development contains 30 answerable and 30 unanswerable cases;
 untouched test contains 60 of each. Scientific pairs contain 10 development and
 20 test tasks. All 240 paper/version families are disjoint across these cohorts
 and from **both splits** of `human-v1` and `human-derived-cross-v1`.
 
-Production-v4 development now uses 12 passages per explicitly scoped paper,
-capped at 24, with the same 32,000-byte context cap; unscoped search remains
-eight. Earlier 8/16-passage observations remain historical, not matched controls
-for the new policy. Whitespace-normalized exact duplicate passages collapse;
-near-duplicates with different numeric or experimental conditions remain.
+Scoped retrieval currently uses 16 passages per explicitly selected paper,
+capped at 32, with a 32,000-byte context budget (`src/paper_lens/defaults.py`);
+unscoped search remains eight passages. Earlier 8/16 and 12/24 observations
+remain historical, not matched controls for the current defaults.
+Whitespace-normalized exact duplicate passages collapse; near-duplicates with
+different numeric or experimental conditions remain.
 
-Only `production-v4\dev-cases.jsonl` and `production-v4\dev-pairs.jsonl` are
-development inspection inputs. Do not inspect test rows in `cases.jsonl` or
-`pairs.jsonl`, or select policies from their outcomes. Preparation prints only
-aggregate counts, hashes, and filenames. The source archive is already cached;
-reproduction requires new output/database paths:
+Only `dev-pairs.jsonl` (and historical `dev-cases.jsonl` splits) are
+development inspection inputs. Do not inspect held-out test rows in `pairs.jsonl`
+or select policies from their outcomes. Preparation prints only aggregate
+counts, hashes, and filenames. Reproduction requires new output and database
+paths:
 
 ```powershell
 $env:HF_HUB_OFFLINE = "1"
 $env:OMP_NUM_THREADS = "2"
-uv run python tools\prepare-production-benchmark.py `
-  --output runtime\production-v4-reproduction `
-  --database runtime\production-v4-reproduction\corpus.postgres --embeddings
+uv run python tools\prepare-production-benchmark.py --pair-only `
+  --output runtime\production-v10-reproduction `
+  --database runtime\production-v10-reproduction\corpus.postgres --embeddings
 ```
 
-Default frozen files are in `eval\production-v4`; the runtime PostgreSQL schema
-and pinned embedding snapshot are prepared from `runtime\production-v4`. Both case filenames
-work with the existing quality evaluator using that same database.
+The retained pair cohort lives in `eval/production-v10-pairs`, and the runtime
+PostgreSQL schema and pinned embedding snapshot are built under `runtime/`.
 `family-disjointness.json` enumerates family partitions and zero intersections;
 the manifest pins cases, corpus, source archive, historical exclusion inputs,
 annotation audit, and disjointness proof by SHA256. Official QASPER train/dev
@@ -213,15 +218,15 @@ when the AI judge calls their answers grounded.
 ```powershell
 uv run python -m paper_lens.quality_judge `
   --run runtime\eval\production-dev `
-  --cases eval\production-v4\dev-cases.jsonl `
+  --cases eval\production-v10-pairs\dev-pairs.jsonl `
   --model gemini-4-neon --enable-live `
   --output runtime\eval\production-dev-judge
 
 uv run python -m paper_lens.qualification `
   --run runtime\eval\production-test `
   --judge runtime\eval\production-test-judge `
-  --cases eval\production-v4\cases.jsonl `
-  --protocol eval\protocol-v4.json `
+  --cases eval\production-v10-pairs\pairs.jsonl `
+  --protocol eval\protocol-production-v10-pairs.json `
   --output runtime\eval\production-test-gate
 ```
 
@@ -318,7 +323,7 @@ requires complete run (`manifest/results/calls/summary`), judge
 (`manifest/results/summary`) and gate (`qualification.json`) directories; an
 aggregate-only input fails closed. It also fails for existing output, symlinks,
 or a dirty tree.
-Release eligibility additionally requires an explicit human-release protocol and
+Release eligibility also requires an explicit human-release protocol and
 a successful release-eligible gate. A clean tree alone is insufficient; AI
 rehearsals and failed gates are always archived as non-release evidence.
 When the supplied JSON is a frozen protocol, its `candidate_config` object is
@@ -381,10 +386,12 @@ remain outside this comparison.
 
 `replay-dev-v1.json` is a deterministic offline regression gate over 20 real
 HotpotQA development cases. It rebuilds PostgreSQL lexical retrieval and replays
-previously observed gold-free plans. Its PostgreSQL development floors are 88%
-evidence recall and 75% complete-source coverage; the flat control must not
-outperform the candidate. Cached-plan results measure retrieval behavior, while
-live runs additionally measure planning, generation, review and transport failures.
+previously observed gold-free plans from
+`results/human-dev-adaptive-v3/results.jsonl`. Its PostgreSQL development floors
+are 88% evidence recall and 75% complete-source coverage; the flat control must
+not outperform the candidate. Cached-plan results measure retrieval behavior,
+while live runs also measure planning, generation, review, and transport
+failures.
 
 ## Historical AI-authored benchmark
 
@@ -500,7 +507,7 @@ That historical run used the earlier one-generation answer contract. Current
 answering adds separate review and a shared call budget.
 These checks do not semantically audit every claim. Ten illustrative synthetic
 component trials do **not** establish general prompt-injection security, attack
-coverage, robustness to variants, or behavior on malicious real corpus PDFs.
+coverage, resistance to variants, or behavior on malicious real corpus PDFs.
 No frozen case, annotation, protocol or generation prompt was changed.
 
 Required fields: `id`, `split` (`dev`/`test`), `kind`, `question`, `answerable`,

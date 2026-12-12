@@ -394,14 +394,10 @@ def create_app(
             if app.state.service is None:
                 provider: Any = None
                 try:
-                    from paper_lens.answering import AnswerService, LazyCopilotProvider
+                    from paper_lens.answering import AnswerService
+                    from paper_lens.inference import provider_from_settings
 
-                    if config.provider == "openai":
-                        from paper_lens.service_provider import OpenAIServiceProvider
-
-                        provider = OpenAIServiceProvider(config.openai_url, config.openai_key)
-                    else:
-                        provider = LazyCopilotProvider()
+                    provider = provider_from_settings(config)
                     answer_service = AnswerService(
                         app.state.index,
                         provider,

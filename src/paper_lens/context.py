@@ -327,43 +327,57 @@ def _is_current_state_of_art_declaration(text: str) -> bool:
     return "current state of the art" in normalized and _state_of_art_kind(text) is not None
 
 
+_COMPARISON_INTENT = re.compile(
+    r"\b(?:different\s+from|difference\s+between|differ(?:s|ed)?\s+from|"
+    r"compare\b.+\b(?:with|to|and|against)|versus|vs\.?)\b",
+    re.I,
+)
+_ARCHITECTURE_INTENT = re.compile(
+    r"\b(?:core\s+components?|architecture|parameters?|parameter\s+count|model\s+size)\b",
+    re.I,
+)
+_METRIC_INTENT = re.compile(r"\b(?:metric|measure[ds]?|measurement)\b", re.I)
+_DATASET_INTENT = re.compile(r"\b(?:corpus|dataset)\b", re.I)
+_DATASET_USAGE_INTENT = re.compile(
+    r"\b(?:train(?:ed|ing)?|use[ds]?|collect(?:ed|ion)?|built|creat(?:ed)?)\b",
+    re.I,
+)
+_EXPERIMENT_INTENT = re.compile(
+    r"\b(?:experiment|evaluation)s?\b.*\b"
+    r"(?:conduct(?:ed)?|demonstrat(?:e|ed)|perform(?:ed)?|setting|setup|tr(?:y|ied)|use[ds]?)\b",
+    re.I,
+)
+_PROCEDURAL_INTENT = re.compile(
+    r"\bhow\b.+\b(?:adapt(?:ed)?|calculat(?:e|ed)|comput(?:e|ed)|determin(?:e|ed)|"
+    r"measur(?:e|ed)|perform(?:ed)?)\b|\b(?:procedure|process|steps)\b",
+    re.I,
+)
+
+
 def _expand_intent_query(query: str) -> str:
-    """Add bounded terms for intent details commonly split across result sections."""
-    if re.search(
-        r"\b(?:different\s+from|difference\s+between|differ(?:s|ed)?\s+from)\b",
-        query,
-        re.I,
-    ):
+    """Add bounded academic-section terms using a small general question taxonomy."""
+    if _COMPARISON_INTENT.search(query):
         return (
             f"{query} comparison difference distinguishing characteristics task "
-            "assumptions required knowledge benchmark"
+            "assumptions benchmark"
         )
-    if re.search(r"\b(?:guideline|instruction|recommendation)s?\b", query, re.I):
-        return f"{query} experiment input generated output observations paragraph scores quality"
-    if re.search(r"\bcore\s+components?\b", query, re.I):
+    if _ARCHITECTURE_INTENT.search(query):
         return (
-            f"{query} component analysis findings conclusion impact predictive "
-            "performance configuration architecture"
+            f"{query} architecture components parameters configuration ablation "
+            "findings performance"
         )
-    if re.search(r"\b(?:metric|measure[ds]?|measurement)\b", query, re.I):
+    if _METRIC_INTENT.search(query):
         return (
             f"{query} metric measurement score error rate accuracy evaluation "
             "method procedure computation formula statistical test"
         )
-    if re.search(r"\b(?:corpus|dataset)\b", query, re.I) and re.search(
-        r"\b(?:train(?:ed|ing)?|use[ds]?)\b", query, re.I
-    ):
+    if _DATASET_INTENT.search(query) and _DATASET_USAGE_INTENT.search(query):
         return (
-            f"{query} source collection method sampling filtering query endpoint "
-            "data experiments experimental setup"
+            f"{query} dataset corpus source collection sampling filtering "
+            "experiments experimental setup"
         )
-    if re.search(
-        r"\b(?:experiment|evaluation)s?\b.*\b"
-        r"(?:demonstrat(?:e|ed)|perform(?:ed)?|setting|setup|tr(?:y|ied)|use[ds]?)\b",
-        query,
-        re.I,
-    ):
-        return f"{query} experimental setup taxonomy data selection protocol"
+    if _EXPERIMENT_INTENT.search(query):
+        return f"{query} experimental setup evaluation protocol dataset baseline results"
     sota_kind = _state_of_art_kind(query)
     if sota_kind:
         return (
@@ -374,7 +388,7 @@ def _expand_intent_query(query: str) -> str:
 
 _ENUMERATION_SUBJECT = re.compile(
     r"\b(?:approach(?:es)?|baseline|cluster(?:ing)? method|component|corpus|dataset|domain|"
-    r"identifier|method|model|resource|software|system|technique)s?\b",
+    r"feature|identifier|method|model|resource|software|system|technique)s?\b",
     re.I,
 )
 
@@ -414,28 +428,13 @@ def _needs_enumeration_window(query: str) -> bool:
 def _context_window_limit(query: str) -> int:
     if _needs_enumeration_window(query):
         return 8
-    if re.search(
-        r"\b(?:different\s+from|difference\s+between|differ(?:s|ed)?\s+from)\b",
-        query,
-        re.I,
+    if (
+        _COMPARISON_INTENT.search(query)
+        or _PROCEDURAL_INTENT.search(query)
+        or _EXPERIMENT_INTENT.search(query)
     ):
         return 6
-    if re.search(
-        r"\bhow\b.+\b(?:calculat(?:e|ed)|comput(?:e|ed)|determin(?:e|ed)|"
-        r"measur(?:e|ed)|perform(?:ed)?)\b|\b(?:procedure|process|steps)\b",
-        query,
-        re.I,
-    ):
-        return 6
-    if re.search(
-        r"\b(?:experiment|evaluation)s?\b.*\b(?:perform(?:ed)?|try|use[ds]?)\b",
-        query,
-        re.I,
-    ):
-        return 6
-    if re.search(r"\b(?:guideline|instruction|recommendation)s?\b", query, re.I):
-        return 6
-    if _needs_lexical_enumeration_rescue(query):
+    if _ARCHITECTURE_INTENT.search(query) or _needs_lexical_enumeration_rescue(query):
         return 3
     return 0
 

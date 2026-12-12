@@ -194,6 +194,36 @@ def test_unanchored_technical_name_is_an_explicit_review_input(source):
     )
 
 
+def test_cited_paper_title_may_anchor_source_identity(source):
+    source.chunk.title = "Shallow Discourse Annotation for Chinese TED Talks"
+    result = validate_grounding(
+        draft(source.chunk.text, text="The Chinese TED talk texts use the reported method."),
+        [source],
+    )
+    assert result["technical_name_anchor_warnings"] == []
+
+
+def test_cited_paper_title_cannot_anchor_unquoted_numbers(source):
+    source.chunk.title = "Evaluating RoBERTa-50 on GLUE 2026"
+    result = validate_grounding(
+        draft(source.chunk.text, text="It improved by 50 points in 2026."),
+        [source],
+    )
+    assert result["numeric_anchor_warnings"] == [{"claim_index": 0, "values": ["2026", "50"]}]
+
+
+def test_preserved_content_detects_sign_and_comparison_inversions():
+    from paper_lens.grounding import _preserved_content
+
+    assert _preserved_content("Accuracy changed by -5.2% (p < 0.05).") != _preserved_content(
+        "Accuracy changed by +5.2% (p > 0.05)."
+    )
+    assert _preserved_content("Error rate was <= 0.1.") != _preserved_content(
+        "Error rate was >= 0.1."
+    )
+    assert _preserved_content("Ratio is 1/2.") != _preserved_content("Ratio is 1-2.")
+
+
 def test_technical_name_check_allows_acronym_adjectives_and_paper_labels(source):
     source.chunk.text = "The corpus following CDA uses our approach."
     assert (
@@ -778,6 +808,7 @@ def test_supported_review_rejects_substantive_text_drift(source):
 
 def test_review_contract_requires_claim_local_support_for_proper_names():
     assert "citation locality for every material proper name" in REVIEW_SYSTEM
+    assert "paper or resource identity" in REVIEW_SYSTEM
     assert "Evidence attached to another claim" in REVIEW_SYSTEM
     assert "reported aggregation, normalization or dispersion" in REVIEW_SYSTEM
     assert "another task or evaluation scope" in REVIEW_SYSTEM
@@ -832,6 +863,22 @@ def test_supported_review_may_normalize_typographic_punctuation(source):
     value = draft(source.chunk.text, text="Dernoncourt et al.’s score was 87%.")
     parsed = review_payload(value.model_dump())
     parsed["answer"]["claims"][0]["text"] = "Dernoncourt et al.'s score was 87%."
+    answer, _, witnesses = review_answer(
+        parsed,
+        value,
+        [source],
+        requested_facts=requested_facts(),
+        question="What was the test accuracy?",
+    )
+    assert answer.status == "answered"
+    assert witnesses["sufficiency"]["accepted"]
+
+
+def test_supported_review_may_replace_dash_with_comma(source):
+    value = draft(source.chunk.text)
+    value.short_answer = "First paper: Yes\u2014dot attention."
+    parsed = review_payload(value.model_dump())
+    parsed["answer"]["short_answer"] = "First paper: Yes, dot attention."
     answer, _, witnesses = review_answer(
         parsed,
         value,

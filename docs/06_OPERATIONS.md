@@ -35,25 +35,25 @@ These are operational signals, not estimates of ROI, adoption or time saved.
 
 ## Current production candidate
 
-Commit `8234d5b` passed Windows, Ubuntu, browser and Docker qualification jobs in
-one [CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317).
-The Docker job rebuilt the image and reran the 61-check HTTPS qualification.
-This is operational evidence for that commit and image build; it does not prove
-live provider connectivity or semantic answer quality.
+The [GitHub Actions workflow](../.github/workflows/checks.yml) runs Windows and
+Ubuntu static/unit checks, Playwright browser checks, and a Docker rebuild with
+the 61-check HTTPS service qualification. Passing those jobs establishes
+operational behavior for the tested image build; it does not prove live
+provider connectivity or semantic answer quality.
 
-Release-eligible local receipts tied to the same clean commit also passed the
-self-contained load gate and operations backup/restore drill. The load gate
-sent eight requests at twice configured admission capacity, observed only the
-designed four `429` and four `503` outcomes, reconciled every quota and metrics
-row, recorded zero telemetry loss and cleaned up its disposable TLS/provider
-workspace. The restore drill reproduced two quota rows, three durable telemetry
-counters and two request rows exactly. These are fixture-backed operational
-checks; target-hardware and real-provider qualification remain separate.
+Local operational receipts also cover the self-contained load gate and
+operations backup/restore drill. The load gate sends eight requests at twice
+configured admission capacity, checks for the designed four `429` and four `503`
+outcomes, reconciles every quota and metrics row, verifies zero telemetry loss,
+and removes its disposable TLS/provider workspace. The restore drill verifies
+exact row-level SHA-256 parity across quota, durable telemetry, and request
+ledgers. These are fixture-backed operational checks; target-hardware and
+real-provider qualification remain separate.
 
-The shipped configuration also completed a 20-case development run with zero
-runtime errors, 17 supported-complete answers, two correct abstentions and one
+The shipped configuration completed a 20-case development run with zero runtime
+errors, 17 supported-complete answers, two correct abstentions, and one
 conservative abstention. Because the cohort is public development data and the
-semantic judge is an AI proxy, the result must not be presented as production
+semantic judge is an AI proxy, the result does not constitute production
 qualification. A public service deployment still requires the live-provider
 qualification below with operator-owned credentials, followed by a new sealed
 expert-labelled quality cohort.
@@ -121,7 +121,7 @@ export PAPER_LENS_TESSDATA="$(pwd)/runtime/ocr/tessdata"
 
 Both artifact sizes and SHA-256 checksums are required. Setup refuses malformed
 pin metadata, unexpected existing files, checksum mismatches and a conflicting
-manifest rather than overwriting them. Downloads, installation verification and
+manifest without overwriting them. Downloads, installation verification and
 the generated raster-only OCR smoke test fail explicitly. `--verify-only`
 performs the same complete verification and smoke test without network access,
 and fails if any pinned file or the manifest is missing.
@@ -169,8 +169,8 @@ Browser login exchanges a token for an opaque, expiring, Secure/HttpOnly session
 cookie. Cookie-authenticated writes require the configured origin and CSRF
 checks. Bearer clients use the API directly. Authenticated service APIs require
 HTTPS at the ASGI scope before credentials are checked. The application does
-not trust forwarded headers itself; isolate a trusted TLS proxy's plaintext
-backend rather than exposing it publicly.
+not trust forwarded headers itself; keep a trusted TLS proxy's plaintext
+backend isolated from public networks.
 
 Create an ignored `.env.service` with operator-supplied values:
 
@@ -232,7 +232,8 @@ Metrics snapshots report the current worker liveness separately from storage
 availability. Re-entering the application lifespan clears prior shutdown
 deadlines, stale sentinels and cached availability before starting a new writer.
 Only reported token counts are summed; `unknown_usage_calls` and
-`missing_call_ledgers` identify gaps rather than zero usage or dollar estimates.
+`missing_call_ledgers` record accounting gaps explicitly instead of reporting
+zero usage or dollar estimates.
 Logs use safe error categories.
 
 Sessions, per-minute rate windows and admission queues reset on restart.
@@ -316,8 +317,8 @@ waits for the metrics schema and a successful quota-store write-lock probe
 before starting the load timer,
 stops launching work at the monotonic duration/request bound, and cancels any
 in-flight request at the duration deadline instead of waiting for its request
-timeout. A deadline cancellation is recorded and fails the gate rather than
-being treated as a designed service response. The gate accepts only designed
+timeout. A deadline cancellation is recorded and fails the gate; it is never
+counted as a designed service response. The gate accepts only designed
 2xx, 429 and 503 outcomes. It requires observed admission backpressure,
 then verifies exact per-principal quota deltas, one durable metrics row per
 response, status/route/principal identity, and unchanged healthy telemetry-loss

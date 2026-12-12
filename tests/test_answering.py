@@ -101,6 +101,7 @@ class Provider:
 def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "proper name in a claim" in SYSTEM
     assert "local citation gap" in SYSTEM
+    assert "paper or resource's identity" in SYSTEM
     assert "reported aggregate metrics" in SYSTEM
     assert "another task or evaluation scope" in SYSTEM
     assert "Reuse the claims' factual terminology" in SYSTEM
@@ -116,10 +117,12 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "major components" in SYSTEM
     assert "directly supported architectures or mechanisms" in SYSTEM
     assert "component-analysis paper" in SYSTEM
-    assert "dictionary or vocabulary length" in SYSTEM
-    assert "opaque labels such as BIBREF7" in SYSTEM
-    assert "handles overlapping forms" in SYSTEM
+    assert "concrete size statistic" in SYSTEM
+    assert "proper dataset name is absent" in SYSTEM
+    assert "opaque numeric or alphanumeric" in SYSTEM
     assert "superlative identity question" in SYSTEM
+    assert "statistical significance" in SYSTEM
+    assert "baseline solely because the question" in SYSTEM
     assert "count the base entity as the first row" in SYSTEM
     assert "abstain rather than shifting values by one row" in SYSTEM
     assert "figure_caption" in SYSTEM
@@ -132,10 +135,12 @@ def test_generation_contract_requires_claim_local_support_for_proper_names():
     assert "broad identity nouns" in REVIEW_SYSTEM
     assert "downstream task as extrinsic" in REVIEW_SYSTEM
     assert "component-analysis question" in REVIEW_SYSTEM
-    assert "dictionary or vocabulary length" in REVIEW_SYSTEM
-    assert "source labels such as BIBREF7" in REVIEW_SYSTEM
-    assert "handles overlapping forms" in REVIEW_SYSTEM
+    assert "concrete size statistic" in REVIEW_SYSTEM
+    assert "proper dataset name" in REVIEW_SYSTEM
+    assert "opaque numeric or alphanumeric" in REVIEW_SYSTEM
     assert "superlative identity question" in REVIEW_SYSTEM
+    assert "significance level" in REVIEW_SYSTEM
+    assert "baseline role label" in REVIEW_SYSTEM
 
 
 @pytest.fixture
@@ -597,6 +602,88 @@ async def test_partial_requested_fact_certificate_fails_closed(hit):
         "review",
         "review_repair",
     ]
+
+
+async def test_invalid_review_repair_includes_revision_locality_and_fact_support_guidance(hit):
+    question = "What does fusion combine?"
+    answer = {
+        "status": "answered",
+        "short_answer": "Ranked results.",
+        "claims": [
+            {
+                "text": "Rank fusion combines ranked results.",
+                "citations": ["chunk-1"],
+                "requirement_ids": ["fusion-target"],
+                "support": [
+                    {
+                        "chunk_id": "chunk-1",
+                        "quote": "Rank fusion combines ranked results.",
+                    }
+                ],
+            }
+        ],
+    }
+    facts = [
+        {
+            "id": "fusion-target",
+            "question_quote": question,
+            "request": question,
+            "conditions": [],
+        }
+    ]
+    valid_review = {
+        "decision": "supported",
+        "answer": answer,
+        "issues": [],
+        "sufficiency": {
+            "requirements_complete": True,
+            "coverage_reason": "The requested fact is directly answered.",
+            "facts": [
+                {
+                    "requirement_id": "fusion-target",
+                    "status": "supported",
+                    "claim_indices": [0],
+                    "support": answer["claims"][0]["support"],
+                    "reason": "The claim directly answers the question.",
+                }
+            ],
+            "short_answer": {
+                "status": "supported",
+                "claim_indices": [0],
+                "reason": "Follows from claim 0.",
+            },
+        },
+    }
+    invalid_review = copy.deepcopy(valid_review)
+    invalid_review["sufficiency"]["facts"][0]["support"] = []
+
+    review_requests = []
+
+    class ReviewRepairProvider:
+        async def generate(self, request):
+            if request.system != REVIEW_SYSTEM:
+                return SimpleNamespace(
+                    parsed={**answer, "requested_facts": facts},
+                    receipt={"observed_model": "test"},
+                )
+            review_requests.append(request)
+            parsed = invalid_review if len(review_requests) == 1 else valid_review
+            return SimpleNamespace(parsed=parsed, receipt={"observed_model": "test"})
+
+    result = await AnswerService(Index([hit]), ReviewRepairProvider()).answer(question)
+    assert result.answer.status == "answered"
+    assert [call["phase"] for call in result.receipt["calls"]] == [
+        "answer",
+        "review",
+        "review_repair",
+    ]
+    feedback = json.loads(review_requests[1].user)["validation_feedback"]
+    assert feedback["error_code"] == "invalid_review"
+    assert "copy the draft claim text, citation IDs and short answer" in feedback["instruction"]
+    assert "changed factual claim needs an explicit issue" in feedback["instruction"]
+    assert "does not appear in that claim's own exact quotations" in feedback["instruction"]
+    assert "list every final claim assigned to that requirement" in feedback["instruction"]
+    assert "overlaps the claim-local support of every linked claim" in feedback["instruction"]
 
 
 async def test_no_hits_abstains_without_call():

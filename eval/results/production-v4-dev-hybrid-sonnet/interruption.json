@@ -1,7 +1,0 @@
-{
-  "completed": false,
-  "development_only": true,
-  "recorded_cases": 1,
-  "recorded_provider_attempts": 3,
-  "reason": "The attached bounded development command was terminated by the session runtime before cohort completion. Partial observations are retained and are not used to select or qualify a configuration."
-}

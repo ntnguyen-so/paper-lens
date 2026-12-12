@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import os
 import re
 import sys
 from types import ModuleType
@@ -68,6 +70,8 @@ class FakeService:
 @pytest.fixture(autouse=True)
 def isolate_metrics(tmp_path, monkeypatch):
     monkeypatch.delenv("PAPER_LENS_RETRIEVAL_MODE", raising=False)
+    schema = f"paper_lens_app_ops_{hashlib.sha256(str(tmp_path).encode()).hexdigest()[:16]}"
+    monkeypatch.setenv("PAPER_LENS_OPERATIONS_SCHEMA", schema)
 
 
 @pytest.fixture
@@ -597,7 +601,10 @@ async def test_busy_rejects_without_queuing_and_releases_slot(tmp_path):
     app = create_app(
         index=FakeIndex(),
         service=SlowService(),
-        settings=Settings(queue_size=0),
+        settings=Settings(
+            queue_size=0,
+            operations_schema=os.environ["PAPER_LENS_OPERATIONS_SCHEMA"],
+        ),
     )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://localhost"

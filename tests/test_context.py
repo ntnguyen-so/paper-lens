@@ -5,7 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from paper_lens.context import gather_evidence, needs_plan, planning_reason, select_evidence
+from paper_lens.context import (
+    _context_window_limit,
+    gather_evidence,
+    needs_plan,
+    planning_reason,
+    select_evidence,
+)
 from paper_lens.inference import InferenceError
 from paper_lens.models import Chunk, RetrievalResult, SearchHit, TableStructure
 
@@ -689,8 +695,7 @@ async def test_corpus_identification_intent_adds_bounded_provenance_terms():
     )
     assert index.calls[1][0] == "Which Twitter corpus was used to train the word vectors?"
     assert index.calls[2][0].endswith(
-        "source collection method sampling filtering query endpoint "
-        "data experiments experimental setup"
+        "dataset corpus source collection sampling filtering experiments experimental setup"
     )
     assert index.calls[3][0] == "Which baselines were compared?"
     expansion = result.trace["intent_query_expansions"]
@@ -765,7 +770,7 @@ async def test_provenance_expansion_keeps_the_exact_original_top_hit():
 
     class Index:
         def retrieve(self, query, **options):
-            if "source collection method" in query:
+            if "dataset corpus source collection" in query:
                 values = [generic]
             elif options["paper_ids"] == ["corpus-paper"]:
                 values = [exact]
@@ -897,7 +902,9 @@ async def test_experiment_intent_adds_one_bounded_setup_search():
         call=call,
         model="test",
     )
-    assert index.calls[2][0].endswith("experimental setup taxonomy data selection protocol")
+    assert index.calls[2][0].endswith(
+        "experimental setup evaluation protocol dataset baseline results"
+    )
     assert len(result.trace["intent_query_expansions"]) == 1
 
 
@@ -1093,7 +1100,14 @@ async def test_quoted_pair_question_uses_exact_scoped_subquestions_without_plann
     ]
 
 
-async def test_dense_enumeration_intent_adds_scoped_lexical_rescue():
+@pytest.mark.parametrize(
+    "intent",
+    [
+        "Which baselines were used?",
+        "What discourse features are used?",
+    ],
+)
+async def test_dense_enumeration_intent_adds_scoped_lexical_rescue(intent):
     dense = hit("dense", "a", "A generic discussion.")
     lexical = hit("lexical", "a", "The baselines were Method One and Method Two.")
     calls = []
@@ -1109,13 +1123,13 @@ async def test_dense_enumeration_intent_adds_scoped_lexical_rescue():
         return SimpleNamespace(
             parsed={
                 "comparison": True,
-                "intents": [{"query": "Which baselines were used?", "paper_id": "a"}],
+                "intents": [{"query": intent, "paper_id": "a"}],
             }
         )
 
     result = await gather_evidence(
         Index(),
-        "Which baselines were used in the comparison?",
+        f"{intent} Report the comparison.",
         mode="dense",
         paper_ids=["a"],
         pipeline="adaptive",
@@ -1123,12 +1137,12 @@ async def test_dense_enumeration_intent_adds_scoped_lexical_rescue():
         model="test",
     )
 
-    assert ("Which baselines were used?", "lexical", ["a"]) in calls
+    assert (intent, "lexical", ["a"]) in calls
     assert lexical in result.hits
     assert result.trace["intent_lexical_rescue"] == [
         {
             "paper_id": "a",
-            "query": "Which baselines were used?",
+            "query": intent,
             "trace": {"mode": "lexical"},
         }
     ]
@@ -1179,7 +1193,7 @@ async def test_component_enumeration_reserves_expanded_lexical_results():
             calls.append((query, options["mode"]))
             hits = (
                 [expanded_target]
-                if options["mode"] == "lexical" and "component analysis findings" in query
+                if options["mode"] == "lexical" and "architecture components parameters" in query
                 else [hit(f"{options['mode']}-{len(calls)}", "a")]
             )
             return RetrievalResult(hits=hits, trace={"mode": options["mode"]})
@@ -1209,7 +1223,7 @@ async def test_component_enumeration_reserves_expanded_lexical_results():
 
     assert expanded_target.chunk.id in {item.chunk.id for item in result.hits}
     assert any(
-        mode == "lexical" and "component analysis findings" in query for query, mode in calls
+        mode == "lexical" and "architecture components parameters" in query for query, mode in calls
     )
 
 
@@ -1222,7 +1236,8 @@ async def test_performed_experiment_reserves_expanded_lexical_setup():
             calls.append((query, options["mode"]))
             hits = (
                 [expanded_target]
-                if options["mode"] == "lexical" and "experimental setup taxonomy" in query
+                if options["mode"] == "lexical"
+                and "experimental setup evaluation protocol" in query
                 else [hit(f"{options['mode']}-{len(calls)}", "a")]
             )
             return RetrievalResult(hits=hits, trace={"mode": options["mode"]})
@@ -1283,6 +1298,66 @@ async def test_difference_question_reserves_expanded_lexical_comparison():
     result = await gather_evidence(
         Index(),
         "In the comparison, how is this benchmark different from other QA tasks?",
+        mode="dense",
+        paper_ids=["a"],
+        pipeline="adaptive",
+        call=call,
+        model="test",
+    )
+
+    assert expanded_target.chunk.id in {item.chunk.id for item in result.hits}
+
+
+@pytest.mark.parametrize(
+    ("intent", "expanded_fragment"),
+    [
+        (
+            "How is this benchmark different from prior datasets?",
+            "comparison difference distinguishing characteristics",
+        ),
+        (
+            "How many parameters does the model architecture have?",
+            "architecture components parameters configuration",
+        ),
+        (
+            "What experiments are conducted?",
+            "experimental setup evaluation protocol dataset baseline results",
+        ),
+        (
+            "Which dataset was used to train the model?",
+            "dataset corpus source collection sampling filtering",
+        ),
+        (
+            "What is the current state-of-the-art model?",
+            "current state-of-the-art model benchmark dataset",
+        ),
+    ],
+)
+async def test_academic_question_taxonomy_reserves_expanded_lexical_results(
+    intent, expanded_fragment
+):
+    expanded_target = hit("expanded-detail", "a")
+
+    class Index:
+        def retrieve(self, query, **options):
+            hits = (
+                [expanded_target]
+                if options["mode"] == "lexical" and expanded_fragment in query
+                else [hit(f"{options['mode']}-{len(query)}", "a")]
+            )
+            return RetrievalResult(hits=hits, trace={"mode": options["mode"]})
+
+    async def call(_phase, _request):
+        return SimpleNamespace(
+            parsed={
+                "comparison": True,
+                "intents": [{"query": intent, "paper_id": "a"}],
+            }
+        )
+
+    result = await gather_evidence(
+        Index(),
+        f"{intent} Report the comparison.",
         mode="dense",
         paper_ids=["a"],
         pipeline="adaptive",
@@ -1401,6 +1476,22 @@ async def test_singular_identity_question_reserves_only_small_context_window():
     selected = {item.chunk.id for item in result.hits}
     assert {item.chunk.id for item in promoted[:3]} <= selected
     assert not ({item.chunk.id for item in promoted[3:]} & selected)
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("Which baselines were evaluated?", 8),
+        ("What experiments are conducted?", 6),
+        ("How is this benchmark different from prior work?", 6),
+        ("How is the loss computed?", 6),
+        ("How many parameters does the architecture use?", 3),
+        ("What corpus is used?", 3),
+        ("Who authored this paper?", 0),
+    ],
+)
+def test_context_window_limit_follows_question_taxonomy(query, expected):
+    assert _context_window_limit(query) == expected
 
 
 async def test_empty_scoped_intent_gets_one_deterministic_corrective_lookup():

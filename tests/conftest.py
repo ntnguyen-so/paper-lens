@@ -1,6 +1,8 @@
 import os
+from urllib.parse import urlsplit
 
 import psycopg
+import pytest
 from psycopg import sql
 
 os.environ.setdefault(
@@ -9,6 +11,14 @@ os.environ.setdefault(
 )
 
 _INITIAL_SCHEMAS: set[str] = set()
+_CONNECTED = False
+
+
+def _redacted_endpoint(url: str) -> str:
+    parsed = urlsplit(url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 5432
+    return f"{host}:{port}"
 
 
 def _paper_lens_schemas(connection) -> set[str]:
@@ -22,14 +32,28 @@ def _paper_lens_schemas(connection) -> set[str]:
 
 
 def pytest_sessionstart(session):
+    global _CONNECTED
     del session
-    with psycopg.connect(os.environ["PAPER_LENS_DATABASE_URL"]) as connection:
-        _INITIAL_SCHEMAS.update(_paper_lens_schemas(connection))
+    url = os.environ["PAPER_LENS_DATABASE_URL"]
+    try:
+        with psycopg.connect(url, connect_timeout=3) as connection:
+            _INITIAL_SCHEMAS.update(_paper_lens_schemas(connection))
+            _CONNECTED = True
+    except psycopg.OperationalError as error:
+        endpoint = _redacted_endpoint(url)
+        raise pytest.UsageError(
+            f"PostgreSQL is not reachable at {endpoint}. "
+            "Start it with: docker compose up -d postgres"
+        ) from error
 
 
 def pytest_sessionfinish(session, exitstatus):
     del session, exitstatus
-    with psycopg.connect(os.environ["PAPER_LENS_DATABASE_URL"], autocommit=True) as connection:
+    if not _CONNECTED:
+        return
+    with psycopg.connect(
+        os.environ["PAPER_LENS_DATABASE_URL"], autocommit=True, connect_timeout=3
+    ) as connection:
         for schema in _paper_lens_schemas(connection) - _INITIAL_SCHEMAS:
             connection.execute(
                 sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema))

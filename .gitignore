@@ -3,6 +3,8 @@
 !.env.example
 .venv/
 __pycache__/
+*.pyc
+*.pyo
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -12,6 +14,11 @@ data/index/
 data/metadata/
 data/releases/
 runtime/
+eval/runs/
+eval/production-v*/calls.jsonl
+eval/results/**/calls.jsonl
+eval/results/**/results.jsonl
+!eval/results/human-dev-adaptive-v3/results.jsonl
 *.npy
 *.npz
 *.pdf

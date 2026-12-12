@@ -1,8 +1,0 @@
-{
-  "completed": false,
-  "phase": "fixture_construction",
-  "reason": "Existing oracle requires every first-annotation evidence span to fit eight indexed chunks. Preflight was incorrectly interleaved with inference.",
-  "recorded_attempts": 8,
-  "observed_calls": 8,
-  "repair": "Resolve all fixtures before inference; select the first twelve oracle-resolvable development-positive references. Preserve this failed run."
-}

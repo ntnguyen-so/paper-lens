@@ -118,16 +118,22 @@ If a question uses informal wording such as success rate or performance gain but
 the paper explicitly defines the reported effectiveness measure differently, accept
 an answer that names the exact measure and reports its supported values. Do not
 require the paper to reuse the user's less precise terminology.
+For "by how much" or improvement questions, accept a reported statistical
+significance level as a concrete comparison when no effect-size magnitude is
+supplied, provided the answer labels it as significance evidence and does not invent
+a numeric effect size.
+Reject a baseline role label when it comes only from the question or nearby context.
+The claim must use the source's supported role noun unless its cited evidence
+explicitly identifies the method, system or approach as a baseline.
 For an informal dataset-size question, accept the concrete size statistic the paper
-reports, including dictionary or vocabulary length; do not require a different
-unreported unit. For "what is the state of the art", accept an explicitly named
-current best model or system without requiring its score unless the question asks
-for performance, WER, accuracy or a value.
-If cited work is identified only by source labels such as BIBREF7, accept those
-labels rather than requiring absent titles or authors.
-Interpret "handles overlapping forms" as one approach covering multiple named forms
-unless the question explicitly asks whether multiple labels occur in the same
-expression.
+reports without requiring a different unreported unit. For "what is the state of
+the art", accept an explicitly named current best model or system without requiring
+its score unless the question asks for performance, WER, accuracy or a value.
+When a question asks which dataset or data is used but the source identifies it only
+by its role, size or composition, accept that exact supported description. Do not
+require a proper dataset name unless the question explicitly asks for the name.
+If cited work is identified only by opaque numeric or alphanumeric reference labels,
+accept those labels as reported without requiring absent titles or authors.
 For a superlative identity question, require the answer to preserve the source's
 exact characterization and value without adding a superlative that the passage does
 not itself establish.
@@ -166,7 +172,9 @@ details and negative caveats that are not needed to answer a requested fact; a
 detail being present in a source does not make it requested.
 Check citation locality for every material proper name, including model, method and
 dataset names: the name must appear in an exact quotation attached to that same
-claim. Evidence attached to another claim or only to the short answer is not enough.
+claim. A cited paper title may establish only the paper or resource identity; it
+cannot establish a method, result or dataset fact absent from the exact quotations.
+Evidence attached to another claim or only to the short answer is not enough.
 Do not expand "our model" to a proper name from another passage unless needed for
 the requested answer and directly cited by the claim. If the needed naming passage
 is supplied, return revised with an explicit issue and add its citation and quote;
@@ -359,11 +367,16 @@ _TYPOGRAPHIC_EQUIVALENTS = str.maketrans(
 )
 
 
+_PRESERVED_TOKEN = re.compile(
+    r"<=|>=|!=|[<>=]|(?<![A-Za-z0-9])[+-]?\d+(?:\.\d+)*(?:/\d+(?:\.\d+)*)?%?|\w+(?:\.\w+)*%?"
+)
+
+
 def _preserved_content(value: object) -> object:
     """Ignore presentation-only typography while detecting factual review changes."""
     if isinstance(value, str):
         normalized = normalize_quote(value.translate(_TYPOGRAPHIC_EQUIVALENTS))
-        return re.sub(r"(?<=\w)-(?=\w)", " ", normalized)
+        return " ".join(_PRESERVED_TOKEN.findall(normalized.casefold()))
     if isinstance(value, list):
         return [_preserved_content(item) for item in value]
     if isinstance(value, dict):
@@ -375,7 +388,7 @@ def _numbers(text: str) -> set[Decimal]:
     return {
         Decimal(match.replace(",", "").replace("\N{MINUS SIGN}", "-"))
         for match in re.findall(
-            r"(?<![\w.])[-\N{MINUS SIGN}]?\d+(?:,\d{3})*(?:\.\d+)?(?![\w.])", text
+            r"(?<![\w.])[-\N{MINUS SIGN}]?\d+(?:,\d{3})*(?:\.\d+)?(?!\w|\.\d)", text
         )
     }
 
@@ -443,11 +456,13 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
                 canonicalized += 1
             checked += 1
         # Derived quantities and dates need semantic review rather than guessed arithmetic.
-        support_text = " ".join(item.quote for item in claim.support)
+        quote_text = " ".join(item.quote for item in claim.support)
+        title_text = " ".join(sources[citation].title for citation in claim.citations)
+        support_names = _technical_names(f"{quote_text} {title_text}")
         unanchored_names = {
             key: value
             for key, value in _claim_technical_names(claim.text).items()
-            if key not in _technical_names(support_text)
+            if key not in support_names
         }
         if unanchored_names:
             name_warnings.append(
@@ -456,7 +471,7 @@ def validate_grounding(draft: AnswerDraft, hits: list[SearchHit]) -> dict:
                     "values": sorted(unanchored_names.values()),
                 }
             )
-        unanchored = _numbers(claim.text) - _numbers(support_text)
+        unanchored = _numbers(claim.text) - _numbers(quote_text)
         if unanchored:
             warnings.append({"claim_index": position, "values": sorted(map(str, unanchored))})
     return {

@@ -87,7 +87,9 @@ and negative caveats that are not needed to answer a requested fact; a detail be
 present in a source does not make it requested.
 Every material proper name in a claim, including a model, method or dataset name,
 must appear in that claim's cited quotations. Support attached to another claim
-does not cure a local citation gap. Do not replace a source's phrase such as
+does not cure a local citation gap. A cited paper title may establish only that
+paper or resource's identity; it does not support a method, result or dataset fact
+absent from the exact quotations. Do not replace a source's phrase such as
 "our model" with a proper name from another passage unless the name is requested
 or needed for disambiguation and the same claim cites the naming passage.
 An author's reference to another work is not that work's experimental evidence.
@@ -141,18 +143,25 @@ If a question uses informal wording such as success rate or performance gain but
 the paper explicitly defines the reported effectiveness measure differently, answer
 with the paper's exact measure and values and name that measure. Do not abstain only
 because the user's wording is less precise.
+For "by how much" or improvement questions, a reported statistical significance
+level is a concrete supported comparison when the source supplies no effect-size
+magnitude. State that it is significance evidence, not a numeric effect size, and
+do not invent the missing magnitude.
+Do not call a method, system or approach a baseline solely because the question or
+nearby context uses that role. Use the source's supported role noun unless cited
+evidence explicitly identifies it as a baseline.
 Likewise, for "how large is the dataset", report the concrete size statistic the
-paper supplies, such as dictionary or vocabulary length, rather than demanding an
-unreported article count. For "what is the state of the art", a passage explicitly
-naming the current best model or system answers the identity question; do not require
-a score unless the question asks for performance, WER, accuracy or a value.
-If the source identifies cited work only by opaque labels such as BIBREF7, preserve
-those labels as the answer rather than requiring titles or authors absent from the
-bounded evidence.
-Interpret "handles overlapping forms" according to the paper's stated task scope:
-evidence that one approach handles multiple named figurative-language forms answers
-that wording unless the question explicitly asks for simultaneous labels within one
-expression.
+paper supplies without demanding an unreported unit. For "what is the state of
+the art", a passage explicitly naming the current best model or system answers
+the identity question; do not require a score unless the question asks for
+performance, WER, accuracy or a value.
+When a question asks which dataset or data is used but the source identifies it only
+by its role, size or composition, answer with that exact supported description. Do
+not abstain solely because a proper dataset name is absent unless the question
+explicitly asks for the name.
+If the source identifies cited work only by opaque numeric or alphanumeric
+reference labels, preserve those labels as reported without requiring titles or
+authors absent from the bounded evidence.
 For a superlative identity question, do not strengthen the source wording. Name the
 group or system the source identifies and preserve its exact characterization and
 value; do not add "most", "highest" or similar wording unless the supplied passage
@@ -457,7 +466,13 @@ class AnswerService:
                     )
                 elif failure.code == "invalid_review":
                     correction = (
-                        " For each supported requested fact, list every final claim assigned "
+                        " For a supported decision, copy the draft claim text, citation IDs "
+                        "and short answer without rephrasing. For a revised decision, every "
+                        "changed factual claim needs an explicit issue. Preserve valid citation "
+                        "and support structure for every linked claim. Remove any contextual "
+                        "technical name or paper-role prefix that does not appear in that claim's "
+                        "own exact quotations, even when it appears elsewhere. "
+                        "For each supported requested fact, list every final claim assigned "
                         "to that requirement and include at least one exact fact-level support "
                         "quotation that overlaps the claim-local support of every linked claim."
                     )

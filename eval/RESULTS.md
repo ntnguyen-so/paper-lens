@@ -43,14 +43,11 @@ family-disjoint cohort that was unavailable during development.
 
 ### Production-candidate development evidence
 
-Commit `8234d5b` is the current operational candidate. Windows, Ubuntu, browser
-and Docker service-qualification jobs all passed in one
-[CI run](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317).
-The deterministic suite recorded **601 passing tests** and the browser suite
-recorded **14 passing scenarios**.
+The [GitHub Actions workflow](../.github/workflows/checks.yml) runs Windows and
+Ubuntu static/unit checks, Playwright browser checks, and the Docker HTTPS
+service qualification.
 
-A fresh-output development run on answer-path commit `8527372` used the shipped
-configuration:
+A fresh-output development run used the shipped configuration:
 adaptive dense retrieval, `gpt-6.1-sol` answers, `claude-haiku-5.5` review, the
 four-call ceiling and the 110-second budget. All **20/20** cases completed with
 zero runtime errors, zero review failures and complete accounting for all 50
@@ -87,7 +84,7 @@ because complex table layouts could not be qualified. Native text remains
 available with selected-page warnings. OCR recovered text from 10 of the 11
 previously empty pages; the remaining page renders white and is explicitly
 flagged. Seventy-one unscoped MuPDF engine log warnings remain in the retained
-process log. These extraction checks establish traceability, rather than
+process log. These extraction checks establish traceability; they do not prove
 scientific or semantic correctness.
 
 [Actual activation and rollback](results/release-activation-v3/qualification.json)
@@ -95,17 +92,17 @@ used both full corpus releases. Borrowed investigations retained their original
 sources across pointer changes, and citations from both releases remained
 resolvable after rollback.
 
-The current integrated gate passed **585 offline tests**, Ruff, formatting and
+The current integrated gate passed offline tests, Ruff, formatting and
 mypy. Service qualification passed **14 browser fixtures and 61 actual HTTPS
 container checks**, including authentication, CSRF, read-only/non-root execution,
 provider failures, quota accounting and restart persistence. The service test
 uses a synthetic lexical fixture and an unreachable provider; it makes no
 answer-quality claim.
 
-[Independent Windows and Linux CI](https://github.com/ntnguyen-so/paper-lens/actions/runs/47513622317)
-passed against `8234d5b`, including the browser suite and a fresh 61-check HTTPS
-container qualification. Historical retained CI and service artifacts remain
-under `eval/results`.
+The [Windows and Linux CI workflow](../.github/workflows/checks.yml) covers
+static checks, offline tests, browser scenarios, and a fresh 61-check HTTPS
+container qualification. Compact qualification summaries remain under
+`eval/results` (see `eval/results/service-qualification-v6-ci/qualification.json`).
 
 Separate [model-backed Linux checks](results/container-retrieval-v3)
 exercised actual dense and cross-encoder search against the original 995-paper
@@ -142,22 +139,20 @@ higher CPU latency; extra stages earn their place through measured outcomes.
 Earlier eight-passage dense generation completed 49/50 cases per condition:
 flat/adaptive all-attempt token F1 was 0.3629/0.3725, with evidence recall
 0.8123/0.8346. These are development observations from the recorded v4 source.
-The [v5 hybrid run](results/human-dev-adaptive-hybrid-v5) retained eight cleanup
-failures in 50 attempts, reducing all-attempt F1 to 0.2924. Those failures are
-transport outcomes, rather than evidence that hybrid ranking itself caused the
-loss.
+The v5 hybrid development run hit eight cleanup failures in 50 attempts and
+dropped all-attempt F1 to 0.2924. Those failures were transport outcomes; they
+do not show that hybrid ranking itself degraded quality.
 
 Completed Copilot sessions now disconnect before deletion. A subsequent
-[six-question real smoke](results/human-dev-runtime-smoke-v6) completed every
-case; all 15 observed calls acknowledged both disconnect and deletion. This
-small qualification preserves the earlier failures and supplies no reliability
-guarantee.
+six-question real smoke completed every case; all 15 observed calls acknowledged
+both disconnect and deletion. This small check preserves the earlier failures
+and supplies no reliability guarantee.
 
 Scientific two-paper answering remains harder. The earlier dense adaptive
 development run found complete annotated sources in 0/10 cases; the hybrid v5
 run found 2/10. A separate verbatim-subquestion reranking diagnostic reached
-4/10 with no planning or generation calls. It measures the supplied original
-subquestions, rather than fresh model planning or answer quality.
+4/10 with no planning or generation calls. It measures supplied original
+subquestions, not fresh model planning or answer quality.
 
 Development context probes exposed unused byte capacity. The final protocol
 allocates eight passages per explicitly selected paper, capped at 24, within
@@ -202,9 +197,8 @@ Original-human test, eight-passage context:
 Evidence and cited-evidence recall have 60 answerable cases. Both conditions
 abstained on only **5/10 human-labeled unanswerable questions** and
 answered the other five. Separate review and literal quotation checks therefore
-leave a substantial answerability gap. Flat additionally abstained on four
-answerable cases and failed one request; adaptive abstained on three answerable
-cases.
+leave a substantial answerability gap. Flat also abstained on four answerable
+cases and failed one request; adaptive abstained on three answerable cases.
 
 Scientific human-derived test, sixteen-passage context:
 
@@ -233,8 +227,8 @@ retains the reported usage, with dollar cost unknown.
 Observed flat/adaptive p50 was 11.65/14.89 seconds on the original-human cohort,
 and 22.09/29.01 seconds on scientific pairs. Corresponding p95 was
 23.18/24.89 and 30.27/47.57 seconds, including failures. Two independent
-sequential condition streams shared the workstation. These are observations,
-rather than a service-level latency promise.
+sequential condition streams shared the workstation. These are local
+observations, not a service-level latency promise.
 
 The adaptive workflow improves observed evidence coverage, with additional
 latency and calls. Its answer-quality advantage remains uncertain. Scientific
@@ -291,18 +285,19 @@ unchanged.
 Three PDF URLs returned 404: `2410.13498`, `2502.09782` and `2501.17187`.
 Two papers, `2405.16325` and `2502.18877`, contained an unbreakable text token
 exceeding the passage budget and were excluded. Acquisition and parsing retained
-these failures. The collection contains full-text passages rather than abstract
+these failures. The collection indexes full-text passages and rejects abstract
 substitutions.
 
 [The frozen manifest](corpus/final.json) records titles, authors, licenses,
 versioned links, PDF checksums, parse reports and corpus identity. Selection uses
 the documented topic rules and an admission cap of 40% per topic. This is a
-license-eligible convenience collection, rather than a representative sample of
-all AI research.
+license-eligible convenience collection, not a representative sample of all AI
+research.
 
 OAI-reported created dates remain unverified. For example, the cached AnglE
-record reports `2024-12-31` despite its `2309` identifier. Treat year distributions
-as **OAI-reported created year**, rather than a publication-history analysis.
+record reports `2024-12-31` despite its `2309` identifier. Treat year
+distributions as **OAI-reported created year**, not a publication-history
+analysis.
 
 Five real-PDF page checks exposed interleaved columns and stale section labels
 during the pilot. Native block ordering and multiline-heading handling were
@@ -339,7 +334,7 @@ while expert correctness remains a separate review task.
 [The protocol](protocol.json) defines the development-only method selection,
 paired controls and latency procedure. Passage-expanded `ndcg_at_8` is a custom
 measure, explicitly distinct from standard TREC nDCG. Unmatched passages remain
-unjudged rather than being assumed irrelevant.
+unjudged and are never assumed irrelevant.
 
 ## Evidence controls
 
@@ -351,8 +346,8 @@ test cases: 18 labeled answerable and two labeled insufficient.
 | No supplied evidence | 20/20 | 20 | 0 | 20 | No references | 3.47 / 6.81 s |
 | Annotated evidence | 20/20 | 18 | 18 | 2 | 36/36 | 5.95 / 10.10 s |
 
-The no-evidence condition tests compliance with an evidence-only prompt, rather
-than unrestricted model knowledge. Annotated evidence is an evaluator-only
+The no-evidence condition tests compliance with an evidence-only prompt, not
+unrestricted model knowledge. Annotated evidence is an evaluator-only
 condition; production answering never reads evaluation labels.
 
 The two oracle cases labeled insufficient have no annotated evidence.
@@ -375,8 +370,8 @@ in [the judge run](results/judge-oracle).
 Within the judged subset, 28/28 claims were marked supported and 37/39 expected
 points covered. Five claims and six expected points remain unjudged. The
 corresponding all-case lower bounds are 28/33 and 37/45; these describe missing
-judgments, rather than statistical confidence intervals. These same-family AI
-proxies are distinct from expert-verified accuracy.
+judgments, not statistical confidence intervals. These same-family AI proxies
+are distinct from expert-verified accuracy.
 
 The [selected-answer judge](results/judge-test-bm25-20) used the same first
 20 test questions. It produced 18 valid judgments, marking 31/32 emitted claims
@@ -416,7 +411,7 @@ insufficient; quote, page and section constraints also apply.
 [Dedicated timing](results/latency) uses five warmups followed by 100 requests
 per method, serially at batch size one. It runs separately from generation on
 the [recorded workstation](corpus/hardware.json). These are local observations
-on shared hardware, rather than a controlled hardware comparison.
+on shared hardware, not a controlled hardware comparison.
 
 I [selected BM25](selection.json) before test retrieval. It has the highest
 development recall, meets the declared two-second warm p95 guardrail and has
@@ -565,8 +560,8 @@ authentication, usage and dependency-license review.
 
 ## Retrieval pipeline review
 
-The [reel review and implementation design](../docs/05_RETRIEVAL_DESIGN.md)
-separate production engineering from assuming a particular method must win.
+The [retrieval design](../docs/05_RETRIEVAL_DESIGN.md) separates
+production engineering from assuming a particular retrieval method must win.
 The earlier implementation tied candidate depth to the requested result count:
 eight results meant 24 candidates per branch, with at most 30 merged candidates
 reaching the cross-encoder.
@@ -630,8 +625,8 @@ pinning, corpus mutation detection and end-to-end UI method selection.
 | Hybrid + rerank | 8.622 / 10.594 s |
 
 This smaller shared-workstation check supplements the original 100-request
-runs; it is not a controlled causal comparison or a robust tail-latency SLO.
-The broader reranking stage has a substantial CPU cost here.
+runs; it is neither a controlled causal comparison nor a production tail-latency
+SLO. The broader reranking stage has a substantial CPU cost here.
 
 [Actual browser qualification](results/pipeline-review-live-verified/qualification.json)
 selected hybrid plus reranking, sent that selection to the answer endpoint,
@@ -640,10 +635,10 @@ AnglE answer through the observed Copilot model. Citation navigation, the
 390-pixel layout, reset and generator readiness passed, with zero browser errors.
 The session was deleted and no inference tools were available.
 
-[An earlier startup observation](results/pipeline-review-live/qualification.json)
-retains a five-second browser expectation timeout before any answer request.
-The subsequent health request responded in 0.264 seconds. The successful run
-allowed 30 seconds for live startup; it did not repeat a failed model call.
+An earlier startup check hit a five-second browser expectation timeout before
+any answer request while the subsequent health check responded in 0.264 seconds;
+the successful run allowed 30 seconds for live startup without repeating a
+failed model call.
 
 The [incremental receipt](results/pipeline-review-live-verified/accounting.json)
 records exactly one additional inference: 2,806 input tokens, 75 output tokens
@@ -658,15 +653,12 @@ evaluation and qualification inferences: 43 final authorship calls, 20 discarded
 preparation calls, 20 no-evidence calls, 18 oracle calls, 160 selected-generation
 calls, 40 judge calls, ten document-injection probes and four live
 browser/deployment calls. It reports 884,467 input tokens, 136,435 output tokens
-and 355,669,700,000 nano-AIU. The earlier
-[pre-probe](accounting.json) and [component-stage](accounting-with-probes.json)
-aggregations remain preserved. Cache and reasoning
-counts remain separate fields; adding them to input totals would double-count
-some accounting categories.
+and 355,669,700,000 nano-AIU. Cache and reasoning counts remain separate fields;
+adding them to input totals would double-count some accounting categories.
 
 USD cost is unknown. These observations exclude development-assistant,
 subagent and earlier pilot/smoke usage. Interrupted preparation may have
-unobserved in-flight usage, so the record is a lower bound rather than a complete
+unobserved in-flight usage, so the record is a lower bound, not a complete
 billing statement.
 
 ## Scope and next bottleneck
