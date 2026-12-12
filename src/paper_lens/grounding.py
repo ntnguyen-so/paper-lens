@@ -643,6 +643,13 @@ def _check_sufficiency(
     return failures
 
 
+def is_review_failed(review: object) -> bool:
+    """Return True when a review receipt recorded a fail-closed validation failure."""
+    return isinstance(review, dict) and (
+        review.get("validation_status") == "failed" or review.get("decision") == "review_failed"
+    )
+
+
 def review_answer(
     parsed: object,
     draft: AnswerDraft,
@@ -653,6 +660,15 @@ def review_answer(
 ) -> tuple[AnswerDraft, GroundingReview, dict]:
     try:
         review = GroundingReview.model_validate(parsed)
+        reviewed_content, draft_content = review.answer.model_dump(), draft.model_dump()
+        for content in (reviewed_content, draft_content):
+            for claim in content["claims"]:
+                claim.pop("support", None)
+                claim.pop("requirement_ids", None)
+        if review.answer.status == draft.status == "insufficient_evidence":
+            reviewed_content.pop("missing_evidence")
+            draft_content.pop("missing_evidence")
+        factual_change = _preserved_content(reviewed_content) != _preserved_content(draft_content)
         if review.decision == "supported":
             if (
                 review.issues
@@ -664,30 +680,11 @@ def review_answer(
                 )
             ):
                 raise ValueError("Supported review must preserve answer structure without issues")
-            reviewed_content, draft_content = review.answer.model_dump(), draft.model_dump()
-            for content in (reviewed_content, draft_content):
-                for claim in content["claims"]:
-                    claim.pop("support", None)
-                    claim.pop("requirement_ids", None)
-            if review.answer.status == draft.status == "insufficient_evidence":
-                reviewed_content.pop("missing_evidence")
-                draft_content.pop("missing_evidence")
-            if _preserved_content(reviewed_content) != _preserved_content(draft_content):
+            if factual_change:
                 raise ValueError("Supported review cannot change factual content")
             for reviewed, original in zip(review.answer.claims, draft.claims, strict=True):
                 reviewed.text = original.text
             review.answer.short_answer = draft.short_answer
-        reviewed_content, draft_content = review.answer.model_dump(), draft.model_dump()
-        for content in (reviewed_content, draft_content):
-            for claim in content["claims"]:
-                claim.pop("support", None)
-                claim.pop("requirement_ids", None)
-        if review.answer.status == draft.status == "insufficient_evidence":
-            reviewed_content.pop("missing_evidence")
-            draft_content.pop("missing_evidence")
-        factual_change = _preserved_content(reviewed_content) != _preserved_content(draft_content)
-        if review.decision == "supported" and factual_change:
-            raise ValueError("Supported review must preserve factual content without issues")
         if (
             review.decision != "supported"
             and (factual_change or review.decision == "revised")

@@ -287,3 +287,27 @@ def test_quality_summary_case_accounting_reconciles():
 def test_invalid_binomial_counts_are_rejected(counts):
     with pytest.raises(ValueError):
         binomial_upper_bound(*counts)
+
+
+def test_validation_status_failed_review_never_gets_abstention_credit():
+    row = observation(False, "insufficient_evidence")
+    row["result"]["receipt"] = {
+        "review": {
+            "decision": "insufficient_evidence",
+            "validation_status": "failed",
+            "error_code": "invalid_review",
+        }
+    }
+    row.update(task="generation", elapsed_seconds=0.1, calls=[])
+    row["metrics"].update(
+        predicted_answerable=None,
+        citation_references=0,
+        resolved_citation_references=0,
+    )
+    selective = selective_answering([row])
+    assert selective["failed_negative_cases"] == 1
+    assert selective["correct_abstention_rate"]["numerator"] == 0
+    assert (
+        summarize([row])["case_quality_accounting"]["category_counts"]["execution_or_judge_failure"]
+        == 1
+    )

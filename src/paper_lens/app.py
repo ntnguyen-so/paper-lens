@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from paper_lens.defaults import SHIPPED_DEFAULTS, RetrievalMode
+from paper_lens.grounding import is_review_failed
 from paper_lens.inference import InferenceError
 from paper_lens.models import AnswerResult
 from paper_lens.operations import (
@@ -442,9 +443,7 @@ def create_app(
                 _validate_answer_contract(result)
                 if result.receipt.get("calls"):
                     app.state.generator_ready = True
-                    review_failed = (
-                        result.receipt.get("review", {}).get("decision") == "review_failed"
-                    )
+                    review_failed = is_review_failed(result.receipt.get("review"))
                     app.state.provider_observed = (
                         {
                             "at": time.time(),

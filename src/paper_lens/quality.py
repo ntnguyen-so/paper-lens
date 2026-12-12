@@ -32,6 +32,7 @@ from .evaluation import (
     provenance,
     source_hashes,
 )
+from .grounding import is_review_failed
 from .inference import InferenceRequest
 from .models import Chunk, Paper
 from .retrieval import (
@@ -382,9 +383,8 @@ def selective_answering(rows: list[dict]) -> dict:
     negatives = [row for row in rows if row["metrics"].get("answerable") is False]
 
     def failed(row: dict) -> bool:
-        return row["error"] is not None or (
-            row.get("result", {}).get("receipt", {}).get("review", {}).get("decision")
-            == "review_failed"
+        return row["error"] is not None or is_review_failed(
+            (row.get("result") or {}).get("receipt", {}).get("review")
         )
 
     def status(row: dict) -> str | None:
@@ -438,10 +438,14 @@ def selective_answering(rows: list[dict]) -> dict:
 
 
 def classify_quality_case(row: dict) -> str:
-    review = (row.get("result") or {}).get("receipt", {}).get("review", {})
-    if row.get("error") is not None or review.get("decision") == "review_failed":
-        return "execution_or_judge_failure"
+    review = (row.get("result") or {}).get("receipt", {}).get("review")
     answerable = row.get("metrics", {}).get("answerable")
+    if (
+        row.get("error") is not None
+        or (isinstance(review, dict) and review.get("decision") == "review_failed")
+        or (answerable is False and is_review_failed(review))
+    ):
+        return "execution_or_judge_failure"
     answer_status = (row.get("result") or {}).get("answer", {}).get("status")
     if type(answerable) is not bool or answer_status not in {
         "answered",
@@ -617,9 +621,7 @@ def account_main(argv: list[str]) -> int:
 
 def summarize(rows: list[dict]) -> dict:
     def review_failed(row: dict) -> bool:
-        return (row.get("result") or {}).get("receipt", {}).get("review", {}).get(
-            "decision"
-        ) == "review_failed"
+        return is_review_failed((row.get("result") or {}).get("receipt", {}).get("review"))
 
     valid = [row for row in rows if row["error"] is None and not review_failed(row)]
     metrics: dict[str, Any] = {}

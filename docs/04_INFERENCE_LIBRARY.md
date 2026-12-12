@@ -2,8 +2,10 @@
 
 Paper Lens invokes the authenticated GitHub Copilot CLI through its Python SDK
 via an isolated `paper_lens.inference` package (`copilot.py`, `contracts.py`,
-and `_lifecycle.py`). The package exports only the Copilot provider and shared
-typed contracts, with no Azure dependencies or tool hooks.
+`factory.py`, and `_lifecycle.py`). The package exports the Copilot provider,
+the shared `provider_from_settings()` factory (selecting either Copilot CLI or
+an OpenAI-compatible HTTP endpoint), and shared typed contracts, with no Azure
+dependencies or tool hooks.
 
 The transport enforces strict JSON parsing, structured call receipts,
 authentication error preservation, and caller-authoritative cancellation when

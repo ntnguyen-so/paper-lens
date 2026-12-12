@@ -18,6 +18,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from paper_lens.grounding import is_review_failed
 from paper_lens.inference.contracts import InferenceError, InferenceRequest, strict_json
 from paper_lens.models import AnswerDraft, AnswerResult, Chunk, RetrievalResult, SearchHit
 from paper_lens.retrieval import DatabaseTarget, connect, database_target
@@ -197,7 +198,7 @@ def retrieval_metrics(
 def generation_metrics(case: EvalCase, result: AnswerResult, index: Any) -> dict:
     supplied = {hit.chunk.id: hit.chunk for hit in result.sources}
     references = [ref for claim in result.answer.claims for ref in claim.citations]
-    review_failed = result.receipt.get("review", {}).get("decision") == "review_failed"
+    review_failed = is_review_failed(result.receipt.get("review"))
     valid = 0
     for reference in references:
         # IDs are opaque: never interpret a model-provided citation as a path or URL.
@@ -249,7 +250,11 @@ def case_quality_accounting(categories: list[str]) -> dict:
 
 def aggregate(rows: list[dict]) -> dict:
     def failed(row: dict) -> bool:
-        return row["error"] is not None or row["metrics"].get("review_failed", False)
+        return (
+            row["error"] is not None
+            or row["metrics"].get("review_failed", False)
+            or is_review_failed((row.get("result") or {}).get("receipt", {}).get("review"))
+        )
 
     summary: dict = {
         "attempted": len(rows),
@@ -802,13 +807,15 @@ def aggregate_judgments(rows: list[dict]) -> dict:
 
 
 def classify_judgment_case(row: dict) -> str:
+    review = (row.get("generation_receipt") or {}).get("review")
+    answerable = row.get("answerable")
     if (
         row.get("status") != "judged"
         or row.get("error") is not None
-        or row.get("generation_receipt", {}).get("review", {}).get("decision") == "review_failed"
+        or (isinstance(review, dict) and review.get("decision") == "review_failed")
+        or (answerable is False and is_review_failed(review))
     ):
         return "execution_or_judge_failure"
-    answerable = row.get("answerable")
     answer_status = row.get("answer_status")
     if type(answerable) is not bool or answer_status not in {
         "answered",

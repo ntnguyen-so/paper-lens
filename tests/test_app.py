@@ -573,6 +573,32 @@ def test_fail_closed_review_is_served_but_reported_as_output_validation_failure(
     }
 
 
+def test_validation_status_failed_review_updates_provider_observation(client, service):
+    service.result = RESULT.model_copy(
+        update={
+            "answer": AnswerDraft(
+                status="insufficient_evidence",
+                short_answer="unanswerable",
+                missing_evidence="The independent review failed.",
+            ),
+            "receipt": {
+                **RESULT.receipt,
+                "review": {
+                    "decision": "insufficient_evidence",
+                    "validation_status": "failed",
+                    "error_code": "invalid_review",
+                },
+            },
+        }
+    )
+    response = client.post("/api/ask", json={"question": "A question?"})
+    assert response.status_code == 200
+    observed = client.get("/api/health").json()["generator"]["last_observed"]
+    assert observed["success"] is False
+    assert observed["kind"] == "output_validation"
+    assert observed["error_code"] == "invalid_review"
+
+
 def test_local_evidence_failure_preserves_the_last_provider_observation(client, service):
     assert client.post("/api/ask", json={"question": "A question?"}).status_code == 200
     observation = client.get("/api/health").json()["generator"]["last_observed"]

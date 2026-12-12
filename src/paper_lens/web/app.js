@@ -309,6 +309,9 @@ async function loadHealth() {
     const metadata = typeof corpus.papers === "number" && corpus.papers !== count
       ? ` · ${corpus.papers} metadata records` : "";
     const ready = corpus.ready;
+    if (corpus.dense === false && $("mode").value !== "lexical") {
+      $("mode").value = "lexical";
+    }
     $("status-dot").classList.toggle("ready", !!ready);
     $("corpus-status").textContent = ready
       ? `${count} indexed papers${metadata} · ${data.generator?.ready ? "Generator last observed successful (not a live probe)" : data.generator?.configured ? "Generator configured; checked on answer" : "Search ready · Generator unavailable"}`
