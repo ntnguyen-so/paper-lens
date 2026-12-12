@@ -13,10 +13,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .answering import LazyCopilotProvider
 from .benchmarks import HumanCase, load_human_cases, sha256
 from .evaluation import RunWriter, error_record, source_hashes
 from .grounding import canonical_source_quote
+from .inference import provider_from_settings
 from .inference.contracts import InferenceError, InferenceRequest, canonical, strict_json
 from .models import AnswerResult, Chunk
 from .quality import _verify_deployed_frozen_artifact
@@ -322,7 +322,7 @@ async def run(
         "caveat": CAVEAT,
     }
     writer = RunWriter(output, metadata)
-    provider = provider if provider is not None else LazyCopilotProvider()
+    provider = provider if provider is not None else provider_from_settings()
     observations = []
     cleanup_error = None
     try:

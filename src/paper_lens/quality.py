@@ -17,7 +17,7 @@ from typing import Any
 
 import psycopg
 
-from .answering import AnswerService, LazyCopilotProvider
+from .answering import AnswerService
 from .benchmarks import human_retrieval_metrics, load_human_cases, sha256
 from .context import evidence_limit
 from .defaults import SHIPPED_DEFAULTS
@@ -33,7 +33,7 @@ from .evaluation import (
     source_hashes,
 )
 from .grounding import is_review_failed
-from .inference import InferenceRequest
+from .inference import InferenceRequest, provider_from_settings
 from .models import Chunk, Paper
 from .retrieval import (
     DatabaseTarget,
@@ -780,7 +780,7 @@ async def run(
         metadata["release_eligible"] = deployed_receipt["release_eligible"]
         metadata["annotation_receipt_sha256"] = sha256(cases_path.with_name("receipt.json"))
     writer, rows = RunWriter(output, metadata), []
-    index, owned = RetrievalIndex(database), LazyCopilotProvider()
+    index, owned = RetrievalIndex(database), provider_from_settings()
     with (output / "calls.jsonl").open("x", encoding="utf-8") as call_stream:
         recorded = RecordedProvider(owned, call_stream)
         service = AnswerService(

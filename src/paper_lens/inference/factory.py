@@ -8,8 +8,12 @@ if TYPE_CHECKING:
     from paper_lens.operations import Settings
 
 
-def provider_from_settings(settings: Settings) -> Any:
+def provider_from_settings(settings: Settings | None = None) -> Any:
     """Construct the configured inference provider without hidden fallbacks."""
+    if settings is None:
+        from paper_lens.operations import Settings as RuntimeSettings
+
+        settings = RuntimeSettings.from_env()
     if settings.provider == "openai":
         from paper_lens import service_provider
 

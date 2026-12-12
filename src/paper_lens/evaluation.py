@@ -910,9 +910,9 @@ async def evaluate_judgments(
     owned_provider = provider is None
     try:
         if owned_provider:
-            from paper_lens.answering import LazyCopilotProvider
+            from paper_lens.inference import provider_from_settings
 
-            provider = LazyCopilotProvider()
+            provider = provider_from_settings()
         for case in cases:
             started = time.perf_counter()
             observation = observations.get(case.id)
@@ -1055,11 +1055,12 @@ def main(argv: list[str] | None = None) -> int:
             return await evaluate(**options)
         if not args.enable_live or not args.model or args.model.lower() in ("auto", "fusion"):
             raise ValueError("Generation requires --enable-live and an explicit --model")
-        from paper_lens.answering import AnswerService, LazyCopilotProvider
+        from paper_lens.answering import AnswerService
+        from paper_lens.inference import provider_from_settings
         from paper_lens.retrieval import RetrievalIndex
 
         # Startup failures still produce one error observation per selected case.
-        provider = LazyCopilotProvider()
+        provider = provider_from_settings()
         index = None
         try:
             try:

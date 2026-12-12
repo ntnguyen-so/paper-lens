@@ -721,7 +721,7 @@ async def test_ai_rehearsal_is_explicit_non_release_and_runs_without_human_claim
             )
 
     monkeypatch.setattr(quality, "RetrievalIndex", FakeIndex)
-    monkeypatch.setattr(quality, "LazyCopilotProvider", FakeProvider)
+    monkeypatch.setattr(quality, "provider_from_settings", FakeProvider)
     monkeypatch.setattr(quality, "AnswerService", FakeAnswerService)
     run_output = tmp_path / "ai-run"
     summary = await quality.run(
@@ -904,7 +904,7 @@ async def test_deployed_tampering_fails_before_provider_creation(
             provider_creations += 1
             raise AssertionError("Provider must not be created for a tampered cohort")
 
-    monkeypatch.setattr(quality, "LazyCopilotProvider", ForbiddenProvider)
+    monkeypatch.setattr(quality, "provider_from_settings", ForbiddenProvider)
     with pytest.raises(ValueError, match="checksum mismatch"):
         await quality.run(
             database=release.database,
@@ -976,7 +976,7 @@ async def test_deployed_run_rejects_loosened_protocol_copy_before_provider_creat
             provider_creations += 1
             raise AssertionError("Provider must not be created for a substituted protocol")
 
-    monkeypatch.setattr(quality, "LazyCopilotProvider", ForbiddenProvider)
+    monkeypatch.setattr(quality, "provider_from_settings", ForbiddenProvider)
     with pytest.raises(ValueError, match="checksum-bound adjacent frozen protocol"):
         await quality.run(
             database=release.database,
